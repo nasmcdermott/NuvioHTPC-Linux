@@ -452,6 +452,15 @@ fun SettingsScreen(
     // further that way, the key stays where it is instead of wrapping to another region or the page above.
     val arrowKeyModifier = if (isDesktop) {
         Modifier.onKeyEvent { event ->
+            // While a text field holds the keys, every page-level handler is gated off by the
+            // text-input lock — and the pages upstream draws draw their fields without the
+            // field-level valve (settingsTextFieldKeys), so Escape wedged in them (2026-11-28).
+            // The page takes the leaving keys itself: Escape ends the edit the valve's way for
+            // every field on the page; Up/Down already leave through the arrow handling below,
+            // which reads the raw arrows a field keeps (arrowFocusDirection).
+            if (textInputActive && event.type == KeyEventType.KeyDown && event.navigationKey() == Key.Escape) {
+                return@onKeyEvent settingsLeaveFocusedField(settingsFocusManager)
+            }
             val direction = arrowFocusDirection(event) ?: return@onKeyEvent false
             if (direction == FocusDirection.Left) {
                 settingsMoveLeft(settingsFocusManager)?.let { return@onKeyEvent it }

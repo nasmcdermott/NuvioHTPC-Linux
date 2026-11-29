@@ -312,26 +312,38 @@ internal fun Modifier.settingsTextFieldKeys(): Modifier {
             FocusDirection.Up -> focusManager.moveFocus(FocusDirection.Previous)
             FocusDirection.Down -> focusManager.moveFocus(FocusDirection.Next)
             else -> if (event.key == Key.Escape) {
-                // First Escape ends the edit and leaves the field. The neighbour may be another
-                // text field (Name / Backdrop), whose focus keeps the text session alive and
-                // swallows the next Escape, so keep stepping Next until the focus is on a control
-                // that is not a field. The second Escape then closes the enclosing layer.
-                if (focusManager.moveFocus(FocusDirection.Previous) ||
-                    focusManager.moveFocus(FocusDirection.Next)
-                ) {
-                    var steps = 0
-                    while (TextInputFocusTracker.active.value && steps < 8) {
-                        if (!focusManager.moveFocus(FocusDirection.Next)) break
-                        steps += 1
-                    }
-                }
-                // A field that is the screen's only control cannot leave; there the edit and the
-                // layer close as one, through the ordinary Back ladder. Focus is never cleared.
-                if (TextInputFocusTracker.active.value) DesktopNavigationGestureBridge.requestBack()
-                true
+                settingsLeaveFocusedField(focusManager)
             } else {
                 false
             }
         }
     }
+}
+
+/**
+ * Ends the edit of whichever field holds focus and moves the keys to a neighbour that is not a
+ * field. The shared body of [settingsTextFieldKeys] and the Settings page root's own Escape
+ * handling: the page root reads it for every field on the page, including the ones upstream's
+ * pages draw without the field-level valve, so Escape ends the edit the same way everywhere.
+ *
+ * First Escape ends the edit and leaves the field. The neighbour may be another text field (Name /
+ * Backdrop), whose focus keeps the text session alive and swallows the next Escape, so keep
+ * stepping Next until the focus is on a control that is not a field. The second Escape then closes
+ * the enclosing layer. A field that is the screen's only control cannot leave; there the edit and
+ * the layer close as one, through the ordinary Back ladder. Focus is never cleared.
+ */
+internal fun settingsLeaveFocusedField(focusManager: androidx.compose.ui.focus.FocusManager): Boolean {
+    if (focusManager.moveFocus(FocusDirection.Previous) ||
+        focusManager.moveFocus(FocusDirection.Next)
+    ) {
+        var steps = 0
+        while (TextInputFocusTracker.active.value && steps < 8) {
+            if (!focusManager.moveFocus(FocusDirection.Next)) break
+            steps += 1
+        }
+    }
+    // A field that is the screen's only control cannot leave; there the edit and the
+    // layer close as one, through the ordinary Back ladder. Focus is never cleared.
+    if (TextInputFocusTracker.active.value) DesktopNavigationGestureBridge.requestBack()
+    return true
 }

@@ -3463,16 +3463,20 @@ internal fun SettingsSearchField(
                 // had no way out of it but cursor mode (2026-11-23). Escape stays the fork's:
                 // keyboard dismissal first, then results, then the old leave-the-field behaviour.
                 // Read through the key funnel, so a rebind of Select or Down still works here.
-                val leavesForResults = when (event.navAction()) {
-                    NavAction.Select, NavAction.Down -> true
-                    else -> false
-                }
-                if (leavesForResults && query.isNotBlank()) {
-                    if (event.type == KeyEventType.KeyDown) {
-                        focusManager.moveFocus(FocusDirection.Down) || focusManager.moveFocus(FocusDirection.Next)
+                if (event.type == KeyEventType.KeyDown) {
+                    val leavesForResults = when (event.navAction()) {
+                        NavAction.Select, NavAction.Down -> true
+                        else -> false
                     }
-                    return@onPreviewKeyEvent true
+                    if (leavesForResults && query.isNotBlank()) {
+                        focusManager.moveFocus(FocusDirection.Down) || focusManager.moveFocus(FocusDirection.Next)
+                        return@onPreviewKeyEvent true
+                    }
                 }
+                // Only Escape reaches the release handling: a key-up of a typed letter or of the
+                // arrow that landed on the field used to dismiss the on-screen keyboard right
+                // after it opened, so the box flashed up and closed (2026-11-28).
+                if (event.navigationKey() != Key.Escape) return@onPreviewKeyEvent false
                 if (event.type == KeyEventType.KeyUp) {
                     when {
                         consumeOnScreenKeyboardEscapeDismissal() -> Unit
