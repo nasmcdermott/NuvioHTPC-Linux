@@ -55,13 +55,14 @@ globalThis.__nav = {
 };
 `;
 
-function el(id, left, top, { width = 40, height = 40, hidden = false } = {}) {
-  const classes = new Set();
+function el(id, left, top, { width = 40, height = 40, hidden = false, classes: initial = [] } = {}) {
+  const classes = new Set(initial);
   return {
     id,
     hidden,
     disabled: false,
-    classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c) },
+    // The DOM's add takes several classes at once; the card needs both visible and playable.
+    classList: { add: (...cs) => cs.forEach(c => classes.add(c)), remove: c => classes.delete(c), contains: c => classes.has(c) },
     getBoundingClientRect: () => ({ left, top, width, height }),
     getClientRects: () => (hidden ? [] : [{}]),
     focus() {},
@@ -73,6 +74,10 @@ function el(id, left, top, { width = 40, height = 40, hidden = false } = {}) {
 // Four rows: header, seek bar, transport, actions. volumeMuteButton is hidden and must be skipped.
 const layout = () => [
   el('hA', 0, 0), el('hB', 50, 0),
+  // The overlays above the seek bar: the skip prompt at the bar's left end, the next-episode
+  // card at its right end (the real HUD's geometry). Their classes decide whether they count.
+  el('skipPrompt', 0, 30, { height: 14, classes: ['skip-prompt'] }),
+  el('nextEpisodeCard', 260, 30, { width: 80, height: 14, classes: ['next-episode-card'] }),
   el('seek', 0, 50, { width: 300, height: 20 }),
   el('prev', 0, 100), el('toggle', 50, 100), el('next', 100, 100),
   el('info', 0, 150), el('resize', 50, 150), el('sources', 100, 150),
@@ -421,4 +426,76 @@ test('with the subtitle panel open, the HUD nav is unavailable and arrows fall t
   nav.handleHudNavKey('ArrowLeft');
   assert.equal(focusedId(nav), null);
   assert.equal(ctx.state.controlsVisible, true);
+});
+
+// --- The overlays above the seek bar: the skip prompt and the next-episode card ---------------
+
+test('a visible skip prompt is navigable and Enter activates it', () => {
+  const { nav, byId, sent } = load();
+  byId('skipPrompt').classList.add('visible');
+  nav.handleHudNavKey('ArrowLeft');           // enter at toggle
+  nav.handleHudNavKey('ArrowUp');             // up: the seek bar
+  nav.handleHudNavKey('ArrowUp');             // up: the overlays' row, nearest in x to the seek bar
+  assert.equal(focusedId(nav), 'skipPrompt', 'nearest in x to the seek bar from above');
+  nav.handleHudNavKey('Enter');
+  assert.equal(byId('skipPrompt').clicks, 1, 'Enter clicks the prompt, which sends the skip');
+  assert.equal(focusedId(nav), 'skipPrompt');
+  assert.equal(actions(sent).length, 0);
+});
+
+test('an invisible skip prompt is not a candidate; Up from the transport goes to the seek bar', () => {
+  const { nav } = load();
+  nav.handleHudNavKey('ArrowLeft');           // toggle
+  nav.handleHudNavKey('ArrowUp');             // seek bar: the prompt row does not exist
+  nav.handleHudNavKey('ArrowUp');             // nothing above the seek bar: the header row
+  assert.equal(focusedId(nav), 'hB');
+});
+
+test('a visible, playable next-episode card is navigable and Enter activates it', () => {
+  const { nav, byId } = load();
+  const card = byId('nextEpisodeCard');
+  card.classList.add('visible', 'playable');  // only the card is up in this test
+  nav.handleHudNavKey('ArrowLeft');           // toggle
+  nav.handleHudNavKey('ArrowUp');             // seek bar
+  nav.handleHudNavKey('ArrowUp');             // the overlays' row: the card is its only candidate
+  assert.equal(focusedId(nav), 'nextEpisodeCard');
+  nav.handleHudNavKey('Enter');
+  assert.equal(card.clicks, 1);
+});
+
+test('a visible but unplayable next-episode card is not a candidate', () => {
+  const { nav, byId } = load();
+  byId('nextEpisodeCard').classList.add('visible');
+  nav.handleHudNavKey('ArrowLeft');
+  nav.handleHudNavKey('ArrowUp');             // seek bar
+  nav.handleHudNavKey('ArrowUp');             // the card is out of the order: the header row
+  assert.equal(focusedId(nav), 'hB');
+});
+
+test('the skip prompt and the card sit in one row above the seek bar, and Left and Right walk it', () => {
+  const { nav, byId } = load();
+  byId('skipPrompt').classList.add('visible');
+  byId('nextEpisodeCard').classList.add('visible', 'playable');
+  nav.handleHudNavKey('ArrowLeft');           // toggle
+  nav.handleHudNavKey('ArrowUp');             // seek bar (centre 150)
+  nav.handleHudNavKey('ArrowUp');             // the overlays' row: the prompt (centre 20) is nearest
+  assert.equal(focusedId(nav), 'skipPrompt');
+  nav.handleHudNavKey('ArrowRight');          // across the row to the card
+  assert.equal(focusedId(nav), 'nextEpisodeCard');
+  nav.handleHudNavKey('ArrowDown');           // back to the seek bar
+  assert.equal(focusedId(nav), 'seek');
+});
+
+test('a skip prompt that loses its visible class drops nav focus on the next sync', () => {
+  const { nav, byId, ctx } = load();
+  const prompt = byId('skipPrompt');
+  prompt.classList.add('visible');
+  nav.handleHudNavKey('ArrowLeft');           // toggle
+  nav.handleHudNavKey('ArrowUp');             // seek
+  nav.handleHudNavKey('ArrowUp');             // the overlays' row
+  assert.equal(focusedId(nav), 'skipPrompt');
+  prompt.classList.remove('visible');         // Kotlin accepted the seek; the prompt goes away
+  nav.syncHudNavState();
+  assert.equal(focusedId(nav), null, 'a vanished prompt must not keep a dead ring');
+  assert.equal(nav.hudNavStateValue(), 2);
 });

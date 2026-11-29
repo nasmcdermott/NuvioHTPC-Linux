@@ -785,7 +785,10 @@ let hudNavEmitted = -1;
 const NAV_ARROW_KEYS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
 // One Up/Down press on the focused volume slider. Matches PlayerVolumeStepFraction (0.05) in Kotlin.
 const NAV_VOLUME_STEP_PERCENT = 5;
-const NAV_CANDIDATE_SELECTOR = ".header-button, #seek, #volumeMuteButton, #playerVolumeSlider, .center-controls button, .action-row button";
+// The overlays above the seek bar join the order too: the skip-interval prompt and the
+// next-episode card. Both hide through classes rather than [hidden], so navCandidates filters
+// them by class as well (navExtraVisible); the card only counts while it is playable.
+const NAV_CANDIDATE_SELECTOR = ".header-button, #seek, #volumeMuteButton, #playerVolumeSlider, .center-controls button, .action-row button, #skipPrompt, #nextEpisodeCard";
 
 const hudNavAvailable = () => Boolean(
   linuxHost &&
@@ -819,7 +822,19 @@ const hudNavConsumes = (code, value) => {
 
 const navFocusable = el => Boolean(el && !el.disabled && !el.hidden && el.getClientRects().length > 0);
 
-const navCandidates = () => Array.from(root.querySelectorAll(NAV_CANDIDATE_SELECTOR)).filter(navFocusable);
+// The overlays above the seek bar hide through their own classes (opacity 0 keeps client rects,
+// so navFocusable alone would focus an invisible button). Read by id, so the sliced nav-block
+// tests can exercise the rule without the full chrome globals.
+const navExtraVisible = el => {
+  if (!el) return false;
+  if (el.id === "skipPrompt") return el.classList.contains("visible");
+  if (el.id === "nextEpisodeCard") return el.classList.contains("visible") && el.classList.contains("playable");
+  return true;
+};
+
+const navFocusAlive = el => navFocusable(el) && navExtraVisible(el);
+
+const navCandidates = () => Array.from(root.querySelectorAll(NAV_CANDIDATE_SELECTOR)).filter(navFocusAlive);
 
 // Rows come from geometry, not DOM nesting, so the HUD's layouts group the way they look.
 const navRows = items => {
@@ -878,7 +893,9 @@ const navClear = () => {
 const syncHudNavState = () => {
   // Windows and macOS send nothing new: the nav state exists only on Linux.
   if (!linuxHost) return;
-  if (navFocusEl && (!state.controlsVisible || !hudNavAvailable() || !navFocusable(navFocusEl))) navClear();
+  // A skip prompt that just vanished (Kotlin accepted the seek) or a next-episode card that
+  // became unplayable must drop nav focus, not keep a dead button ringed.
+  if (navFocusEl && (!state.controlsVisible || !hudNavAvailable() || !navFocusAlive(navFocusEl))) navClear();
   const next = hudNavStateValue();
   if (next === hudNavEmitted) return;
   hudNavEmitted = next;
