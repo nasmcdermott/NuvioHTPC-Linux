@@ -28,6 +28,34 @@ internal object NativeBridge {
         ramOnlyMode: Boolean,
     ): LongArray
 
+    /**
+     * Versioned create (patches/0006, VPN bind): [outgoingInterfaces] is the only network device
+     * the session may use, or empty for upstream behavior. Only artifacts built with the patch
+     * export this; the P2P backend must treat a link failure as "bind not supported", never as
+     * a reason to fall back to the unbound [nativeCreate].
+     */
+    external fun nativeCreateWithOutgoingInterfaces(
+        dataDirectory: String,
+        cacheDirectory: String,
+        memoryCacheCapacityBytes: Long,
+        diskCacheCapacityBytes: Long,
+        torrentProfile: Int,
+        listenPort: Int,
+        uploadMode: Int,
+        uploadLimitBytesPerSecond: Long,
+        streamInactivityTimeoutMilliseconds: Int,
+        warmTorrentTimeoutMilliseconds: Int,
+        tlsCaBundlePath: String,
+        ramOnlyMode: Boolean,
+        outgoingInterfaces: String,
+    ): LongArray
+
+    /**
+     * Among an artifact built with patches/0006 the only marker; elsewhere the call is an
+     * UnsatisfiedLinkError that [NuvioEngine.outgoingInterfacesSupported] swallows into false.
+     */
+    external fun nativeSupportsOutgoingInterfaces(): Boolean
+
     external fun nativeDestroy(handle: Long)
     external fun nativeAddMagnet(handle: Long, magnetUri: String): LongArray
     external fun nativeAddTorrentData(handle: Long, torrentData: ByteArray): LongArray

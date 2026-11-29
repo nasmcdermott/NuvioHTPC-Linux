@@ -1,0 +1,209 @@
+From f3c16b68e580dc89040955b2d2ad16e4f1b5a796 Mon Sep 17 00:00:00 2001
+From: Nuvio Desktop <nuviodesktop@local>
+Date: Wed, 25 Nov 2026 12:00:00 +0000
+Subject: [PATCH] desktop: VPN interface bind (the P2P session leaves only
+ through one device)
+
+NuvioEngineConfig gains outgoing_interfaces (ABI v6, read only when
+struct_size >= v6): an interface name verified to exist at create
+(if_nametoindex; FAILS the create on an unknown name instead of beginning
+a session bound to nothing), threaded into libtorrent settings as
+outgoing_interfaces + listen_interfaces <device>:0, with LSD/UPnP/NAT-PMP
+shut off while bound. Unset (NULL/empty) behaves exactly as before.
+---
+ include/nuvio_engine/nuvio_engine.h |  3 ++
+ src/core/engine.cpp                 | 39 ++++++++++++++++++++++++
+ src/torrent/libtorrent_backend.cpp  | 15 +++++++++
+ src/torrent/protocol_backend.hpp    |  2 ++
+ tests/engine_api_test.cpp           | 47 +++++++++++++++++++++++++++++
+ 5 files changed, 106 insertions(+)
+
+diff --git a/include/nuvio_engine/nuvio_engine.h b/include/nuvio_engine/nuvio_engine.h
+index 7eace00..e2ac218 100644
+--- a/include/nuvio_engine/nuvio_engine.h
++++ b/include/nuvio_engine/nuvio_engine.h
+@@ -61,6 +61,9 @@ typedef struct nuvio_engine_config {
+     nuvio_engine_torrent_profile torrent_profile;
+     uint8_t ram_only_mode;
+     uint8_t reserved_3[3];
++    /* desktop (v6, VPN bind): NULL or "" = unset; otherwise the only network
++       interface the session may use, as an interface/adapter name */
++    const char* outgoing_interfaces;
+ } nuvio_engine_config;
+ 
+ typedef uint32_t nuvio_engine_event_type;
+diff --git a/src/core/engine.cpp b/src/core/engine.cpp
+index 0a9d2d5..b42fede 100644
+--- a/src/core/engine.cpp
++++ b/src/core/engine.cpp
+@@ -6,6 +6,9 @@
+ #include <cctype>
+ #include <cstring>
+ #include <limits>
++#if !defined(_WIN32)
++#include <net/if.h> // if_nametoindex: the bind fails closed on an unknown interface
++#endif
+ #include <memory>
+ #include <new>
+ #include <optional>
+@@ -47,6 +50,8 @@ constexpr std::size_t config_v4_size =
+     offsetof(nuvio_engine_config, tls_ca_bundle_path) + sizeof(const char*);
+ constexpr std::size_t config_v5_size =
+     offsetof(nuvio_engine_config, reserved_3) + sizeof(nuvio_engine_config{}.reserved_3);
++constexpr std::size_t config_v6_size =
++    offsetof(nuvio_engine_config, outgoing_interfaces) + sizeof(const char*);
+ constexpr std::size_t torrent_request_v1_size =
+     offsetof(nuvio_engine_torrent_request, magnet_uri) + sizeof(const char*);
+ constexpr std::size_t torrent_request_v2_size =
+@@ -86,6 +91,17 @@ bool valid_upload_configuration(const nuvio_engine_config& config) {
+     return false;
+ }
+ 
++// desktop (0006, VPN bind): a name the kernel would silently ignore must fail the create,
++// never fall through to "no bind" — an unbound session is the leak this field exists to close.
++bool valid_outgoing_interfaces_value(const std::string& name) {
++    if (name.size() > 15) { // IFNAMSIZ - 1
++        return false;
++    }
++    return std::all_of(name.begin(), name.end(), [](const unsigned char c) {
++        return std::isalnum(c) || c == '.' || c == '_' || c == '-';
++    });
++}
++
+ bool valid_torrent_profile(const nuvio_engine_torrent_profile profile) {
+     switch (profile) {
+     case NUVIO_ENGINE_TORRENT_PROFILE_SOFT:
+@@ -329,6 +345,28 @@ nuvio_engine_status nuvio_engine_create(
+             !ram_only_mode && config->cache_directory != nullptr ? config->cache_directory : "";
+         const std::uint64_t disk_cache_capacity_bytes =
+             ram_only_mode ? 0ULL : config->disk_cache_capacity_bytes;
++        std::string outgoing_interfaces;
++        if (config->struct_size >= config_v6_size
++            && config->outgoing_interfaces != nullptr
++            && config->outgoing_interfaces[0] != '\0') {
++            const auto length = bounded_string_length(config->outgoing_interfaces, 64);
++            if (length == 0) {
++                return NUVIO_ENGINE_STATUS_INVALID_ARGUMENT;
++            }
++            outgoing_interfaces.assign(config->outgoing_interfaces, length);
++            // length itself is checked too: a 16+ character name would be silently
++            // truncated by the kernel's IFNAMSIZ, an interface the create never verified.
++            if (!valid_outgoing_interfaces_value(outgoing_interfaces)) {
++                return NUVIO_ENGINE_STATUS_INVALID_ARGUMENT;
++            }
++#if !defined(_WIN32)
++            // An unknown name would make libtorrent log-and-ignore the bind at settings time
++            // and open sockets unrestricted; refuse here instead — fail closed.
++            if (if_nametoindex(outgoing_interfaces.c_str()) == 0) {
++                return NUVIO_ENGINE_STATUS_INVALID_ARGUMENT;
++            }
++#endif
++        }
+         *engine = new nuvio_engine{
+             data_directory,
+             cache_directory,
+@@ -354,6 +392,7 @@ nuvio_engine_status nuvio_engine_create(
+                     torrent_profile,
+                     std::move(tls_ca_bundle_path),
+                     ram_only_mode,
++                    outgoing_interfaces,
+                 }),
+                 cache_directory
+             ),
+diff --git a/src/torrent/libtorrent_backend.cpp b/src/torrent/libtorrent_backend.cpp
+index c6de80b..7ad514d 100644
+--- a/src/torrent/libtorrent_backend.cpp
++++ b/src/torrent/libtorrent_backend.cpp
+@@ -133,6 +133,21 @@ lt::settings_pack make_settings(const ProtocolBackendConfig& config) {
+     settings.set_bool(lt::settings_pack::enable_lsd, true);
+     settings.set_bool(lt::settings_pack::enable_upnp, true);
+     settings.set_bool(lt::settings_pack::enable_natpmp, true);
++    // desktop (0006, VPN bind): when an interface is configured, it is the only device the
++    // session may use. listen_interfaces as a device name covers the incoming TCP/uTP listen
++    // sockets AND the outgoing UDP sockets (DHT, UDP trackers); outgoing_interfaces covers the
++    // remaining outgoing sockets (TCP peers, HTTP(S) trackers, web seeds). Configured names are
++    // verified to exist at create; if the device is gone, sockets error out instead of leaking
++    // through the default route. LAN discovery (LSD/UPnP/NAT-PMP) broadcasts to the home
++    // network by design and socket-bound UDP multicast is unroutable through the tunnel, so
++    // discovery is off while bound.
++    if (!config.outgoing_interfaces.empty()) {
++        settings.set_str(lt::settings_pack::outgoing_interfaces, config.outgoing_interfaces);
++        settings.set_str(lt::settings_pack::listen_interfaces, config.outgoing_interfaces + ":0");
++        settings.set_bool(lt::settings_pack::enable_lsd, false);
++        settings.set_bool(lt::settings_pack::enable_upnp, false);
++        settings.set_bool(lt::settings_pack::enable_natpmp, false);
++    }
+     settings.set_bool(lt::settings_pack::announce_to_all_tiers, true);
+     settings.set_bool(lt::settings_pack::announce_to_all_trackers, true);
+     settings.set_bool(lt::settings_pack::close_redundant_connections, false);
+diff --git a/src/torrent/protocol_backend.hpp b/src/torrent/protocol_backend.hpp
+index dd92bf1..1b0d954 100644
+--- a/src/torrent/protocol_backend.hpp
++++ b/src/torrent/protocol_backend.hpp
+@@ -25,6 +25,8 @@ struct ProtocolBackendConfig {
+     nuvio_engine_torrent_profile torrent_profile;
+     std::string tls_ca_bundle_path;
+     bool ram_only_mode = false;
++    /** desktop (v6, VPN bind): empty = unrestricted; otherwise the only interface */
++    std::string outgoing_interfaces;
+ };
+ 
+ enum class TorrentInputType {
+diff --git a/tests/engine_api_test.cpp b/tests/engine_api_test.cpp
+index 755205a..b586541 100644
+--- a/tests/engine_api_test.cpp
++++ b/tests/engine_api_test.cpp
+@@ -2257,3 +2257,50 @@ NUVIO_TEST("ram_only_mode streams without creating any files or directories on d
+     NUVIO_EXPECT_TRUE(!std::filesystem::exists(std::filesystem::path("ram")));
+ }
+ #endif
++
++// Desktop change (0006, VPN bind): an interface the kernel cannot resolve must fail the
++// create instead of starting a session bound to nothing — the bind field's entire purpose
++// is that no tunnel-side socket escapes through the default route.
++#if !defined(_WIN32)
++#include <net/if.h>
++#endif
++
++NUVIO_TEST("outgoing_interfaces refuses names the kernel cannot bind and accepts a real one") {
++    nuvio_engine_config config;
++    nuvio_engine_config_init(&config);
++    config.ram_only_mode = 1;
++#if !defined(_WIN32)
++    config.data_directory = "";
++    config.cache_directory = "";
++#endif
++
++    // A name with characters no Unix interface ever has: rejected before any session work.
++    const std::string bogus = "!!not an iface!!";
++    config.outgoing_interfaces = bogus.c_str();
++    nuvio_engine* engine = nullptr;
++    NUVIO_EXPECT_EQ(
++        nuvio_engine_create(&config, &engine),
++        NUVIO_ENGINE_STATUS_INVALID_ARGUMENT
++    );
++    NUVIO_EXPECT_TRUE(engine == nullptr);
++
++    // A name Linux interfaces can exceed: IFNAMSIZ (16 with NUL) is the hard cap.
++    const std::string too_long =
++        "an-interface-name-way-past-the-kernel-limit-abcdefghijklmnopqrstuvwxyz";
++    config.outgoing_interfaces = too_long.c_str();
++    engine = nullptr;
++    NUVIO_EXPECT_EQ(
++        nuvio_engine_create(&config, &engine),
++        NUVIO_ENGINE_STATUS_INVALID_ARGUMENT
++    );
++
++#if !defined(_WIN32)
++    // A real interface: the create goes through, so a verified target never bounces.
++    const std::string loopback = "lo";
++    config.outgoing_interfaces = loopback.c_str();
++    engine = nullptr;
++    NUVIO_EXPECT_EQ(nuvio_engine_create(&config, &engine), NUVIO_ENGINE_STATUS_OK);
++    NUVIO_EXPECT_TRUE(engine != nullptr);
++    nuvio_engine_destroy(engine);
++#endif
++}
+-- 
+2.56.1
+

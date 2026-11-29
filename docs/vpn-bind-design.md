@@ -153,13 +153,28 @@ New `features/vpn/` screen following the existing desktop settings/focus pattern
    AppImage/Flatpak/RPM/DEB notes (Flatpak: `nmcli` needs `--talk-permission`/sandbox consideration
    — defer to packaging stage).
 
-**Deferred to the engine-config stage (needs the `nuvio-engine` checkout):** the libtorrent
-`outgoing_interfaces`/proxy plumbing. `NuvioEngineConfig` fields alone are inert — `nativeCreate`
-has a fixed JNI signature against the external `nuvio-engine` DLL whose source checkout is not
-present in this environment, so the Kotlin signature cannot change without a matched native
-change, and neither side can be built or tested here. Per repo rules this cross-repo divergence
-(one config struct + one settings-pack line in a `nuvio-engine` patch) is discussed before it
-lands. Until then `STREAMS_AND_P2P`/`FULL_APP` cover the same set as `STREAMS`.
+**P2P stage done — `patches/0006-desktop-vpn-interface-bind.patch` + the app gate:**
+the engine's session is pinned to the verified interface when a P2P-capable mode is on.
+`NuvioEngineConfig.outgoingInterfaces` rides a **versioned create** (`nativeCreateWithOutgoingInterfaces`,
+engine ABI v6: read only when `struct_size >= v6`) so an older `libnuvio_engine.so` keeps working
+unbound, and a JNI-symbol presence probe (`NuvioEngine.outgoingInterfacesSupported`) turns that
+artifact gap into a fail-closed BLOCK for P2P starts — never a silently unbound session under
+protection. `VpnP2pBind`/`vpnP2pBind` (in `NuvioEngineP2pBackend.kt`) is the gate: `STREAMS_AND_P2P` and
+`FULL_APP` require a target, engine support *and* a verified interface, else the stream start is
+refused with the block reason; OFF and STREAMS legitimately leave the engine unbound. A stale artifact
+and an unverified interface read exactly the same way in the UI: BLOCK, never leak.
+
+Residual that this cannot close (documented, not silent):
+
+- libtorrent binds *addresses*, not sockets — it accepts a device name but has no `SO_BINDTODEVICE`
+  surface, so enforcement strength is one notch below the relay's kernel-level bind. On a normally
+  configured full-tunnel profile (NM and wg-quick both install policy routing so unbound traffic
+  cannot escape through the default route) nothing leaves by the provider's line; a split-tunnel
+  setup that also splits routes is not safe for P2P with a device-address bind alone.
+- libtorrent resolves tracker/DHT hostnames through the system resolver (device-bind only covers
+  the resolved sockets). Reached over the VPN when the profile provides DNS and routes everything;
+  a split-DNS setup can still observe those lookups. The relay path's `BoundDnsResolver` is
+  unaffected — it is per-socket bound already.
 
 ## 6. Residual risks (honest list)
 
@@ -167,7 +182,11 @@ lands. Until then `STREAMS_AND_P2P`/`FULL_APP` cover the same set as `STREAMS`.
   CONNECT path for HTTPS needs a live test on the target FFmpeg/JBR build (research doc §2.4
   flagged the manual/source discrepancy).
 - App-external processes (e.g. a TorrServer daemon if used) are out of scope for the in-app bind;
-  §7's namespace wrapper is the answer there.
+  §7's namespace wrapper is the answer there. TorrServer as the chosen P2P engine under a
+  P2P-capable mode is not bound by any of this — the engine gate covers the in-process libtorrent
+  only.
+- libtorrent's device bind is address-level, and its DNS resolution is system-resolver-based
+  (both above, §5 P2P stage).
 - `FULL_APP` coverage is only as complete as the client enumeration; the UI must not imply more.
 - Kernel < 5.7 (none of the target distros ship one) would need root for `SO_BINDTODEVICE`;
   detected at startup and surfaced as "bind unavailable" rather than silently disabled.

@@ -8,6 +8,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import com.nuvio.app.features.iptv.IptvRepository
+import com.nuvio.app.features.p2p.P2pEngineBackend
+import com.nuvio.app.features.p2p.P2pSettingsRepository
 import com.nuvio.app.features.vpn.VpnBindAvailability
 import com.nuvio.app.features.vpn.VpnBindController
 import com.nuvio.app.features.vpn.VpnBindSettingsController
@@ -78,6 +80,10 @@ private fun ProtectionSection(
         if (iptvProxyNote != null) {
             SettingsSectionNote(text = iptvProxyNote, isTablet = isTablet)
         }
+        val p2pNote = p2pEngineCombinationNote(state)
+        if (p2pNote != null) {
+            SettingsSectionNote(text = p2pNote, isTablet = isTablet)
+        }
         SettingsSectionNote(
             text = "Foreground activation, like the TV forks: it protects while the app runs, not the rest " +
                 "of the system, and an on-but-unverified mode refuses traffic instead of leaking.",
@@ -94,6 +100,25 @@ private fun iptvProxyCombinationNote(state: VpnBindSettingsController.UiState): 
             "bound straight to origin and bypass the Live TV proxy. Chaining the two is not built yet."
     }
     return null
+}
+
+/**
+ * The engine gate binds the in-process Nuvio Engine (patches/0006); the TorrServer daemon spins up
+ * outside the app and none of this applies to it. The page states the hole instead of letting a
+ * "Streams and P2P" label imply protection that does not exist.
+ */
+@Composable
+private fun p2pEngineCombinationNote(state: VpnBindSettingsController.UiState): String? {
+    if (state.mode != VpnBindController.Mode.STREAMS_AND_P2P &&
+        state.mode != VpnBindController.Mode.FULL_APP
+    ) {
+        return null
+    }
+    val p2pSettings by P2pSettingsRepository.uiState.collectAsState()
+    if (p2pSettings.engineBackend != P2pEngineBackend.TORRSERVER) return null
+    return "Torrents are handed to TorrServer, an external daemon the bind cannot reach: its traffic " +
+        "bypasses the VPN bind. Switch the P2P engine to Nuvio Engine (Settings > P2P) or run the " +
+            "daemon inside the VPN's network namespace."
 }
 
 @Composable

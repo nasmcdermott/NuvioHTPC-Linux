@@ -80,3 +80,15 @@ test input.
 
 `jni_bridge.cpp` here is the engine's Android bridge with one line changed (empty TLS bundle path
 → nullptr so Windows uses the system certificate store). Re-copy and re-apply on an engine bump.
+- `0006-desktop-vpn-interface-bind.patch` — VPN interface bind: `nuvio_engine_config.outgoing_interfaces`
+  (ABI v6, read only when `struct_size >= v6`; unset behaves exactly as before) names the one network
+  interface the session may use. The create validates the name (length/charset, and `if_nametoindex` on
+  POSIX — an unknown name FAILS the create, it never falls through to an unbound session) and passes it
+  to libtorrent as `outgoing_interfaces` + `listen_interfaces <device>:0`, with LSD/UPnP/NAT-PMP shut
+  off while bound (they broadcast to the home network by design and can't route through the tunnel).
+  The app's VPN bind feature (`docs/vpn-bind-design.md`) pins every socket of the relay path with
+  kernel `SO_BINDTODEVICE`; this is the address-level equivalent for libtorrent, whose settings accept
+  a device but no socket option. DNS is the residual: libtorrent resolves tracker and DHT hostnames
+  through the system resolver — reached over the VPN on a normally configured full-tunnel profile
+  (NM/wg-quick route or policy-route everything through the device), bypassed only by a split-tunnel
+  setup that also splits DNS.

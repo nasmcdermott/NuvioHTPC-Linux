@@ -457,6 +457,17 @@ public class NuvioEngine private constructor(
         public val protocolBackendVersion: String
             get() = NativeBridge.nativeBackendVersion()
 
+        /**
+         * Whether the loaded engine artifact carries patches/0006 (VPN interface bind). Only the
+         * versioned create exports the binding path; the probe itself is that JNI symbol's first
+         * call, so an older artifact answers false through the failed link instead of crashing.
+         * The P2P backend uses this to fail closed when a bind was requested but the artifact
+         * predates the feature — never to silently run an unbound session while protection is on.
+         */
+        public val outgoingInterfacesSupported: Boolean
+            get() = runCatching { NativeBridge.nativeSupportsOutgoingInterfaces() }
+                .getOrDefault(false)
+
         @JvmStatic
         public fun create(
             config: NuvioEngineConfig,
@@ -467,20 +478,38 @@ public class NuvioEngine private constructor(
             // (nuvio-engine's windows_trust.cpp); an explicit bundle only overrides that.
             val tlsCaBundle = config.tlsCaBundle
             tlsCaBundle?.let(config::validateTlsCaBundle)
-            val result = NativeBridge.nativeCreate(
-                dataDirectory = config.dataDirectory.absolutePath,
-                cacheDirectory = config.cacheDirectory.absolutePath,
-                memoryCacheCapacityBytes = config.memoryCacheCapacityBytes,
-                diskCacheCapacityBytes = config.diskCacheCapacityBytes,
-                torrentProfile = config.torrentProfile.nativeValue,
-                listenPort = config.listenPort,
-                uploadMode = config.uploadMode.nativeValue,
-                uploadLimitBytesPerSecond = config.uploadLimitBytesPerSecond,
-                streamInactivityTimeoutMilliseconds = config.streamInactivityTimeoutMilliseconds,
-                warmTorrentTimeoutMilliseconds = config.warmTorrentTimeoutMilliseconds,
-                tlsCaBundlePath = tlsCaBundle?.absolutePath.orEmpty(),
-                ramOnlyMode = config.ramOnlyMode,
-            )
+            val result = if (config.outgoingInterfaces.isNullOrEmpty()) {
+                NativeBridge.nativeCreate(
+                    dataDirectory = config.dataDirectory.absolutePath,
+                    cacheDirectory = config.cacheDirectory.absolutePath,
+                    memoryCacheCapacityBytes = config.memoryCacheCapacityBytes,
+                    diskCacheCapacityBytes = config.diskCacheCapacityBytes,
+                    torrentProfile = config.torrentProfile.nativeValue,
+                    listenPort = config.listenPort,
+                    uploadMode = config.uploadMode.nativeValue,
+                    uploadLimitBytesPerSecond = config.uploadLimitBytesPerSecond,
+                    streamInactivityTimeoutMilliseconds = config.streamInactivityTimeoutMilliseconds,
+                    warmTorrentTimeoutMilliseconds = config.warmTorrentTimeoutMilliseconds,
+                    tlsCaBundlePath = tlsCaBundle?.absolutePath.orEmpty(),
+                    ramOnlyMode = config.ramOnlyMode,
+                )
+            } else {
+                NativeBridge.nativeCreateWithOutgoingInterfaces(
+                    dataDirectory = config.dataDirectory.absolutePath,
+                    cacheDirectory = config.cacheDirectory.absolutePath,
+                    memoryCacheCapacityBytes = config.memoryCacheCapacityBytes,
+                    diskCacheCapacityBytes = config.diskCacheCapacityBytes,
+                    torrentProfile = config.torrentProfile.nativeValue,
+                    listenPort = config.listenPort,
+                    uploadMode = config.uploadMode.nativeValue,
+                    uploadLimitBytesPerSecond = config.uploadLimitBytesPerSecond,
+                    streamInactivityTimeoutMilliseconds = config.streamInactivityTimeoutMilliseconds,
+                    warmTorrentTimeoutMilliseconds = config.warmTorrentTimeoutMilliseconds,
+                    tlsCaBundlePath = tlsCaBundle?.absolutePath.orEmpty(),
+                    ramOnlyMode = config.ramOnlyMode,
+                    outgoingInterfaces = config.outgoingInterfaces!!,
+                )
+            }
             require(result.size >= 2) { "invalid native create result" }
             val status = result[0].toInt()
             if (status != STATUS_OK) {

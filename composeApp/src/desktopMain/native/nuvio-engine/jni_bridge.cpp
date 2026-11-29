@@ -117,10 +117,14 @@ void throw_illegal_state(JNIEnv* const env, const char* const message) {
 
 }
 
-extern "C" JNIEXPORT jlongArray JNICALL
-Java_com_nuvio_engine_internal_NativeBridge_nativeCreate(
+// Desktop change (patches/0006-desktop-vpn-interface-bind.patch): one create body shared by the
+// unmodified v0.1.6 JNI signature (outgoing_interfaces_value = nullptr) and the versioned binding
+// signature. A stale libnuvio_engine.so only exports the first, so Kotlin's presence probe for the
+// second answers "unsupported" and the VPN-pinned session never silently runs unbound.
+namespace {
+
+jlongArray create_engine_common(
     JNIEnv* const env,
-    jobject,
     jstring data_directory,
     jstring cache_directory,
     const jlong memory_cache_capacity,
@@ -132,7 +136,8 @@ Java_com_nuvio_engine_internal_NativeBridge_nativeCreate(
     const jint stream_inactivity_timeout,
     const jint warm_torrent_timeout,
     jstring tls_ca_bundle_path_value,
-    const jboolean ram_only_mode
+    const jboolean ram_only_mode,
+    jstring outgoing_interfaces_value
 ) {
     std::string data_path;
     std::string cache_path;
@@ -163,10 +168,105 @@ Java_com_nuvio_engine_internal_NativeBridge_nativeCreate(
     config.tls_ca_bundle_path = tls_ca_bundle_path.empty() ? nullptr : tls_ca_bundle_path.c_str();
     // Desktop change: RAM-only mode (patches/0005-desktop-ram-only-mode.patch).
     config.ram_only_mode = ram_only_mode != JNI_FALSE ? 1U : 0U;
+    // Desktop change: VPN interface bind (patches/0006-desktop-vpn-interface-bind.patch). An empty
+    // or absent name means "unset" (the engine accepts both as nullptr); an engine artifact built
+    // before 0006 ignores the name and anything that follows in the (v6) struct, which is why the
+    // support probe must gate this create path, never be discovered after one.
+    std::string outgoing_interfaces;
+    if (outgoing_interfaces_value != nullptr && !read_utf8(env, outgoing_interfaces_value, outgoing_interfaces)) {
+        return make_command_result(env, NUVIO_ENGINE_STATUS_INVALID_ARGUMENT, 0);
+    }
+    config.outgoing_interfaces = outgoing_interfaces.empty() ? nullptr : outgoing_interfaces.c_str();
 
     nuvio_engine* engine = nullptr;
     const auto status = nuvio_engine_create(&config, &engine);
     return make_command_result(env, status, static_cast<std::uint64_t>(handle_from_engine(engine)));
+}
+
+}
+
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_com_nuvio_engine_internal_NativeBridge_nativeCreate(
+    JNIEnv* const env,
+    jobject,
+    jstring data_directory,
+    jstring cache_directory,
+    const jlong memory_cache_capacity,
+    const jlong disk_cache_capacity,
+    const jint torrent_profile,
+    const jint listen_port,
+    const jint upload_mode,
+    const jlong upload_limit,
+    const jint stream_inactivity_timeout,
+    const jint warm_torrent_timeout,
+    jstring tls_ca_bundle_path_value,
+    const jboolean ram_only_mode
+) {
+    return create_engine_common(
+        env,
+        data_directory,
+        cache_directory,
+        memory_cache_capacity,
+        disk_cache_capacity,
+        torrent_profile,
+        listen_port,
+        upload_mode,
+        upload_limit,
+        stream_inactivity_timeout,
+        warm_torrent_timeout,
+        tls_ca_bundle_path_value,
+        ram_only_mode,
+        nullptr
+    );
+}
+
+// Desktop change (patches/0006-desktop-vpn-interface-bind.patch): the versioned create. Java's
+// UnsatisfiedLinkError on this symbol is the artifact-support probe — see
+// NuvioEngine.outgoingInterfacesSupported.
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_com_nuvio_engine_internal_NativeBridge_nativeCreateWithOutgoingInterfaces(
+    JNIEnv* const env,
+    jobject,
+    jstring data_directory,
+    jstring cache_directory,
+    const jlong memory_cache_capacity,
+    const jlong disk_cache_capacity,
+    const jint torrent_profile,
+    const jint listen_port,
+    const jint upload_mode,
+    const jlong upload_limit,
+    const jint stream_inactivity_timeout,
+    const jint warm_torrent_timeout,
+    jstring tls_ca_bundle_path_value,
+    const jboolean ram_only_mode,
+    jstring outgoing_interfaces_value
+) {
+    return create_engine_common(
+        env,
+        data_directory,
+        cache_directory,
+        memory_cache_capacity,
+        disk_cache_capacity,
+        torrent_profile,
+        listen_port,
+        upload_mode,
+        upload_limit,
+        stream_inactivity_timeout,
+        warm_torrent_timeout,
+        tls_ca_bundle_path_value,
+        ram_only_mode,
+        outgoing_interfaces_value
+    );
+}
+
+// Desktop change (patches/0006-desktop-vpn-interface-bind.patch): JNI symbol presence is the marker
+// of an artifact built with the patch; the body itself is constant JNI_TRUE.
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_nuvio_engine_internal_NativeBridge_nativeSupportsOutgoingInterfaces(
+    JNIEnv*,
+    jobject
+) {
+    return JNI_TRUE;
 }
 
 extern "C" JNIEXPORT void JNICALL

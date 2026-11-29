@@ -36,6 +36,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.*
 import com.nuvio.app.core.i18n.localizedString
+import com.nuvio.app.features.vpn.VpnBindController
 
 private val UNKNOWN_TORRENT_ERROR: String get() = localizedString(Res.string.p2p_unknown_torrent_error)
 private const val STREAMING_SAMPLE_INTERVAL_MS = 5_000L
@@ -87,6 +88,8 @@ internal object NuvioEngineP2pBackend : DesktopP2pBackend {
         val diskCacheCapacityBytes: Long,
         val windowBytes: Long,
         val ramOnlyMode: Boolean,
+        /** The verified VPN interface the session is pinned to, or null when unbound. */
+        val outgoingInterfaces: String? = null,
     )
 
     private data class DetachedStream(
@@ -432,6 +435,14 @@ internal object NuvioEngineP2pBackend : DesktopP2pBackend {
     private suspend fun ensureEngine(): NuvioEngine {
         P2pSettingsRepository.ensureLoaded()
         PlayerSettingsRepository.ensureLoaded()
+        // The VPN bind gate runs on every create decision, before any engine can come up unbound
+        // under a mode that claims P2P protection:
+        // docs/vpn-bind-design.md §3 + patches/0006-desktop-vpn-interface-bind.patch.
+        val bindInterface = when (val vpnBind = vpnP2pBind()) {
+            is VpnP2pBind.Pinned -> vpnBind.interfaceName
+            is VpnP2pBind.Block -> throw IllegalStateException(vpnBind.reason)
+            VpnP2pBind.Unbound -> null
+        }
         val settings = P2pSettingsRepository.uiState.value
         val configurationKey = EngineConfigurationKey(
             uploadEnabled = settings.enableUpload,
@@ -439,6 +450,7 @@ internal object NuvioEngineP2pBackend : DesktopP2pBackend {
             diskCacheCapacityBytes = settings.cacheSize.bytes,
             windowBytes = nuvioEngineWindowBytes(PlayerSettingsRepository.uiState.value.desktopBufferPreset),
             ramOnlyMode = settings.ramOnlyMode,
+            outgoingInterfaces = bindInterface,
         )
         engine?.takeIf { engineConfigurationKey == configurationKey }?.let { return it }
 
@@ -469,6 +481,7 @@ internal object NuvioEngineP2pBackend : DesktopP2pBackend {
                 diskCacheCapacityBytes = configurationKey.diskCacheCapacityBytes,
                 windowBytes = configurationKey.windowBytes,
                 ramOnlyMode = configurationKey.ramOnlyMode,
+                outgoingInterfaces = configurationKey.outgoingInterfaces,
             ),
         ).also { created ->
             engine = created
@@ -817,6 +830,55 @@ internal object NuvioEngineP2pBackend : DesktopP2pBackend {
     )
 }
 
+/**
+ * The engine-side half of the VPN bind (patches/0006-desktop-vpn-interface-bind.patch,
+ * docs/vpn-bind-design.md §3): under STREAMS_AND_P2P and FULL_APP the session — peers, listen
+ * sockets, DHT, trackers, web seeds — may only leave through the verified VPN interface.
+ *
+ * Fail closed, the forks' invariant and the controller's: a mode that claims P2P protection is
+ * answered by [VpnP2pBind.Pinned] only when the bound interface is verified live and the loaded
+ * engine artifact carries the bind. Anything else is [VpnP2pBind.Block] whose refusal is the
+ * policy's BLOCK, never a silent unbound session; OFF and STREAMS legitimately return Unbound.
+ */
+internal sealed class VpnP2pBind {
+    data object Unbound : VpnP2pBind()
+    data class Pinned(val interfaceName: String) : VpnP2pBind()
+    data class Block(val reason: String) : VpnP2pBind()
+}
+
+internal fun vpnP2pBind(
+    state: VpnBindController.State = VpnBindController.state(),
+    engineSupportsBind: Boolean = NuvioEngine.outgoingInterfacesSupported,
+): VpnP2pBind =
+    when (state.mode) {
+        VpnBindController.Mode.OFF,
+        VpnBindController.Mode.STREAMS,
+        -> VpnP2pBind.Unbound
+        VpnBindController.Mode.STREAMS_AND_P2P,
+        VpnBindController.Mode.FULL_APP,
+        -> {
+            val interfaceName = state.target?.interfaceName
+            when {
+                interfaceName == null ->
+                    VpnP2pBind.Block(
+                        "VPN protection is on but no bind target is selected; P2P traffic is " +
+                            "refused instead of leaking.",
+                    )
+                !state.verified ->
+                    VpnP2pBind.Block(
+                        "The bind to $interfaceName is not verified live; P2P traffic is " +
+                            "refused instead of leaking.",
+                    )
+                !engineSupportsBind ->
+                    VpnP2pBind.Block(
+                        "The Nuvio Engine artifact predates the VPN interface bind " +
+                            "(patches/0006); P2P traffic is refused instead of leaking.",
+                    )
+                else -> VpnP2pBind.Pinned(interfaceName)
+            }
+        }
+    }
+
 internal fun buildNuvioEngineConfig(
     stateDirectory: File,
     cacheDirectory: File,
@@ -825,6 +887,7 @@ internal fun buildNuvioEngineConfig(
     diskCacheCapacityBytes: Long,
     windowBytes: Long = nuvioEngineWindowBytes(DesktopBufferPreset.Balanced),
     ramOnlyMode: Boolean = false,
+    outgoingInterfaces: String? = null,
 ): NuvioEngineConfig = NuvioEngineConfig(
     dataDirectory = stateDirectory,
     cacheDirectory = cacheDirectory,
@@ -843,6 +906,7 @@ internal fun buildNuvioEngineConfig(
     // stream down mid-film. Upstream disables it for the same reason.
     streamInactivityTimeoutMilliseconds = 0,
     ramOnlyMode = ramOnlyMode,
+    outgoingInterfaces = outgoingInterfaces,
     tlsCaBundle = linuxSystemCaBundle(),
 )
 

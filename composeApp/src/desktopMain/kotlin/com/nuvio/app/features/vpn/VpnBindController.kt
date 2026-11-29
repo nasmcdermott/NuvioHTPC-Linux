@@ -16,7 +16,7 @@ internal object VpnBindController {
         /** Playback + API/scraper HTTP(S) through the fail-closed relay. */
         STREAMS,
 
-        /** Adds the libtorrent interface bind via engine config (stage 3 wiring). */
+        /** Adds the libtorrent interface bind (patches/0006-desktop-vpn-interface-bind.patch). */
         STREAMS_AND_P2P,
 
         /** Streams + P2P + the remaining enumerated clients (UI states the residual honestly). */

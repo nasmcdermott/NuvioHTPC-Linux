@@ -28,6 +28,13 @@ public data class NuvioEngineConfig(
     val tlsCaBundle: File? = null,
     /** Desktop: pieces and engine state stay in memory; nothing is written to the directories. */
     val ramOnlyMode: Boolean = false,
+    /**
+     * Desktop (patches/0006, VPN bind): when set, the engine's P2P session may only use this
+     * network interface — every peer, tracker, DHT and listen socket leaves through it or errors
+     * out, patches/0006 verifies the name with if_nametoindex; libtorrent outgoing_interfaces
+     * + listen_interfaces). Null at OFF/STREAMS keeps the engine exactly as upstream.
+     */
+    val outgoingInterfaces: String? = null,
 ) {
     internal fun validate() {
         require(memoryCacheCapacityBytes >= 0) { "memory cache capacity must be non-negative" }
@@ -50,6 +57,16 @@ public data class NuvioEngineConfig(
             }
         }
         tlsCaBundle?.let(::validateTlsCaBundle)
+        outgoingInterfaces?.let(::validateOutgoingInterfaces)
+    }
+
+    internal fun validateOutgoingInterfaces(name: String) {
+        require(name.isNotEmpty() && name.length <= 15) {
+            "outgoing interface must be a system interface name of at most 15 characters"
+        }
+        require(name.all { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' }) {
+            "outgoing interface must be a plain interface name"
+        }
     }
 
     internal fun validateTlsCaBundle(file: File) {
