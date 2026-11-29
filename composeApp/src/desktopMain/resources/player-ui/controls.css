@@ -6403,14 +6403,15 @@ svg {
   transform: none;
 }
 
-/* Left: play (+ next episode) then the tools, one run of 48px round buttons 10px apart. Upstream's
-   bar has no previous-episode or +/-10s buttons; the keyboard and the picture still seek. */
+/* Left: rewind + play (+ next episode) then the tools, one run of 48px round buttons 10px apart.
+   Upstream's bar has no previous-episode button, and that stays hidden; the +/-10s buttons show
+   because on a live channel they are the only transport that steps (they become the cache-clamped
+   live seeks), and the same buttons are what every other layout keeps beside play. */
 .player.official-hud .center-controls {
   order: 0;
   flex: 0 0 auto;
   gap: calc(var(--user-scale) * 10px);
 }
-.player.official-hud .center-controls .seek-control,
 .player.official-hud .center-controls [data-command="previousEpisode"] {
   display: none !important;
 }
