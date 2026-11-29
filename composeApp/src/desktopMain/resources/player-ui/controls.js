@@ -837,6 +837,12 @@ const navFocusAlive = el => navFocusable(el) && navExtraVisible(el);
 const navCandidates = () => Array.from(root.querySelectorAll(NAV_CANDIDATE_SELECTOR)).filter(navFocusAlive);
 
 // Rows come from geometry, not DOM nesting, so the HUD's layouts group the way they look.
+// Same visual line: the vertical centres sit within half the taller element's height. Centres,
+// not top edges — the next-episode card is much taller than the skip pill beside it on the same
+// line above the seek bar, so top edges put them in separate rows and Right on the pill could
+// never reach the card.
+const navCenterY = rect => rect.top + rect.height / 2;
+
 const navRows = items => {
   const entries = items
     .map(el => ({ el, rect: el.getBoundingClientRect() }))
@@ -844,10 +850,10 @@ const navRows = items => {
   const rows = [];
   for (const entry of entries) {
     const row = rows[rows.length - 1];
-    if (row && Math.abs(entry.rect.top - row.top) <= Math.max(entry.rect.height, row.height) / 2) {
+    if (row && Math.abs(navCenterY(entry.rect) - row.cy) <= Math.max(entry.rect.height, row.height) / 2) {
       row.items.push(entry);
     } else {
-      rows.push({ top: entry.rect.top, height: entry.rect.height, items: [entry] });
+      rows.push({ cy: navCenterY(entry.rect), height: entry.rect.height, items: [entry] });
     }
   }
   rows.forEach(row => row.items.sort((a, b) => a.rect.left - b.rect.left));
