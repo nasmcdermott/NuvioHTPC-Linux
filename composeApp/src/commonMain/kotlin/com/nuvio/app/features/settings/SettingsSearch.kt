@@ -2166,6 +2166,16 @@ private fun settingsSearchEntries(
             ),
             PlaybackSearchRow("last-link-cache", resolve(Res.string.settings_playback_last_link_cache_duration)),
             PlaybackSearchRow(
+                "stream-failover",
+                resolve(Res.string.settings_playback_stream_failover),
+                resolve(Res.string.settings_playback_stream_failover_description),
+            ),
+            PlaybackSearchRow(
+                "stream-failover-timeout",
+                resolve(Res.string.settings_playback_stream_failover_timeout),
+                resolve(Res.string.settings_playback_stream_failover_timeout_description),
+            ),
+            PlaybackSearchRow(
                 "pause-overlay",
                 resolve(Res.string.settings_playback_pause_overlay),
                 resolve(Res.string.settings_playback_pause_overlay_description),

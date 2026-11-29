@@ -2461,6 +2461,7 @@ private fun PlaybackSettingsSection(
                         description = stringResource(Res.string.settings_playback_stream_failover_description),
                         checked = autoPlayPlayerSettings.streamFailoverEnabled,
                         isTablet = isTablet,
+                        modifier = Modifier.settingsScrollAnchor(SettingsScrollAnchor.searchKey("stream-failover")),
                         onCheckedChange = PlayerSettingsRepository::setStreamFailoverEnabled,
                     )
                     if (autoPlayPlayerSettings.streamFailoverEnabled) {
@@ -2470,6 +2471,7 @@ private fun PlaybackSettingsSection(
                             description = stringResource(
                                 Res.string.settings_playback_stream_failover_timeout_description,
                             ),
+                            modifier = Modifier.settingsScrollAnchor(SettingsScrollAnchor.searchKey("stream-failover-timeout")),
                             options = STREAM_FAILOVER_TIMEOUT_VALUES.map { seconds ->
                                 SettingsChoiceOption(
                                     seconds,
