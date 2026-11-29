@@ -3040,11 +3040,26 @@ private fun DesktopSettingsSidebarRow(
             imageVector = icon,
             contentDescription = null,
             tint = contentColor,
-            modifier = Modifier.size(22.dp).settingsFocusContent(iconPiece),
+            // The category's icon and label keep the nav bar's zoom (the merge's focus-content
+            // pieces only measure the ring's bounds; the scale is the fork's, visual only).
+            modifier = Modifier
+                .size(22.dp)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                }
+                .settingsFocusContent(iconPiece),
         )
         Text(
             text = label,
-            modifier = Modifier.weight(1f).settingsFocusContent(textPiece),
+            modifier = Modifier
+                .weight(1f)
+                .graphicsLayer {
+                    scaleX = labelScale
+                    scaleY = labelScale
+                    transformOrigin = TransformOrigin(0f, 0.5f)
+                }
+                .settingsFocusContent(textPiece),
             onTextLayout = textPiece::recordText,
             style = MaterialTheme.typography.bodyMedium,
             color = contentColor,
@@ -3097,6 +3112,18 @@ private fun DesktopSettingsSidebarSubList(
             // The sub-entry keeps hover/focus state for the ladder's last-entry Down handling.
             var itemFocused by remember { mutableStateOf(false) }
             val hoverSource = remember { MutableInteractionSource() }
+            // The sub-entry text zooms like the category label when it holds the keys, and on hover.
+            val zoomPercent by ThemeSettingsRepository.desktopFocusZoomPercent.collectAsStateWithLifecycle()
+            val hovered by hoverSource.collectIsHoveredAsState()
+            val scale by animateFloatAsState(
+                targetValue = when {
+                    itemFocused || hovered -> focusZoomScale(1.08f, zoomPercent)
+                    current -> 1.04f
+                    else -> 1f
+                },
+                animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+                label = "settingsSubItemScale",
+            )
             val textPiece = rememberSettingsFocusContentPiece()
             Text(
                 text = item.label,
@@ -3123,6 +3150,11 @@ private fun DesktopSettingsSidebarSubList(
                     .settingsBackOnly(focusParent)
                     .clickable { onClick(item) }
                     .padding(horizontal = 8.dp, vertical = 5.dp)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        transformOrigin = TransformOrigin(0f, 0.5f)
+                    }
                     .then(accentMask)
                     .settingsFocusContent(textPiece),
             )
@@ -3984,6 +4016,14 @@ private fun DesktopActionRow(
 ) {
     val tokens = MaterialTheme.nuvio
     val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val hovered by interaction.collectIsHoveredAsState()
+    // The row's bounce zoom, visual only; bounceOnFocus rows (profile, connections) grow.
+    val scale = if (bounceOnFocus) {
+        settingsFocusScale(focused, hovered, SettingsRowFocusScale, "settingsActionRowScale")
+    } else {
+        1f
+    }
     val iconPiece = rememberSettingsFocusContentPiece()
     val titlePiece = rememberSettingsFocusContentPiece()
     val subtitlePiece = rememberSettingsFocusContentPiece()
@@ -3997,31 +4037,43 @@ private fun DesktopActionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tokens.colors.textMuted,
-            modifier = Modifier.size(22.dp).settingsFocusContent(iconPiece),
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                modifier = settingsRowTitleAccentMask(title).settingsFocusContent(titlePiece),
-                onTextLayout = titlePiece::recordText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = settingsRowTitleColor(title),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    transformOrigin = TransformOrigin(0f, 0.5f)
+                },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tokens.colors.textMuted,
+                modifier = Modifier.size(22.dp).settingsFocusContent(iconPiece),
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = tokens.colors.textMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.settingsFocusContent(subtitlePiece),
-                onTextLayout = subtitlePiece::recordText,
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    modifier = settingsRowTitleAccentMask(title).settingsFocusContent(titlePiece),
+                    onTextLayout = titlePiece::recordText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = settingsRowTitleColor(title),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tokens.colors.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.settingsFocusContent(subtitlePiece),
+                    onTextLayout = subtitlePiece::recordText,
+                )
+            }
         }
         trailingContent?.invoke()
     }

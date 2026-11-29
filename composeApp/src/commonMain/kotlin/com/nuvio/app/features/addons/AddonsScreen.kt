@@ -2,6 +2,7 @@ package com.nuvio.app.features.addons
 
 import com.nuvio.app.features.settings.SettingsGlassButton
 import com.nuvio.app.core.ui.NuvioTextField
+import com.nuvio.app.core.ui.navigationKey
 import com.nuvio.app.core.ui.requestFocusLogged
 import com.nuvio.app.core.ui.ditheredBackground
 import com.nuvio.app.features.settings.SettingsSectionGlassEdge
@@ -73,6 +74,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -819,13 +825,40 @@ private fun DesktopAddAddonPopover(
     onAddClick: () -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
+    val focusManager = LocalFocusManager.current
+    // Whether the URL box holds the keys: while it does, the page's rows are gated off (the
+    // text-input lock), so the box must take the keys that leave it itself — the pad's B posts
+    // a raw Escape with a field focused (GamepadInput), and Up/Down on a keyboard are otherwise
+    // eaten by the lock too. The same leave-set the Live TV stage's edit box reads. The leaving
+    // key's up half is eaten as well, so the same press does not also reach the page's Back.
+    var urlFieldFocused by remember { mutableStateOf(false) }
+    var swallowLeaveKeyUp by remember { mutableStateOf(false) }
     Surface(
         modifier = Modifier.fillMaxWidth().addonGlass(),
         shape = SettingsSectionGlassShape,
         color = Color.Transparent,
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier
+                .padding(12.dp)
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyUp && swallowLeaveKeyUp) {
+                        swallowLeaveKeyUp = false
+                        return@onPreviewKeyEvent true
+                    }
+                    if (urlFieldFocused && event.type == KeyEventType.KeyDown) {
+                        when (event.navigationKey()) {
+                            Key.Escape, Key.DirectionUp, Key.DirectionDown -> {
+                                focusManager.clearFocus()
+                                swallowLeaveKeyUp = true
+                                true
+                            }
+                            else -> false
+                        }
+                    } else {
+                        false
+                    }
+                },
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
@@ -841,6 +874,7 @@ private fun DesktopAddAddonPopover(
                     modifier = Modifier.weight(1f),
                     onImeAction = { if (addonUrl.isNotBlank()) onAddClick() },
                     compact = true,
+                    onFocusChanged = { urlFieldFocused = it },
                 )
                 SettingsGlassButton(
                     text = stringResource(Res.string.addons_install_button),
