@@ -895,12 +895,15 @@ const navClear = () => {
 };
 
 // >>> linux-next-episode-card-focus
-// The next-episode card takes nav focus the moment it appears. renderChrome calls this after the
-// card's classes are applied: when the card turns visible and playable while the HUD can show nav
-// focus, the ring moves onto it, so the next Select plays the next episode with no arrow presses.
-// The card also stays on screen while the chrome is hidden (it is outside the chrome-hidden fade
-// list), so a Select with the HUD hidden activates it directly in handleHudNavKey — that is the
-// one-press case at the end of an episode, when the chrome has usually already auto-hidden.
+// The next-episode card takes nav focus when it appears while the playback UI is off screen — the
+// plain watching case, where the chrome has auto-hidden and the card (which stays on screen: it is
+// outside the chrome-hidden fade list) floats alone. The ring marks it as armed, and the next
+// Select plays it: with the chrome hidden, handleHudNavKey's hidden branch activates the focused
+// card directly. With the chrome up the keys are the user's — they may be driving the seek bar or
+// the transport — so nothing takes focus and the arrows reach the card the ordinary way.
+// syncHudNavState holds this ring while the chrome stays hidden (its usual rule would drop focus
+// the moment the HUD hides); it goes when the chrome shows, an overlay closes over it, or the card
+// leaves.
 let nextEpisodeCardShown = false;
 const nextEpisodeCardAlive = () => Boolean(nextEpisodeCard && navFocusAlive(nextEpisodeCard));
 const autoFocusNextEpisodeCard = card => {
@@ -909,8 +912,8 @@ const autoFocusNextEpisodeCard = card => {
   const appeared = shown && !nextEpisodeCardShown;
   nextEpisodeCardShown = shown;
   if (!appeared) return;
-  // Leave the volume slider's four-arrow mode alone, and do nothing the HUD cannot show.
-  if (volumeAdjusting || !hudNavAvailable() || !state.controlsVisible) return;
+  // Only the no-UI case takes focus; the volume slider's four-arrow mode cannot be live here.
+  if (volumeAdjusting || !hudNavAvailable() || state.controlsVisible) return;
   navSetFocus(el);
 };
 // <<< linux-next-episode-card-focus
@@ -922,7 +925,13 @@ const syncHudNavState = () => {
   if (!linuxHost) return;
   // A skip prompt that just vanished (Kotlin accepted the seek) or a next-episode card that
   // became unplayable must drop nav focus, not keep a dead button ringed.
-  if (navFocusEl && (!state.controlsVisible || !hudNavAvailable() || !navFocusAlive(navFocusEl))) navClear();
+  if (navFocusEl && (!state.controlsVisible || !hudNavAvailable() || !navFocusAlive(navFocusEl))) {
+    // Exception: the card's ring, taken while the chrome was hidden, holds while it stays hidden
+    // (linux-next-episode-card-focus). Everything else still clears the moment the HUD hides.
+    const holdWhileHidden = !state.controlsVisible && hudNavAvailable() &&
+      navFocusEl === nextEpisodeCard && navFocusAlive(nextEpisodeCard);
+    if (!holdWhileHidden) navClear();
+  }
   const next = hudNavStateValue();
   if (next === hudNavEmitted) return;
   hudNavEmitted = next;

@@ -514,45 +514,72 @@ test('a skip pill that loses its visible class drops nav focus on the next sync'
   assert.equal(nav.hudNavStateValue(), 2);
 });
 
-test('the card takes nav focus the moment it appears, so one Select plays it', () => {
+test('a card appearing while the playback UI is up never takes focus; the arrows still reach it', () => {
   const { nav, byId } = overlay();
   const card = byId('nextEpisodeCard');
   nav.autoFocus(card);                        // still invisible: nothing happens
   assert.equal(focusedId(nav), null);
   card.classList.add('visible', 'playable');  // renderChrome just applied the classes
   nav.autoFocus(card);
-  assert.equal(focusedId(nav), 'nextEpisodeCard');
-  assert.equal(card.classList.contains('chrome-nav-focus'), true);
-  assert.equal(nav.hudNavStateValue(), 3);
-  // A repeated call (every state push re-renders) keeps the focus where it is.
-  nav.autoFocus(card);
+  assert.equal(focusedId(nav), null, 'the chrome is up: the keys are the user\'s');
+  // The card stays in the nav order, reached the ordinary way.
+  nav.handleHudNavKey('ArrowLeft');           // enter at toggle
+  nav.handleHudNavKey('ArrowUp');             // seek bar
+  nav.handleHudNavKey('ArrowUp');             // the card row
   assert.equal(focusedId(nav), 'nextEpisodeCard');
 });
 
-test('auto-focus does not fire while the HUD cannot show nav focus, and fires when it can again', () => {
+test('a card appearing while the playback UI is off screen takes the ring, and Select then plays it', () => {
+  const { ctx, sent, nav, byId } = overlay();
+  const card = byId('nextEpisodeCard');
+  ctx.state.controlsVisible = false;          // watching with no UI
+  nav.syncHudNavState();
+  card.classList.add('visible', 'playable');
+  nav.autoFocus(card);
+  assert.equal(focusedId(nav), 'nextEpisodeCard', 'the no-UI case is where the card arms itself');
+  assert.equal(card.classList.contains('chrome-nav-focus'), true);
+  assert.equal(nav.hudNavStateValue(), 1, 'the chrome is still hidden; Kotlin still sees HIDDEN');
+  // Every state push re-renders and re-syncs: the ring holds while the chrome stays hidden.
+  nav.autoFocus(card);
+  nav.syncHudNavState();
+  assert.equal(focusedId(nav), 'nextEpisodeCard', 'a hidden chrome must not drop the card\'s ring');
+  nav.handleHudNavKey('Enter');
+  assert.ok(sent.some(([type]) => type === 'playNextEpisode'), 'the armed card answers Select');
+  assert.equal(ctx.state.controlsVisible, false);
+});
+
+test('the card\'s hidden-HUD ring drops when the chrome shows and is re-armed by a later appearance', () => {
   const { ctx, nav, byId } = overlay();
   const card = byId('nextEpisodeCard');
+  ctx.state.controlsVisible = false;
+  card.classList.add('visible', 'playable');
+  nav.autoFocus(card);
+  assert.equal(focusedId(nav), 'nextEpisodeCard');
+  ctx.state.controlsVisible = true;           // the user brought the UI back up
+  nav.syncHudNavState();
+  assert.equal(focusedId(nav), 'nextEpisodeCard', 'the ring survives the reveal');
+  assert.equal(nav.hudNavStateValue(), 3, 'and the state reports a focused control again');
+  card.classList.remove('visible', 'playable');  // played or dismissed
+  nav.syncHudNavState();
+  assert.equal(focusedId(nav), null, 'a vanished card must not keep the ring');
+});
+
+test('auto-focus does not fire while an overlay closes over the card, and a later appearance re-arms', () => {
+  const { ctx, nav, byId } = overlay();
+  const card = byId('nextEpisodeCard');
+  ctx.state.controlsVisible = false;
   ctx.activeModal = 'sources';
   card.classList.add('visible', 'playable');
   nav.autoFocus(card);
   assert.equal(focusedId(nav), null, 'a modal is on top; the card must not take focus');
   ctx.activeModal = '';
-  // The card never re-appeared: it was already shown, so no second auto-focus.
+  // The card never re-appeared: it was already shown, so no second auto-focus — but one that
+  // vanishes and comes back does arm again.
   nav.autoFocus(card);
   assert.equal(focusedId(nav), null);
-});
-
-test('a card that vanishes and comes back takes focus again', () => {
-  const { nav, byId } = overlay();
-  const card = byId('nextEpisodeCard');
-  card.classList.add('visible', 'playable');
+  card.classList.remove('visible', 'playable');
   nav.autoFocus(card);
-  assert.equal(focusedId(nav), 'nextEpisodeCard');
-  card.classList.remove('visible', 'playable');  // played: the card goes away
-  nav.autoFocus(card);                            // renderChrome also runs syncHudNavState
-  nav.syncHudNavState();
-  assert.equal(focusedId(nav), null, 'a vanished card must not keep the ring');
-  card.classList.add('visible', 'playable');     // the next card appears
+  card.classList.add('visible', 'playable');
   nav.autoFocus(card);
   assert.equal(focusedId(nav), 'nextEpisodeCard');
 });
