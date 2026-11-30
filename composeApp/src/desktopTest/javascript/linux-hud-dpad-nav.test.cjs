@@ -50,6 +50,7 @@ globalThis.__nav = {
   handleHudNavKey, hudNavStateValue, syncHudNavState, hideHudForNav,
   reveal: () => revealChromeForPlaybackInteraction(),
   focused: () => navFocusEl,
+  autoFocus: el => autoFocusNextEpisodeCard(el),
   scrubbing: () => isScrubbing,
   previews: () => keyboardSeekThumbnailDirections,
 };
@@ -138,6 +139,9 @@ function load(overrides = {}, els = layout()) {
     document: { activeElement: null },
     root: { querySelectorAll: () => els, querySelector: sel => els.find(e => `#${e.id}` === sel) || null },
     seek: els.find(e => e.id === 'seek'),
+    // The card element lives outside the sliced nav block in the real file; supply it here the
+    // same way, so the card-focus logic in the block can read it.
+    nextEpisodeCard: els.find(e => e.id === 'nextEpisodeCard') || null,
     // The volume slider is not in this layout; the block only reads it for Up/Down focus.
     playerVolumeSlider: null,
     playbackErrorText: () => '',
@@ -508,4 +512,70 @@ test('a skip pill that loses its visible class drops nav focus on the next sync'
   nav.syncHudNavState();
   assert.equal(focusedId(nav), null, 'a vanished pill must not keep a dead ring');
   assert.equal(nav.hudNavStateValue(), 2);
+});
+
+test('the card takes nav focus the moment it appears, so one Select plays it', () => {
+  const { nav, byId } = overlay();
+  const card = byId('nextEpisodeCard');
+  nav.autoFocus(card);                        // still invisible: nothing happens
+  assert.equal(focusedId(nav), null);
+  card.classList.add('visible', 'playable');  // renderChrome just applied the classes
+  nav.autoFocus(card);
+  assert.equal(focusedId(nav), 'nextEpisodeCard');
+  assert.equal(card.classList.contains('chrome-nav-focus'), true);
+  assert.equal(nav.hudNavStateValue(), 3);
+  // A repeated call (every state push re-renders) keeps the focus where it is.
+  nav.autoFocus(card);
+  assert.equal(focusedId(nav), 'nextEpisodeCard');
+});
+
+test('auto-focus does not fire while the HUD cannot show nav focus, and fires when it can again', () => {
+  const { ctx, nav, byId } = overlay();
+  const card = byId('nextEpisodeCard');
+  ctx.activeModal = 'sources';
+  card.classList.add('visible', 'playable');
+  nav.autoFocus(card);
+  assert.equal(focusedId(nav), null, 'a modal is on top; the card must not take focus');
+  ctx.activeModal = '';
+  // The card never re-appeared: it was already shown, so no second auto-focus.
+  nav.autoFocus(card);
+  assert.equal(focusedId(nav), null);
+});
+
+test('a card that vanishes and comes back takes focus again', () => {
+  const { nav, byId } = overlay();
+  const card = byId('nextEpisodeCard');
+  card.classList.add('visible', 'playable');
+  nav.autoFocus(card);
+  assert.equal(focusedId(nav), 'nextEpisodeCard');
+  card.classList.remove('visible', 'playable');  // played: the card goes away
+  nav.autoFocus(card);                            // renderChrome also runs syncHudNavState
+  nav.syncHudNavState();
+  assert.equal(focusedId(nav), null, 'a vanished card must not keep the ring');
+  card.classList.add('visible', 'playable');     // the next card appears
+  nav.autoFocus(card);
+  assert.equal(focusedId(nav), 'nextEpisodeCard');
+});
+
+test('Select with the HUD hidden plays the visible card instead of only revealing the HUD', () => {
+  const { ctx, sent, nav, byId } = overlay();
+  const card = byId('nextEpisodeCard');
+  card.classList.add('visible', 'playable');
+  ctx.state.controlsVisible = false;
+  nav.syncHudNavState();
+  nav.handleHudNavKey('Enter');
+  assert.equal(ctx.state.controlsVisible, false, 'the chrome stays hidden; the episode plays');
+  assert.ok(sent.some(([type]) => type === 'playNextEpisode'), 'the card action fires');
+  assert.equal(sent.some(([type]) => type === 'revealChrome'), false);
+});
+
+test('Select with the HUD hidden and no card still reveals the HUD', () => {
+  const { ctx, sent, nav, byId } = overlay();
+  byId('nextEpisodeCard').classList.add('visible');   // visible but unplayable is not selectable
+  ctx.state.controlsVisible = false;
+  nav.syncHudNavState();
+  nav.handleHudNavKey('Enter');
+  assert.equal(ctx.state.controlsVisible, true);
+  assert.ok(sent.some(([type]) => type === 'revealChrome'));
+  assert.equal(sent.some(([type]) => type === 'playNextEpisode'), false);
 });

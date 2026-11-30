@@ -894,6 +894,27 @@ const navClear = () => {
   volumeAdjusting = false;
 };
 
+// >>> linux-next-episode-card-focus
+// The next-episode card takes nav focus the moment it appears. renderChrome calls this after the
+// card's classes are applied: when the card turns visible and playable while the HUD can show nav
+// focus, the ring moves onto it, so the next Select plays the next episode with no arrow presses.
+// The card also stays on screen while the chrome is hidden (it is outside the chrome-hidden fade
+// list), so a Select with the HUD hidden activates it directly in handleHudNavKey — that is the
+// one-press case at the end of an episode, when the chrome has usually already auto-hidden.
+let nextEpisodeCardShown = false;
+const nextEpisodeCardAlive = () => Boolean(nextEpisodeCard && navFocusAlive(nextEpisodeCard));
+const autoFocusNextEpisodeCard = card => {
+  const el = card || nextEpisodeCard;
+  const shown = Boolean(el && navFocusAlive(el));
+  const appeared = shown && !nextEpisodeCardShown;
+  nextEpisodeCardShown = shown;
+  if (!appeared) return;
+  // Leave the volume slider's four-arrow mode alone, and do nothing the HUD cannot show.
+  if (volumeAdjusting || !hudNavAvailable() || !state.controlsVisible) return;
+  navSetFocus(el);
+};
+// <<< linux-next-episode-card-focus
+
 // Reports the nav state to Kotlin and drops nav focus the moment the HUD can no longer show it.
 // renderChrome calls this, so a timer hide, Back, toggle or an opened modal all clear focus.
 const syncHudNavState = () => {
@@ -921,7 +942,15 @@ const handleHudNavKey = code => {
   if (!hudNavAvailable()) return;
   if (!state.controlsVisible) {
     // Hidden: Select brings the HUD back. Arrows keep seeking and changing volume.
-    if (code === "Enter") revealChromeForPlaybackInteraction();
+    if (code === "Enter") {
+      // The next-episode card is still on screen with the chrome hidden, so Select on it plays the
+      // next episode straight away instead of only bringing the HUD back up.
+      if (nextEpisodeCardAlive() && hudNavAvailable()) {
+        send("playNextEpisode", 0);
+        return;
+      }
+      revealChromeForPlaybackInteraction();
+    }
     return;
   }
   navActivity();
@@ -7177,6 +7206,8 @@ const renderNativePlaybackPrompts = () => {
   const nextSearching = Boolean(state.nextEpisodeSearching);
   nextEpisodeCard.classList.toggle("has-progress", hasNextProgress);
   nextEpisodeCard.classList.toggle("searching", nextSearching);
+  // Focus the card the moment it appears, so a pad/keyboard Select plays it (linux-next-episode-card-focus).
+  autoFocusNextEpisodeCard(nextEpisodeCard);
   if (nextEpisodeProgressFill) {
     const pct = hasNextProgress ? Math.max(0, Math.min(1, rawNextProgress)) * 100 : 0;
     const prevPct = Number(nextEpisodeProgressFill.dataset.pct ?? -1);
