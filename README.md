@@ -200,7 +200,7 @@ This concludes the forks readme, anything beyond this point is from the official
 
 ## Upstream - About
 
-Nuvio Desktop is a media client for browsing metadata, managing collections and watch progress, downloading media, and playing streams from user-installed extensions or user-provided sources.
+Nuvio HTPC is a media client for browsing metadata, managing collections and watch progress, downloading media, and playing streams from user-installed extensions or user-provided sources.
 
 ## Upstream - Installation
 
@@ -210,7 +210,7 @@ Release packages are provided for supported desktop platforms:
 
 - Windows: MSI installer
 - macOS: DMG installer
-- Linux: DEB package, when available
+- Linux: DEB & RPM packages, when available
 
 ## Upstream - Development
 
