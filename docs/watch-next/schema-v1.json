@@ -4,69 +4,158 @@
   "title": "Watch-Next Feed document (draft v1)",
   "description": "One feed document, per docs/watch-next-spec.md. Producers must validate; consumers must be lenient (unknown fields and values are non-fatal).",
   "type": "object",
-  "required": ["spec", "version", "updatedAtMs", "cards"],
+  "required": [
+    "spec",
+    "version",
+    "updatedAtMs",
+    "cards"
+  ],
   "properties": {
-    "spec": { "const": "watch-next" },
-    "version": { "type": "integer", "const": 1 },
-    "updatedAtMs": { "type": "integer", "minimum": 0 },
+    "spec": {
+      "const": "watch-next"
+    },
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "updatedAtMs": {
+      "type": "integer",
+      "minimum": 0
+    },
     "cards": {
       "type": "array",
-      "items": { "$ref": "#/$defs/card" }
+      "items": {
+        "$ref": "#/$defs/card"
+      }
     }
   },
   "$defs": {
     "card": {
       "type": "object",
-      "required": ["id", "kind", "type", "title", "deepLink"],
+      "required": [
+        "id",
+        "kind",
+        "type",
+        "title",
+        "deepLink"
+      ],
       "properties": {
-        "id": { "type": "string", "minLength": 1 },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
         "kind": {
           "type": "string",
-          "enum": ["continue", "next", "new", "watchlist"],
+          "enum": [
+            "continue",
+            "next",
+            "new",
+            "watchlist"
+          ],
           "description": "Unknown values must be tolerated by consumers; the schema pins the known set only."
         },
         "type": {
           "type": "string",
-          "enum": ["movie", "series", "episode"]
+          "enum": [
+            "movie",
+            "series",
+            "episode"
+          ]
         },
-        "title": { "type": "string", "minLength": 1 },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
         "ids": {
           "type": "object",
           "description": "Provider-prefixed portable ids (imdb, tmdb, tvdb, producer keys allowed). Cross-feed dedup key.",
-          "propertyNames": { "pattern": "^[a-z][a-z0-9]*$" },
-          "additionalProperties": { "type": "string", "minLength": 1 }
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9]*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "series": {
           "type": "object",
-          "required": ["id"],
+          "required": [
+            "id"
+          ],
           "properties": {
-            "id": { "type": "string", "minLength": 1 },
-            "title": { "type": "string" }
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "title": {
+              "type": "string"
+            }
           }
         },
         "episode": {
           "type": "object",
           "properties": {
-            "season": { "type": "integer", "minimum": 0 },
-            "number": { "type": "integer", "minimum": 0 },
-            "title": { "type": "string" }
+            "season": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "number": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "title": {
+              "type": "string"
+            }
           }
         },
         "artwork": {
           "type": "object",
           "properties": {
-            "poster": { "type": "string", "format": "uri", "description": "2:3 portrait." },
-            "thumb": { "type": "string", "format": "uri", "description": "16:9 landscape still." },
-            "background": { "type": "string", "format": "uri", "description": "16:9 backdrop." }
+            "poster": {
+              "type": "string",
+              "format": "uri",
+              "description": "2:3 portrait."
+            },
+            "thumb": {
+              "type": "string",
+              "format": "uri",
+              "description": "16:9 landscape still."
+            },
+            "background": {
+              "type": "string",
+              "format": "uri",
+              "description": "16:9 backdrop."
+            },
+            "logo": {
+              "type": "string",
+              "format": "uri",
+              "description": "Transparent wordmark for hero display; absent is normal."
+            }
           }
         },
-        "positionMs": { "type": "integer", "minimum": 0 },
-        "durationMs": { "type": "integer", "minimum": 0 },
-        "lastEngagementAtMs": { "type": "integer", "minimum": 0 },
-        "deepLink": { "type": "string", "minLength": 1, "description": "Selection action. Any URI scheme; https:// web players are conformant." },
+        "positionMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lastEngagementAtMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "deepLink": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Selection action. Any URI scheme; https:// web players are conformant."
+        },
         "genres": {
           "type": "array",
-          "items": { "type": "string", "minLength": 1 },
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
           "description": "Genre labels for non-episode cards. Producers cap at ~3 in practice; consumers pick what to show. Additive optional field (v1, no version bump)."
         },
         "releaseYear": {
@@ -78,12 +167,23 @@
         "provider": {
           "type": "object",
           "properties": {
-            "name": { "type": "string", "minLength": 1 },
-            "id": { "type": "string" },
-            "url": { "type": "string", "format": "uri" }
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "id": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri"
+            }
           }
         },
-        "expiresAtMs": { "type": "integer", "minimum": 0 }
+        "expiresAtMs": {
+          "type": "integer",
+          "minimum": 0
+        }
       }
     }
   }

@@ -34,12 +34,13 @@ internal const val WatchNextFeedCardCap = 20
 /** Genre labels attached to a card — the streaming rows show at most a few. */
 internal const val WatchNextFeedGenreCap = 3
 
-/** The enrichment a producer attaches to non-episode cards (genres + release year). */
+/** The enrichment a producer attaches to non-episode cards (genres, release year, logo). */
 data class WatchNextTitleMeta(
     val genres: List<String> = emptyList(),
     val releaseYear: Int? = null,
+    val logo: String? = null,
 ) {
-    val isEmpty: Boolean get() = genres.isEmpty() && releaseYear == null
+    val isEmpty: Boolean get() = genres.isEmpty() && releaseYear == null && logo == null
 }
 
 /**
@@ -86,6 +87,7 @@ private fun CachedNextUpItem.toWatchNextNextCard(): WatchNextCard = WatchNextCar
         poster = poster,
         thumb = episodeThumbnail ?: backdrop,
         background = backdrop,
+        logo = logo,
     ),
     // Unstarted by definition: no position, unknown runtime until the title is opened.
     durationMs = null,
@@ -214,6 +216,9 @@ internal suspend fun WatchProgressEntry.toWatchNextCard(
             poster = poster,
             thumb = episodeThumbnail ?: background,
             background = background,
+            // The entry's logo when the Continue Watching enrichment carried one; otherwise the
+            // title enrichment's (the warm lightweight cache keeps the hero's wordmark, free).
+            logo = logo?.takeIf { it.isNotBlank() } ?: titleMeta?.logo,
         ),
         positionMs = lastPositionMs.coerceAtLeast(0L).takeIf { it > 0L },
         durationMs = durationMs.takeIf { it > 0L },

@@ -170,6 +170,28 @@ class WatchNextFeedPolicyTest {
     }
 
     @Test
+    fun `next cards carry the cached hero logo in their artwork`() = kotlinx.coroutines.runBlocking {
+        val document = buildWatchNextDocument(
+            entries = emptyList(),
+            updatedAtMs = 1L,
+            nextUp = listOf(
+                CachedNextUpItem(
+                    contentId = "tt1375666", contentType = "series", name = "South Park",
+                    videoId = "sp-s29e07", season = 29, episode = 7, episodeTitle = "City Endings",
+                    poster = "poster-url", backdrop = "backdrop-url", logo = "logo-url",
+                    hasAired = true, lastWatched = 50L, sortTimestamp = 50L,
+                ),
+            ),
+        )
+        val artwork = document.cards.single().artwork
+        // spec §3 artwork.logo (amended 2026-12-01): the consumer's hero shows the wordmark the
+        // way the reference producer's own hero does; blanking it breaks the row's hero display.
+        assertEquals("logo-url", artwork?.logo)
+        assertEquals("poster-url", artwork?.poster)
+        assertEquals("backdrop-url", artwork?.background)
+    }
+
+    @Test
     fun `next cards carry next-up linkage and an unstarted-episode play deep link`() = kotlinx.coroutines.runBlocking {
         val document = buildWatchNextDocument(
             entries = emptyList(),
@@ -296,7 +318,9 @@ class WatchNextFeedPolicyTest {
         isCompleted: Boolean = false,
         progressPercent: Float? = null,
         source: String = WatchProgressSourceLocal,
+        logo: String? = null,
     ): WatchProgressEntry = WatchProgressEntry(
+        logo = logo,
         contentType = parentType,
         parentMetaId = parentMetaId,
         parentMetaType = parentType,
@@ -312,4 +336,16 @@ class WatchNextFeedPolicyTest {
         progressPercent = progressPercent,
         source = source,
     )
+
+    @Test
+    fun `continue cards carry the entry logo, and title enrichment fills a missing one`() = kotlinx.coroutines.runBlocking {
+        val entryLogo = listOf(entry(videoId = "movie-1", logo = "entry-logo-url")).toWatchNextCards().single()
+        // spec §3 artwork.logo (amended 2026-12-01): a hero shows the wordmark; dropping it from
+        // the entry or refusing the enrichment fallback breaks the consumer's hero display.
+        assertEquals("entry-logo-url", entryLogo.artwork?.logo)
+        val enrichedLogo = listOf(entry(videoId = "movie-2")).toWatchNextCards(
+            metaFor = { _, _ -> WatchNextTitleMeta(genres = listOf("Drama"), logo = "enriched-logo-url") },
+        ).single()
+        assertEquals("enriched-logo-url", enrichedLogo.artwork?.logo)
+    }
 }

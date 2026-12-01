@@ -101,6 +101,8 @@ data class WatchNextArtwork(
     @SerialName("thumb") val thumb: String? = null,
     /** 16:9 backdrop. */
     @SerialName("background") val background: String? = null,
+    /** Transparent wordmark the consumer's hero shows over the backdrop (spec §3, additive). */
+    @SerialName("logo") val logo: String? = null,
 )
 
 @Serializable

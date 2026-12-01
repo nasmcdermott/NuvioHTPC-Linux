@@ -119,6 +119,7 @@ internal object WatchNextFeedPublisher {
             val cachedTitleMeta = WatchNextTitleMeta(
                 genres = cached.genres,
                 releaseYear = cached.releaseInfo?.let(RELEASE_YEAR::find)?.value?.toIntOrNull(),
+                logo = cached.logo,
             )
             if (!cachedTitleMeta.isEmpty) {
                 titleMetaByKey[key] = cachedTitleMeta
@@ -137,6 +138,7 @@ internal object WatchNextFeedPublisher {
         val titleMeta = WatchNextTitleMeta(
             genres = meta.genres,
             releaseYear = meta.releaseInfo?.let(RELEASE_YEAR::find)?.value?.toIntOrNull(),
+            logo = meta.logo,
         )
         return if (titleMeta.isEmpty) {
             emptyTitleMetaKeys.add(key)

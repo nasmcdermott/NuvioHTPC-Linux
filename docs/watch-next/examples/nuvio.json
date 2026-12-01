@@ -51,7 +51,8 @@
         "number": 1
       },
       "artwork": {
-        "poster": "https://image.tmdb.org/t/p/w500/poster-tlou.jpg"
+        "poster": "https://image.tmdb.org/t/p/w500/poster-tlou.jpg",
+        "logo": "https://raw.githubusercontent.com/\u2026/house-of-the-dragon-logo.png"
       },
       "durationMs": 3300000,
       "lastEngagementAtMs": 1795980609000,
