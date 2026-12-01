@@ -956,14 +956,32 @@ fun main(args: Array<String>) {
             DisposableEffect(window) {
                 DesktopSingleInstance.onActivate = {
                     EventQueue.invokeLater {
-                        uncloakStartupWindowIfNeeded("single-instance-activate")
-                        window.isVisible = true
-                        if (window.extendedState and Frame.ICONIFIED != 0) {
-                            window.extendedState = Frame.NORMAL
+                        // The process can outlive its own composition: a Recomposer crash disposes
+                        // the window (scene closed) while the single-instance listener keeps
+                        // answering, and a dispose wave that dies mid-way leaves this hook set.
+                        // Showing such a window throws "size set after ComposeScene is closed" on
+                        // the EDT and kills the event thread (live, 2026-11-30, every forwarded
+                        // click after a composition crash). If the restore throws, this primary is
+                        // a zombie — exit so the next launch takes over and handles the forwarded
+                        // link on a live window.
+                        runCatching {
+                            uncloakStartupWindowIfNeeded("single-instance-activate")
+                            window.isVisible = true
+                            if (window.extendedState and Frame.ICONIFIED != 0) {
+                                window.extendedState = Frame.NORMAL
+                            }
+                            window.toFront()
+                            window.requestFocus()
+                            DesktopIdleHeapTrim.onWindowVisibilityChanged(visible = true)
+                        }.onFailure { error ->
+                            System.err.println(
+                                "Warn: (SingleInstance) window restore failed on a closed scene; " +
+                                    "exiting so a fresh primary handles the link",
+                            )
+                            error.printStackTrace(System.err)
+                            System.err.flush()
+                            exitDesktopApplication()
                         }
-                        window.toFront()
-                        window.requestFocus()
-                        DesktopIdleHeapTrim.onWindowVisibilityChanged(visible = true)
                     }
                 }
                 onDispose { DesktopSingleInstance.onActivate = null }
