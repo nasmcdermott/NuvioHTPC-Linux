@@ -115,4 +115,6 @@ data class WatchNextProvider(
     @SerialName("name") val name: String? = null,
     @SerialName("id") val id: String? = null,
     @SerialName("url") val url: String? = null,
+    /** Icon-theme name or https URL for the consumer's source badge (spec §3, additive). */
+    @SerialName("icon") val icon: String? = null,
 )

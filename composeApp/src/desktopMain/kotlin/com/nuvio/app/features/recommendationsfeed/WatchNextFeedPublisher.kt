@@ -121,6 +121,11 @@ internal object WatchNextFeedPublisher {
         }.getOrNull()?.let { cached ->
             cachedTitleMeta(key, cached)?.let { return it }
         }
+        // The first publish races the addon load: no enabled addon claims meta yet, so a fetch
+        // here would answer null without ever reaching the network — and remembering that miss
+        // poisoned every later cycle (live 2026-12-01: hours of publishes, zero enrichment, no
+        // fetch ever logged). Not ready is a retry, not a miss: no budget, no negative cache.
+        if (!MetaDetailsRepository.hasMetaManifestsFor(parentMetaType, parentMetaId)) return null
         if (fetchBudget <= 0) return null
         fetchBudget--
         val meta = runCatching {

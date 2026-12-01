@@ -181,6 +181,10 @@
             "url": {
               "type": "string",
               "format": "uri"
+            },
+            "icon": {
+              "type": "string",
+              "description": "Icon-theme name or https URL for a source badge; absent is normal."
             }
           }
         },

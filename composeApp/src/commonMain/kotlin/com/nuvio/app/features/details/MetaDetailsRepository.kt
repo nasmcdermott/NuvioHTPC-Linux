@@ -920,6 +920,16 @@ object MetaDetailsRepository {
         )?.meta
     }
 
+    /**
+     * fork:watch-next-feed — whether any enabled addon claims meta for this title, without any
+     * network or fetch cost. The feed's enrichment treats a false as "the addon state is not
+     * ready yet" and retries the next publish cycle instead of remembering a miss — its very
+     * first publish races the addon load, and a miss remembered there poisoned every later
+     * cycle (live 2026-12-01: hours of publishes, zero enrichment, no fetch ever logged).
+     */
+    fun hasMetaManifestsFor(type: String, id: String): Boolean =
+        findMetaManifests(type = type, id = id).isNotEmpty()
+
     private suspend fun fetchLightweightMetaInternal(type: String, id: String, preferTmdbImages: Boolean): MetaDetails? {
         // Resolved id, same reasoning as fetch() — see plan §23.3. Two aliases of one title were
         // each paying for their own lightweight fetch of the identical addon URL.

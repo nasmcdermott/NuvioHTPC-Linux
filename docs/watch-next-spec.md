@@ -134,7 +134,7 @@ recommended. Unknown fields are non-fatal (§4).
 | `genres` | array of strings | Genre labels for non-episode cards; producers cap at ~3 in practice, consumers choose what to show. Additive optional field. | streaming-row tile labelling |
 | `releaseYear` | integer | Release year for non-episode cards. Additive optional field. | streaming-row tile labelling |
 | `summary` | string | Short synopsis for a hero that displays one (Android's short description, Stremio's `description`). Producers keep it short; absent is normal. Additive optional field. | Android `SHORT_DESCRIPTION`; Stremio `description` |
-| `provider` | object | Human-readable origin of the card (`name`; optional `url`, `id`). Display-only hint. | — |
+| `provider` | object | Human-readable origin of the card (`name`; optional `url`, `id`, `icon` — an icon-theme name or `https://` URL a consumer's source badge can show; the producer's own desktop icon id is the natural value for its own cards). Display-only hint. | — |
 | `expiresAtMs` | integer | After this, the card is stale even if the feed stopped updating. Producers SHOULD set it for time-sensitive cards; consumers SHOULD prune expired cards. | Fire TV event timestamp; Stremio `cacheMaxAge` |
 
 ## 4. Leniency rules (the forward-compatibility mechanism)
@@ -195,6 +195,11 @@ degrades gracefully with empty/absent feeds.
   fixtures; consumer builds against the published fixtures without needing a runnable Nuvio).
 
 ### Change log
+
+- 2026-12-01 — §3 amended: `provider` gained optional `icon` (icon-theme name or https URL) so a
+  consumer's source badge resolves without guessing from `provider.name`, which is blank on cards
+  whose stream carried no addon hint. The reference producer emits its own desktop icon id on
+  every card; Waydroid-bridge cards will carry theirs the same way. Additive, no version bump.
 
 - 2026-12-01 — §3 amended: added optional `artwork.logo` (transparent wordmark) and optional
   `summary` (short synopsis) to the card, for consumers whose home screen shows a hero with the

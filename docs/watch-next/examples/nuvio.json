@@ -31,7 +31,8 @@
       "lastEngagementAtMs": 1796067009000,
       "deepLink": "nuvio://play?type=series&id=tt0944947&video=tt188927-s02e05&provider=torrentio",
       "provider": {
-        "name": "Torrentio + Real-Debrid"
+        "name": "Torrentio + Real-Debrid",
+        "icon": "com.nuvio.media.desktop"
       }
     },
     {

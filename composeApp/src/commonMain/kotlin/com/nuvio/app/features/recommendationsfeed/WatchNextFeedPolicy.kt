@@ -34,6 +34,14 @@ internal const val WatchNextFeedCardCap = 20
 /** Genre labels attached to a card — the streaming rows show at most a few. */
 internal const val WatchNextFeedGenreCap = 3
 
+/**
+ * The producer's own desktop icon id, emitted as `provider.icon` (an icon-theme name) so a
+ * consumer's source badge can resolve it without guessing from `provider.name` — which is blank
+ * on cards whose stream came with no addon hint (the consumer's badge showed nothing there).
+ * Cards from the Waydroid bridge will carry their own icon the same way (spec §3, 2026-12-01).
+ */
+internal const val WatchNextFeedProviderIcon = "com.nuvio.media.desktop"
+
 /** The enrichment a producer attaches to non-episode cards (genres, release year, logo, summary). */
 data class WatchNextTitleMeta(
     val genres: List<String> = emptyList(),
@@ -121,6 +129,7 @@ private suspend fun CachedNextUpItem.toWatchNextNextCard(
     } else {
         buildMetaDeepLinkUrl(type = contentType, id = contentId)
     },
+    provider = WatchNextProvider(icon = WatchNextFeedProviderIcon),
     )
 }
 
@@ -246,6 +255,9 @@ internal suspend fun WatchProgressEntry.toWatchNextCard(
         provider = WatchNextProvider(
             name = providerName,
             id = providerAddonId,
+            // The badge's source: an icon-theme name beats name-guessing, and the name is blank
+            // on cards whose stream carried no addon hint.
+            icon = WatchNextFeedProviderIcon,
         ),
     )
 }

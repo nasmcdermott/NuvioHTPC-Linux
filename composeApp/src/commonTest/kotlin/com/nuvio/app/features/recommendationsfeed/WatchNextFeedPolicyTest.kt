@@ -374,4 +374,24 @@ class WatchNextFeedPolicyTest {
         assertEquals("enriched-logo-url", enriched.artwork?.logo)
         assertEquals("enriched summary", enriched.summary)
     }
+
+    @Test
+    fun `every card names its producer with a resolvable provider icon`() = kotlinx.coroutines.runBlocking {
+        val continueCard = listOf(entry(videoId = "movie-1")).toWatchNextCards().single()
+        // spec §3 provider.icon (2026-12-01): the badge resolves from the icon, not from guessing
+        // the name — which is blank when the stream carried no addon hint (live feed showed
+        // provider:{} on such cards and the badge had nothing to draw).
+        assertEquals(WatchNextFeedProviderIcon, continueCard.provider?.icon)
+        val nextCard = buildWatchNextDocument(
+            entries = emptyList(),
+            updatedAtMs = 1L,
+            nextUp = listOf(
+                CachedNextUpItem(
+                    contentId = "tt0111166", contentType = "movie", name = "Shawshank",
+                    videoId = "tt0111166", hasAired = true, lastWatched = 50L, sortTimestamp = 50L,
+                ),
+            ),
+        ).cards.single()
+        assertEquals(WatchNextFeedProviderIcon, nextCard.provider?.icon)
+    }
 }
