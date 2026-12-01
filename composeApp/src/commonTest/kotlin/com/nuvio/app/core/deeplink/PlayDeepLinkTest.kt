@@ -38,6 +38,39 @@ class PlayDeepLinkTest {
     }
 
     @Test
+    fun `episode coordinates and title parse as explicit unstarted-episode hints`() {
+        assertEquals(
+            AppDeepLink.Play(
+                type = "series",
+                id = "tt1520181",
+                videoId = "tt1520181:3:1",
+                seasonNumber = 3,
+                episodeNumber = 1,
+                title = "Survivors",
+            ),
+            parseAppDeepLink(
+                "nuvio://play?type=series&id=tt1520181&video=tt1520181%3A3%3A1&season=3&episode=1&title=Survivors",
+            ),
+        )
+    }
+
+    @Test
+    fun `malformed coordinates are absent rather than fatal, per leniency`() {
+        assertEquals(
+            AppDeepLink.Play(type = "series", id = "tt1520181", seasonNumber = null, episodeNumber = null),
+            parseAppDeepLink("nuvio://play?type=series&id=tt1520181&season=three&episode=1.5"),
+        )
+    }
+
+    @Test
+    fun `coordinates absent in the URL stay null`() {
+        assertEquals(
+            AppDeepLink.Play(type = "movie", id = "tt0111166"),
+            parseAppDeepLink("nuvio://play?type=movie&id=tt0111166"),
+        )
+    }
+
+    @Test
     fun `builder and parser round trip`() {
         val link = buildPlayDeepLinkUrl(
             type = "series",
@@ -47,6 +80,31 @@ class PlayDeepLinkTest {
         )
         assertEquals(
             AppDeepLink.Play(type = "series", id = "tt0944947", videoId = "tt188927-s02e05", providerId = "torrentio"),
+            parseAppDeepLink(link),
+        )
+    }
+
+    @Test
+    fun `builder and parser round trip with unstarted-episode coordinates`() {
+        val link = buildPlayDeepLinkUrl(
+            type = "series",
+            id = "tt1520181",
+            videoId = "tt1520181:3:1",
+            providerId = null,
+            seasonNumber = 3,
+            episodeNumber = 1,
+            title = "Survivors",
+        )
+        assertEquals(
+            AppDeepLink.Play(
+                type = "series",
+                id = "tt1520181",
+                videoId = "tt1520181:3:1",
+                providerId = null,
+                seasonNumber = 3,
+                episodeNumber = 1,
+                title = "Survivors",
+            ),
             parseAppDeepLink(link),
         )
     }
