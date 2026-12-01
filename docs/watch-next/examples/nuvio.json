@@ -1,0 +1,105 @@
+{
+  "spec": "watch-next",
+  "version": 1,
+  "updatedAtMs": 1796067109000,
+  "cards": [
+    {
+      "id": "nuvio:tt0944947:S02E05",
+      "kind": "continue",
+      "type": "episode",
+      "title": "The Red Dragon and the Gold",
+      "ids": {
+        "imdb": "tt0944947",
+        "tmdb": "188927"
+      },
+      "series": {
+        "id": "tt0944947",
+        "title": "House of the Dragon"
+      },
+      "episode": {
+        "season": 2,
+        "number": 5,
+        "title": "The Red Dragon and the Gold"
+      },
+      "artwork": {
+        "poster": "https://image.tmdb.org/t/p/w500/poster-hotd.jpg",
+        "thumb": "https://image.tmdb.org/t/p/w780/still-hotd-s02e05.jpg",
+        "background": "https://image.tmdb.org/t/p/w1280/backdrop-hotd.jpg"
+      },
+      "positionMs": 834000,
+      "durationMs": 3720000,
+      "lastEngagementAtMs": 1796067009000,
+      "deepLink": "nuvio://play?type=series&id=tt0944947&video=tt188927-s02e05&provider=torrentio",
+      "provider": {
+        "name": "Torrentio + Real-Debrid"
+      }
+    },
+    {
+      "id": "nuvio:tt1520181:S03E01",
+      "kind": "next",
+      "type": "episode",
+      "title": "Survivors",
+      "ids": {
+        "imdb": "tt1520181"
+      },
+      "series": {
+        "id": "tt1520181",
+        "title": "The Last of Us"
+      },
+      "episode": {
+        "season": 3,
+        "number": 1
+      },
+      "artwork": {
+        "poster": "https://image.tmdb.org/t/p/w500/poster-tlou.jpg"
+      },
+      "durationMs": 3300000,
+      "lastEngagementAtMs": 1795980609000,
+      "deepLink": "nuvio://meta?type=series&id=tt1520181"
+    },
+    {
+      "id": "nuvio:tt0111166",
+      "kind": "continue",
+      "type": "movie",
+      "title": "The Shawshank Redemption",
+      "ids": {
+        "imdb": "tt0111166",
+        "tmdb": "278"
+      },
+      "artwork": {
+        "poster": "https://image.tmdb.org/t/p/w500/poster-shawshank.jpg",
+        "background": "https://image.tmdb.org/t/p/w1280/backdrop-shawshank.jpg"
+      },
+      "positionMs": 4210000,
+      "durationMs": 8520000,
+      "lastEngagementAtMs": 1795894209000,
+      "deepLink": "nuvio://play?type=movie&id=tt0111166&provider=torrentio",
+      "genres": [
+        "Drama"
+      ],
+      "releaseYear": 1994
+    },
+    {
+      "id": "nuvio:tt0816692",
+      "kind": "watchlist",
+      "type": "movie",
+      "title": "Interstellar",
+      "ids": {
+        "imdb": "tt0816692",
+        "tmdb": "157336"
+      },
+      "artwork": {
+        "poster": "https://image.tmdb.org/t/p/w500/poster-interstellar.jpg"
+      },
+      "durationMs": 9720000,
+      "lastEngagementAtMs": 1795807809000,
+      "deepLink": "nuvio://meta?type=movie&id=tt0816692",
+      "genres": [
+        "Adventure",
+        "Drama",
+        "Science Fiction"
+      ],
+      "releaseYear": 2014
+    }
+  ]
+}

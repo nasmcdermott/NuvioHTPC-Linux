@@ -14,6 +14,18 @@ sealed interface AppDeepLink {
         val id: String,
     ) : AppDeepLink
 
+    /**
+     * `nuvio://play?type=…&id=…[&video=…][&provider=…]` — resume straight into playback (the Home
+     * row's Play affordance). `video`/`provider` are hints: a `play` link that does not resolve to
+     * a resumable entry degrades to the [Meta] behaviour, opening the title page.
+     */
+    data class Play(
+        val type: String,
+        val id: String,
+        val videoId: String? = null,
+        val providerId: String? = null,
+    ) : AppDeepLink
+
     data object Downloads : AppDeepLink
 
     /** A watch-party invite: `nuvio://party/CODE`, or the `https://nuvio.tv/party/CODE` share link. */
@@ -56,6 +68,26 @@ fun buildMetaDeepLinkUrl(
     append(id.trim().encodeURLParameter())
 }
 
+fun buildPlayDeepLinkUrl(
+    type: String,
+    id: String,
+    videoId: String? = null,
+    providerId: String? = null,
+): String = buildString {
+    append("nuvio://play?type=")
+    append(type.trim().encodeURLParameter())
+    append("&id=")
+    append(id.trim().encodeURLParameter())
+    if (!videoId.isNullOrBlank()) {
+        append("&video=")
+        append(videoId.trim().encodeURLParameter())
+    }
+    if (!providerId.isNullOrBlank()) {
+        append("&provider=")
+        append(providerId.trim().encodeURLParameter())
+    }
+}
+
 fun buildDownloadsDeepLinkUrl(): String = "nuvio://downloads"
 
 internal fun parseAppDeepLink(url: String): AppDeepLink? {
@@ -72,6 +104,21 @@ internal fun parseAppDeepLink(url: String): AppDeepLink? {
             val type = parsedUrl.parameters["type"]?.trim().orEmpty()
             val id = parsedUrl.parameters["id"]?.trim().orEmpty()
             if (type.isBlank() || id.isBlank()) null else AppDeepLink.Meta(type = type, id = id)
+        }
+
+        "play" -> {
+            val type = parsedUrl.parameters["type"]?.trim().orEmpty()
+            val id = parsedUrl.parameters["id"]?.trim().orEmpty()
+            if (type.isBlank() || id.isBlank()) {
+                null
+            } else {
+                AppDeepLink.Play(
+                    type = type,
+                    id = id,
+                    videoId = parsedUrl.parameters["video"]?.trim()?.takeIf { it.isNotBlank() },
+                    providerId = parsedUrl.parameters["provider"]?.trim()?.takeIf { it.isNotBlank() },
+                )
+            }
         }
 
         "downloads" -> AppDeepLink.Downloads

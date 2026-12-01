@@ -602,6 +602,16 @@ fun main(args: Array<String>) {
     // staged by the previous session lands here (see applyPendingSettingsImport).
     com.nuvio.app.features.settings.applyPendingSettingsImport(com.nuvio.app.core.storage.DesktopStorage.rootDir)
     com.nuvio.app.core.storage.DesktopStorage.installExitFlush()
+    // fork:linux - Watch-Next feed producer (docs/watch-next-spec.md): republishes the local
+    // Continue Watching aggregate to ~/.local/state/watch-next/nuvio.json for desktop consumers
+    // (the Plasma Bigscreen row). Opt-in and off by default — the stored toggle or
+    // NUVIO_WATCHNEXT_FEED=1; never on Windows/macOS.
+    if (DesktopHostOs.current == DesktopHostOs.LINUX &&
+        com.nuvio.app.features.recommendationsfeed.WatchNextFeedPublisher.isRequested()
+    ) {
+        com.nuvio.app.features.recommendationsfeed.WatchNextFeedPublisher.startInBackground()
+        com.nuvio.app.features.recommendationsfeed.WatchNextFeedServer.startInBackground()
+    }
     // Not from a nativeSmoke launch: it would point the user's nuvio:// links at the build folder.
     if (!com.nuvio.app.core.build.NativeImageSupport.selfTestRequested) DesktopUrlScheme.registerInBackground()
     if (!com.nuvio.app.core.build.NativeImageSupport.selfTestRequested) com.nuvio.app.features.player.desktop.LinuxAppImageHudSandbox.checkInBackground()

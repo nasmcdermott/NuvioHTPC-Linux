@@ -1,0 +1,41 @@
+{
+  "spec": "watch-next",
+  "version": 1,
+  "updatedAtMs": 1796067109000,
+  "partnerData": {
+    "serviceTier": "beta",
+    "experimentId": "row-v2"
+  },
+  "cards": [
+    {
+      "id": "edge:unknown-fields:tt0903747",
+      "kind": "continue",
+      "type": "episode",
+      "title": "Baelor",
+      "ids": {
+        "imdb": "tt0903747",
+        "tmdb": "1399",
+        "zeta": "zid-991"
+      },
+      "series": {
+        "id": "tt0903747",
+        "title": "Game of Thrones",
+        "network": "HBO"
+      },
+      "artwork": {
+        "poster": "https://image.tmdb.org/t/p/w500/poster-got.jpg",
+        "palette": "#1a1a2e"
+      },
+      "positionMs": 2400000,
+      "durationMs": 3300000,
+      "lastEngagementAtMs": 1796066809000,
+      "deepLink": "nuvio://play?type=series&id=tt0903747",
+      "provider": {
+        "name": "Example Provider",
+        "url": "https://example.com",
+        "tier": "premium"
+      },
+      "expiresAtMs": 2200000000000
+    }
+  ]
+}

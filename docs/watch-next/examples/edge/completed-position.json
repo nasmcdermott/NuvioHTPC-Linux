@@ -1,0 +1,20 @@
+{
+  "spec": "watch-next",
+  "version": 1,
+  "updatedAtMs": 1796067109000,
+  "cards": [
+    {
+      "id": "edge:completed:tt0102929",
+      "kind": "continue",
+      "type": "movie",
+      "title": "The Silence of the Lambs",
+      "ids": {
+        "imdb": "tt0102929"
+      },
+      "positionMs": 7160000,
+      "durationMs": 7160000,
+      "lastEngagementAtMs": 1796066209000,
+      "deepLink": "nuvio://play?type=movie&id=tt0102929"
+    }
+  ]
+}

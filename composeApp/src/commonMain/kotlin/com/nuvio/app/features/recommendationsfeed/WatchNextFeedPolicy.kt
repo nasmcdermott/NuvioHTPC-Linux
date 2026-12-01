@@ -1,0 +1,241 @@
+package com.nuvio.app.features.recommendationsfeed
+
+import com.nuvio.app.core.deeplink.buildMetaDeepLinkUrl
+import com.nuvio.app.core.deeplink.buildPlayDeepLinkUrl
+import com.nuvio.app.features.watchprogress.CachedNextUpItem
+import com.nuvio.app.features.watchprogress.WatchProgressEntry
+import com.nuvio.app.features.watchprogress.continueWatchingEntries
+import com.nuvio.app.features.watchprogress.isLiveEventEntry
+import kotlinx.serialization.json.Json
+
+/*
+ * The eligibility policy and card mapping (spec §5: advisory content policy, following Android TV's
+ * published rules — the 2-minute engagement floor, one episode per series, completed items pruned,
+ * newest first). Pure and testable without storage, network or a window.
+ *
+ * The input is Nuvio's own Continue Watching aggregate — the same list the Home row renders — so
+ * the feed never becomes a fourth row source beside `ContinueWatchingSource`; it re-serializes
+ * what the app already decided to show, then applies the feed-specific rules on top.
+ *
+ * Scope note (stage 1): only in-progress `continue` cards. Next-Up cards need the Next-Up
+ * machinery that lives behind HomeScreen's cached rows; duplicating it here would be a second
+ * implementation of the same decision, so it is deferred rather than copied.
+ */
+
+/** Android TV's engagement floor: under two minutes of playback, an episode is not a card (§5). */
+internal const val WatchNextFeedMinEngagementMs = 120_000L
+
+/** Percent floor for sources that record progress without a position (e.g. tracker playback). */
+internal const val WatchNextFeedMinEngagementPercent = 2f
+
+/** Row cap — a feed is a row, not the whole library. */
+internal const val WatchNextFeedCardCap = 20
+
+/** Genre labels attached to a card — the streaming rows show at most a few. */
+internal const val WatchNextFeedGenreCap = 3
+
+/** The enrichment a producer attaches to non-episode cards (genres + release year). */
+data class WatchNextTitleMeta(
+    val genres: List<String> = emptyList(),
+    val releaseYear: Int? = null,
+) {
+    val isEmpty: Boolean get() = genres.isEmpty() && releaseYear == null
+}
+
+/**
+ * The Next-Up half (spec §3 `next`/`new` kinds): mapped from the same enrichment cache the Home
+ * row reads (`ContinueWatchingEnrichmentCache`), so the feed never re-derives which episode is
+ * next — it re-serializes what the app already computed. One item per series by construction.
+ *
+ * Deep-link choice: `nuvio://meta`, not `play`. A next episode has no stored progress, and
+ * `nuvio://play` resolves against stored progress — it would fall through to the series' newest
+ * session and replay the watched episode. The title page fronts the next episode; `play` for a
+ * not-yet-started episode is a future `resolvePlayDeepLinkEntry` fix.
+ */
+internal fun List<CachedNextUpItem>.toWatchNextNextCards(): List<WatchNextCard> =
+    filter { it.hasAired }
+        .sortedByDescending { it.sortTimestamp }
+        .take(WatchNextFeedCardCap)
+        .map { it.toWatchNextNextCard() }
+
+private fun CachedNextUpItem.toWatchNextNextCard(): WatchNextCard = WatchNextCard(
+    id = nextFeedCardId(),
+    kind = if (isReleaseAlert || isNewSeasonRelease) WatchNextCardKind.NEW else WatchNextCardKind.NEXT,
+    type = if (contentType.equals("series", true) && season != null && episode != null) {
+        WatchNextCardType.EPISODE
+    } else if (contentType.equals("series", true)) {
+        WatchNextCardType.SERIES
+    } else {
+        WatchNextCardType.MOVIE
+    },
+    title = episodeTitle?.takeIf { it.isNotBlank() } ?: name,
+    ids = if (contentId.startsWith("tt") && contentId.drop(2).all { it.isDigit() }) {
+        WatchNextCardIds(imdb = contentId)
+    } else {
+        null
+    },
+    series = if (contentType.equals("series", true)) WatchNextSeries(id = contentId, title = name) else null,
+    episode = if (season != null && episode != null) {
+        WatchNextEpisode(season = season, number = episode, title = episodeTitle)
+    } else {
+        null
+    },
+    artwork = WatchNextArtwork(
+        poster = poster,
+        thumb = episodeThumbnail ?: backdrop,
+        background = backdrop,
+    ),
+    // Unstarted by definition: no position, unknown runtime until the title is opened.
+    durationMs = null,
+    lastEngagementAtMs = lastWatched.takeIf { it > 0L },
+    deepLink = buildMetaDeepLinkUrl(type = contentType, id = contentId),
+)
+
+private fun CachedNextUpItem.nextFeedCardId(): String {
+    val suffix = if (season != null && episode != null) {
+        ":S" + season.toString().padStart(2, '0') + "E" + episode.toString().padStart(2, '0')
+    } else {
+        ""
+    }
+    return "nuvio:$contentId$suffix"
+}
+
+/**
+ * Serialization shared by the publisher and the tests. Defaults are encoded — `spec` and `version`
+ * are schema-required (§2) — and explicit nulls are dropped, which is what keeps optional fields
+ * absent rather than null (spec §3, §4).
+ */
+internal val WatchNextFeedJson = Json {
+    encodeDefaults = true
+    explicitNulls = false
+    ignoreUnknownKeys = true
+}
+
+internal suspend fun buildWatchNextDocument(
+    entries: List<WatchProgressEntry>,
+    updatedAtMs: Long,
+    metaFor: suspend (parentMetaType: String, parentMetaId: String) -> WatchNextTitleMeta? = { _, _ -> null },
+    nextUp: List<CachedNextUpItem> = emptyList(),
+): WatchNextFeedDocument = WatchNextFeedDocument(
+    updatedAtMs = updatedAtMs,
+    cards = nextUp.toWatchNextNextCards() + entries.toWatchNextCards(metaFor),
+)
+
+internal suspend fun List<WatchProgressEntry>.toWatchNextCards(
+    metaFor: suspend (parentMetaType: String, parentMetaId: String) -> WatchNextTitleMeta? = { _, _ -> null },
+): List<WatchNextCard> {
+    val eligible = filter { it.isFeedEligible() }
+    val onePerSeries = eligible
+        .groupBy { it.feedSeriesKey() }
+        .flatMap { (_, group) -> listOf(group.maxBy { it.lastUpdatedEpochMs }) }
+    return onePerSeries
+        .sortedByDescending { it.lastUpdatedEpochMs }
+        .take(WatchNextFeedCardCap)
+        .map { it.toWatchNextCard(metaFor) }
+}
+
+private fun WatchProgressEntry.isFeedEligible(): Boolean {
+    if (isLiveEventEntry()) return false
+    // Only titles Nuvio itself serves as movie/series; everything else (live channels, events)
+    // has no conformant `type` and no resumable content (spec §3).
+    if (!parentMetaType.isFeedTitleType()) return false
+    if (parentMetaType.equals("series", true) && !isEpisode) return false
+    // Completed items leave the row (§5); `continueWatchingEntries` already dropped them for the
+    // Home row, this re-check keeps the policy true even when handed raw entries in tests.
+    if (isEffectivelyCompleted) return false
+    val engagedMs = lastPositionMs.coerceAtLeast(0L)
+    val engagedPercent = normalizedProgressPercent ?: 0f
+    if (engagedMs < WatchNextFeedMinEngagementMs && engagedPercent < WatchNextFeedMinEngagementPercent) return false
+    if (title.isBlank() || parentMetaId.isBlank()) return false
+    return true
+}
+
+private fun String.isFeedTitleType(): Boolean =
+    equals("movie", true) || equals("series", true)
+
+private fun WatchProgressEntry.feedSeriesKey(): String =
+    if (parentMetaType.equals("series", true) && isEpisode) "series:$parentMetaId" else "title:$parentMetaId"
+
+internal suspend fun WatchProgressEntry.toWatchNextCard(
+    metaFor: suspend (parentMetaType: String, parentMetaId: String) -> WatchNextTitleMeta? = { _, _ -> null },
+): WatchNextCard {
+    val isSeriesEpisode = parentMetaType.equals("series", true) && isEpisode
+    val cardType = when {
+        isSeriesEpisode -> WatchNextCardType.EPISODE
+        parentMetaType.equals("series", true) -> WatchNextCardType.SERIES
+        else -> WatchNextCardType.MOVIE
+    }
+    val cardTitle = if (isSeriesEpisode) episodeTitle?.takeIf { it.isNotBlank() } ?: title else title
+    // Non-episode cards carry the streaming-row labels; episodes keep their season/episode line
+    // and are not enriched (it would only cost fetches for data the consumer does not show).
+    val titleMeta = if (cardType == WatchNextCardType.EPISODE) {
+        null
+    } else {
+        metaFor(parentMetaType, parentMetaId)
+    }
+    return WatchNextCard(
+        id = feedCardId(),
+        kind = WatchNextCardKind.CONTINUE,
+        type = cardType,
+        title = cardTitle,
+        genres = titleMeta?.genres?.take(WatchNextFeedGenreCap)?.takeIf { it.isNotEmpty() },
+        releaseYear = titleMeta?.releaseYear,
+        ids = feedIds(),
+        series = if (isSeriesEpisode) {
+            WatchNextSeries(id = parentMetaId, title = title)
+        } else {
+            null
+        },
+        episode = if (isSeriesEpisode) {
+            WatchNextEpisode(
+                season = seasonNumber,
+                number = episodeNumber,
+                title = episodeTitle,
+            )
+        } else {
+            null
+        },
+        artwork = WatchNextArtwork(
+            poster = poster,
+            thumb = episodeThumbnail ?: background,
+            background = background,
+        ),
+        positionMs = lastPositionMs.coerceAtLeast(0L).takeIf { it > 0L },
+        durationMs = durationMs.takeIf { it > 0L },
+        lastEngagementAtMs = lastUpdatedEpochMs.takeIf { it > 0L },
+        deepLink = feedDeepLink(),
+        provider = WatchNextProvider(
+            name = providerName,
+            id = providerAddonId,
+        ),
+    )
+}
+
+/** `nuvio:<imdb-or-id>:S02E05` — stable per title+episode so republishes update in place (spec §3). */
+private fun WatchProgressEntry.feedCardId(): String {
+    val suffix = if (isEpisode) {
+        ":S" + (seasonNumber ?: 0).toString().padStart(2, '0') +
+            "E" + (episodeNumber ?: 0).toString().padStart(2, '0')
+    } else {
+        ""
+    }
+    return "nuvio:$parentMetaId$suffix"
+}
+
+private fun WatchProgressEntry.feedIds(): WatchNextCardIds? =
+    if (parentMetaId.length > 2 && parentMetaId.startsWith("tt") && parentMetaId.drop(2).all { it.isDigit() }) {
+        WatchNextCardIds(imdb = parentMetaId)
+    } else {
+        null
+    }
+
+/**
+ * The launchable half (spec §3). Built by the same `buildPlayDeepLinkUrl` the deep-link parser
+ * answers, so producer and consumer cannot drift apart.
+ */
+private fun WatchProgressEntry.feedDeepLink(): String = buildPlayDeepLinkUrl(
+    type = parentMetaType,
+    id = parentMetaId,
+    videoId = videoId.takeIf { it.isNotBlank() },
+    providerId = providerAddonId,
+)

@@ -2117,6 +2117,8 @@ kotlin {
                 implementation("com.microsoft.onnxruntime:onnxruntime:1.31.0")
                 // fork:phone-remote - the QR code in Settings that the phone scans to pair (ZXing's encoder, Apache 2.0).
                 implementation("com.google.zxing:core:3.5.3")
+                // fork:linux - Watch-Next feed mDNS announcement (docs/watch-next-spec.md §1.3; Apache 2.0).
+                implementation("org.jmdns:jmdns:3.6.2")
             }
         }
         commonMain.dependencies {

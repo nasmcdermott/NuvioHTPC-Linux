@@ -1,0 +1,8 @@
+This file is intentionally INVALID JSON (truncated write, as a consumer could observe if a producer did not write atomically).
+
+Consumer behaviour required by the spec (§4): skip this file entirely, keep the rest of the row.
+Producer behaviour required (§1.1): never produce this — writes are temp-file + rename(2), so a
+consumer must never observe a partial document. Kept as a fixture to harden the parser anyway.
+
+{"spec": "watch-next", "version": 1, "updatedAtMs": 1764489700000,
+  "cards": [ { "id": "edge:malformed:tt

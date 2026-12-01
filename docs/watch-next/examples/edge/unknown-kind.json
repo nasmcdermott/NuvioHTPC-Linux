@@ -1,0 +1,33 @@
+{
+  "spec": "watch-next",
+  "version": 1,
+  "updatedAtMs": 1796067109000,
+  "cards": [
+    {
+      "id": "edge:unknown-kind:tt1538210",
+      "kind": "rewatch",
+      "type": "series",
+      "title": "Chernobyl",
+      "ids": {
+        "imdb": "tt1538210"
+      },
+      "positionMs": 0,
+      "durationMs": 9600000,
+      "lastEngagementAtMs": 1796066409000,
+      "deepLink": "nuvio://meta?type=series&id=tt1538210"
+    },
+    {
+      "id": "edge:unknown-kind:tt13443470",
+      "kind": "continue",
+      "type": "series",
+      "title": "Severance",
+      "ids": {
+        "imdb": "tt13443470"
+      },
+      "positionMs": 1200000,
+      "durationMs": 3600000,
+      "lastEngagementAtMs": 1796066909000,
+      "deepLink": "nuvio://meta?type=series&id=tt13443470"
+    }
+  ]
+}

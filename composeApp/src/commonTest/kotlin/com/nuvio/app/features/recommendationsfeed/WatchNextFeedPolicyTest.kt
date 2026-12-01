@@ -1,0 +1,272 @@
+package com.nuvio.app.features.recommendationsfeed
+
+import com.nuvio.app.features.watchprogress.CachedNextUpItem
+import com.nuvio.app.features.watchprogress.WatchProgressEntry
+import com.nuvio.app.features.watchprogress.WatchProgressSourceLocal
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/*
+ * The feed's content policy, mutation-verified per the repo rule: each test names the rule it
+ * guards, and removing that rule from WatchNextFeedPolicy.kt fails it.
+ */
+class WatchNextFeedPolicyTest {
+
+    @Test
+    fun `two minute rule - an entry under two minutes of playback is not a card`() = kotlinx.coroutines.runBlocking {
+        val cards = listOf(entry(videoId = "v", lastPositionMs = 119_999L, progressPercent = null)).toWatchNextCards()
+        assertTrue(cards.isEmpty())
+    }
+
+    @Test
+    fun `two minute rule - percent progress stands in when no position exists`() = kotlinx.coroutines.runBlocking {
+        val cards = listOf(
+            entry(videoId = "movie-1", lastPositionMs = 0L, progressPercent = 2f),
+            entry(videoId = "movie-2", lastPositionMs = 0L, progressPercent = 1.9f),
+        ).toWatchNextCards()
+        assertEquals(listOf("nuvio:movie-1"), cards.map { it.id })
+    }
+
+    @Test
+    fun `completed items leave the row`() = kotlinx.coroutines.runBlocking {
+        val cards = listOf(
+            entry(videoId = "v1", lastPositionMs = 900_000L, durationMs = 1_000_000L), // 90%
+            entry(videoId = "v2", lastPositionMs = 500_000L, durationMs = 1_000_000L),
+        ).toWatchNextCards()
+        assertEquals(listOf("nuvio:v2"), cards.map { it.id })
+    }
+
+    @Test
+    fun `one episode per series - the newest session of a show wins`() = kotlinx.coroutines.runBlocking {
+        val cards = listOf(
+            entry(
+                videoId = "s1:e3", parentMetaId = "tt1", seasonNumber = 1, episodeNumber = 3,
+                lastUpdatedEpochMs = 100L,
+            ),
+            entry(
+                videoId = "s1:e5", parentMetaId = "tt1", seasonNumber = 1, episodeNumber = 5,
+                lastUpdatedEpochMs = 200L,
+            ),
+            entry(
+                videoId = "s2:e1", parentMetaId = "tt2", seasonNumber = 2, episodeNumber = 1,
+                lastUpdatedEpochMs = 150L,
+            ),
+        ).toWatchNextCards()
+        assertEquals(listOf("nuvio:tt1:S01E05", "nuvio:tt2:S02E01"), cards.map { it.id })
+    }
+
+    @Test
+    fun `row order is last engagement, newest first`() = kotlinx.coroutines.runBlocking {
+        val cards = listOf(
+            entry(videoId = "a", lastUpdatedEpochMs = 100L),
+            entry(videoId = "b", lastUpdatedEpochMs = 300L),
+            entry(videoId = "c", lastUpdatedEpochMs = 200L),
+        ).toWatchNextCards()
+        assertEquals(listOf("nuvio:b", "nuvio:c", "nuvio:a"), cards.map { it.id })
+    }
+
+    @Test
+    fun `live events and non-title types are never cards`() = kotlinx.coroutines.runBlocking {
+        val cards = listOf(
+            entry(videoId = "live", parentMetaId = "live-1", parentType = "sport"),
+            entry(videoId = "iptv", parentMetaId = "ch-1", parentType = "livetv"),
+        ).toWatchNextCards()
+        assertTrue(cards.isEmpty())
+    }
+
+    @Test
+    fun `episode cards carry the series linkage and both id families`() = kotlinx.coroutines.runBlocking {
+        val card = listOf(
+            entry(
+                videoId = "v", parentMetaId = "tt0944947", parentType = "series",
+                seasonNumber = 2, episodeNumber = 5,
+                lastUpdatedEpochMs = 5L,
+            ),
+        ).toWatchNextCards().single()
+
+        assertEquals("episode", card.type)
+        assertEquals("continue", card.kind)
+        assertEquals("tt0944947", card.series?.id)
+        assertEquals(2, card.episode?.season)
+        assertEquals(5, card.episode?.number)
+        assertEquals("tt0944947", card.ids?.imdb)
+        assertTrue(card.deepLink.startsWith("nuvio://play?type=series&id=tt0944947&video=v"))
+    }
+
+    @Test
+    fun `non-imdb ids are simply omitted rather than guessed`() = kotlinx.coroutines.runBlocking {
+        val card = listOf(entry(videoId = "v", parentMetaId = "tmdb-188927", parentType = "movie"))
+            .toWatchNextCards().single()
+        assertNull(card.ids)
+    }
+
+    @Test
+    fun `document encodes as spec-v1 json and reads back`() = kotlinx.coroutines.runBlocking {
+        val document = buildWatchNextDocument(
+            entries = listOf(
+                entry(
+                    videoId = "v", parentMetaId = "tt0944947", parentType = "series",
+                    seasonNumber = 2, episodeNumber = 5, episodeTitle = "The Red Dragon and the Gold",
+                    lastUpdatedEpochMs = 5L,
+                ),
+            ),
+            updatedAtMs = 42L,
+        )
+        val encoded = WatchNextFeedJson.encodeToString(document)
+        assertTrue("\"spec\":\"watch-next\"" in encoded)
+        assertTrue("\"version\":1" in encoded)
+        assertTrue("\"updatedAtMs\":42" in encoded)
+        assertTrue("\"deepLink\":\"nuvio://play?" in encoded)
+        assertTrue("\"expiresAtMs\"" !in encoded) // absent optionals stay absent (spec §3)
+
+        val decoded = WatchNextFeedJson.decodeFromString<WatchNextFeedDocument>(encoded)
+        assertEquals(document, decoded)
+    }
+
+    @Test
+    fun `enrichment labels movie cards with genres and release year`() = kotlinx.coroutines.runBlocking {
+        val card = listOf(entry(videoId = "v", parentMetaId = "tt0111166", parentType = "movie"))
+            .toWatchNextCards { _, _ -> WatchNextTitleMeta(genres = listOf("Drama", "Romance", "Crime"), releaseYear = 1994) }
+            .single()
+        assertEquals(listOf("Drama", "Romance", "Crime"), card.genres)
+        assertEquals(1994, card.releaseYear)
+    }
+
+    @Test
+    fun `enrichment caps genres at the row's label budget`() = kotlinx.coroutines.runBlocking {
+        val card = listOf(entry(videoId = "v", parentMetaId = "tt0111166", parentType = "movie"))
+            .toWatchNextCards { _, _ -> WatchNextTitleMeta(genres = List(6) { "Genre $it" }, releaseYear = 1994) }
+            .single()
+        assertEquals(WatchNextFeedGenreCap, card.genres?.size)
+    }
+
+    @Test
+    fun `episode cards are not enriched - their label is the season and episode`() = kotlinx.coroutines.runBlocking {
+        var enrichmentCalls = 0
+        val card = listOf(
+            entry(
+                videoId = "v", parentMetaId = "tt0944947", parentType = "series",
+                seasonNumber = 2, episodeNumber = 5,
+            ),
+        ).toWatchNextCards { _, _ -> enrichmentCalls++; WatchNextTitleMeta(genres = listOf("Drama")) }.single()
+        assertEquals(0, enrichmentCalls)
+        assertNull(card.genres)
+        assertNull(card.releaseYear)
+    }
+
+    @Test
+    fun `absent enrichment leaves the fields absent, not null`() = kotlinx.coroutines.runBlocking {
+        val encoded = WatchNextFeedJson.encodeToString(
+            buildWatchNextDocument(
+                entries = listOf(entry(videoId = "v", parentMetaId = "tt0111166", parentType = "movie")),
+                updatedAtMs = 1L,
+                metaFor = { _, _ -> null },
+            ),
+        )
+        assertTrue("\"genres\"" !in encoded)
+        assertTrue("\"releaseYear\"" !in encoded)
+    }
+
+    @Test
+    fun `next cards carry next-up linkage and a meta deep link`() = kotlinx.coroutines.runBlocking {
+        val document = buildWatchNextDocument(
+            entries = emptyList(),
+            updatedAtMs = 1L,
+            nextUp = listOf(
+                CachedNextUpItem(
+                    contentId = "tt1375666", contentType = "series", name = "South Park",
+                    videoId = "sp-s29e07", season = 29, episode = 7, episodeTitle = "City Endings",
+                    hasAired = true, lastWatched = 50L, sortTimestamp = 50L,
+                ),
+            ),
+        )
+        val card = document.cards.single()
+        assertEquals("next", card.kind)
+        assertEquals("episode", card.type)
+        assertEquals("tt1375666", card.series?.id)
+        assertEquals(29, card.episode?.season)
+        assertEquals("nuvio://meta?type=series&id=tt1375666", card.deepLink)
+        assertEquals("nuvio:tt1375666:S29E07", card.id)
+    }
+
+    @Test
+    fun `unaired next-up items are not cards and release alerts publish as new`() = kotlinx.coroutines.runBlocking {
+        val document = buildWatchNextDocument(
+            entries = emptyList(),
+            updatedAtMs = 1L,
+            nextUp = listOf(
+                CachedNextUpItem(
+                    contentId = "tt1", contentType = "series", name = "A",
+                    videoId = "a2", season = 2, episode = 1,
+                    hasAired = false, lastWatched = 3L, sortTimestamp = 3L,
+                ),
+                CachedNextUpItem(
+                    contentId = "tt2", contentType = "series", name = "B",
+                    videoId = "b5", season = 1, episode = 5,
+                    hasAired = true, isReleaseAlert = true, lastWatched = 2L, sortTimestamp = 2L,
+                ),
+            ),
+        )
+        assertEquals(listOf("new"), document.cards.map { it.kind })
+    }
+
+    @Test
+    fun `next cards sit beside continue cards without displacing them`() = kotlinx.coroutines.runBlocking {
+        val document = buildWatchNextDocument(
+            entries = listOf(entry(videoId = "v1", parentMetaId = "tt1375666", parentType = "series", seasonNumber = 29, episodeNumber = 6)),
+            updatedAtMs = 1L,
+            nextUp = listOf(
+                CachedNextUpItem(
+                    contentId = "tt1375666", contentType = "series", name = "South Park",
+                    videoId = "sp-s29e07", season = 29, episode = 7,
+                    hasAired = true, lastWatched = 50L, sortTimestamp = 50L,
+                ),
+            ),
+        )
+        // Same series, both kinds — one card per series PER KIND (spec §5, amended).
+        assertEquals(listOf("next", "continue"), document.cards.map { it.kind })
+        assertEquals(listOf("S29E07", "S29E06"), document.cards.map { it.id.takeLast(6) })
+    }
+
+    @Test
+    fun `card cap keeps the newest when the library has more`() = kotlinx.coroutines.runBlocking {
+        val entries = (1..30).map { index ->
+            entry(videoId = "m$index", parentMetaId = "tt$index", lastUpdatedEpochMs = index.toLong())
+        }
+        val cards = entries.toWatchNextCards()
+        assertEquals(WatchNextFeedCardCap, cards.size)
+        assertEquals("nuvio:tt30", cards.first().id)
+    }
+
+    private fun entry(
+        videoId: String,
+        parentMetaId: String = videoId.substringBefore(':'),
+        parentType: String = if (parentMetaId.startsWith("tt") && videoId.contains(':')) "series" else "movie",
+        seasonNumber: Int? = null,
+        episodeNumber: Int? = null,
+        episodeTitle: String? = null,
+        lastUpdatedEpochMs: Long = 1L,
+        lastPositionMs: Long = 300_000L,
+        durationMs: Long = 1_000_000L,
+        isCompleted: Boolean = false,
+        progressPercent: Float? = null,
+        source: String = WatchProgressSourceLocal,
+    ): WatchProgressEntry = WatchProgressEntry(
+        contentType = parentType,
+        parentMetaId = parentMetaId,
+        parentMetaType = parentType,
+        videoId = videoId,
+        title = if (parentType == "series") "Show" else "Movie",
+        seasonNumber = seasonNumber,
+        episodeNumber = episodeNumber,
+        episodeTitle = episodeTitle,
+        lastPositionMs = lastPositionMs,
+        durationMs = durationMs,
+        lastUpdatedEpochMs = lastUpdatedEpochMs,
+        isCompleted = isCompleted,
+        progressPercent = progressPercent,
+        source = source,
+    )
+}

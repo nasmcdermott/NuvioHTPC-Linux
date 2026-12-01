@@ -1,0 +1,21 @@
+{
+  "spec": "watch-next",
+  "version": 1,
+  "updatedAtMs": 1796067109000,
+  "cards": [
+    {
+      "id": "edge:episode-only:tt188927-s02e05",
+      "kind": "continue",
+      "type": "episode",
+      "title": "The Red Dragon and the Gold",
+      "episode": {
+        "season": 2,
+        "number": 5
+      },
+      "positionMs": 834000,
+      "durationMs": 3720000,
+      "lastEngagementAtMs": 1796067009000,
+      "deepLink": "nuvio://play?type=series&id=tt188927-s02e05"
+    }
+  ]
+}

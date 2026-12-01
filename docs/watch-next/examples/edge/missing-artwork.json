@@ -1,0 +1,20 @@
+{
+  "spec": "watch-next",
+  "version": 1,
+  "updatedAtMs": 1796067109000,
+  "cards": [
+    {
+      "id": "edge:no-artwork:tt0068646",
+      "kind": "continue",
+      "type": "movie",
+      "title": "The Godfather",
+      "ids": {
+        "imdb": "tt0068646"
+      },
+      "positionMs": 1800000,
+      "durationMs": 10800000,
+      "lastEngagementAtMs": 1796063409000,
+      "deepLink": "https://service.example/watch/tt0068646?t=1800"
+    }
+  ]
+}

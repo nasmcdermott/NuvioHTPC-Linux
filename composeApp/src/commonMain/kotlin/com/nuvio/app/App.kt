@@ -468,6 +468,7 @@ import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watchprogress.ContinueWatchingItem
 import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesRepository
 import com.nuvio.app.features.watchprogress.ResumePromptRepository
+import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import com.nuvio.app.features.watchprogress.isUpcoming
 import com.nuvio.app.features.servers.serverPlaybackMessage
 import com.nuvio.app.features.servers.serverResumePositionMs
@@ -489,6 +490,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -2675,6 +2677,10 @@ private fun MainAppContent(
     }
     var profileSwitchLoading by remember { mutableStateOf(false) }
     var resumePromptItem by remember { mutableStateOf<ContinueWatchingItem?>(null) }
+    // A resolved nuvio://play link (spec docs/watch-next-spec.md): the entry is found asynchronously
+    // but `openContinueWatching` is declared later in this scope, so the collector hands the entry
+    // here and the effect beside it plays it.
+    var pendingPlayEntry by remember { mutableStateOf<WatchProgressEntry?>(null) }
     // Session-scoped (survives tab switches, unlike Home-local state): the TV-Mode dismissal of the
     // continue-watching resume hero. Reset only when playback starts or the session ends.
     var continueWatchingHeroDismissed by remember { mutableStateOf(false) }
@@ -2809,6 +2815,23 @@ private fun MainAppContent(
                         selectedTab = AppScreenTab.Home
                         navController.navigate(DetailRoute(type = deepLink.type, id = deepLink.id)) {
                             launchSingleTop = true
+                        }
+                        AppDeepLinkRepository.markConsumed(deepLink)
+                    }
+
+                    is AppDeepLink.Play -> {
+                        selectedTab = AppScreenTab.Home
+                        // Resume into playback when a resumable session exists for the title; any
+                        // miss (not watched here, wrong coordinates) degrades to the meta behaviour
+                        // — open the title page. Deep-link selection is a once-only event, so a
+                        // short wait for the still-loading progress store beats a dead link.
+                        val entry = resolvePlayDeepLinkEntry(deepLink)
+                        if (entry != null && entry.isResumable) {
+                            pendingPlayEntry = entry
+                        } else {
+                            navController.navigate(DetailRoute(type = deepLink.type, id = deepLink.id)) {
+                                launchSingleTop = true
+                            }
                         }
                         AppDeepLinkRepository.markConsumed(deepLink)
                     }
@@ -9456,4 +9479,29 @@ internal fun barSearchScopeFor(tab: AppScreenTab): BarSearchScope = when (tab) {
     AppScreenTab.YouTube -> BarSearchScope.YouTube
     AppScreenTab.LiveTv -> BarSearchScope.LiveTv
     else -> BarSearchScope.Media
+}
+
+/**
+ * Resolves a `nuvio://play` link against the stored progress: the hinted `video` first, then the
+ * hinted `provider`, then the most recent session for the title. Null when nothing matches — the
+ * deep-link collector degrades to opening the title page.
+ */
+private suspend fun resolvePlayDeepLinkEntry(deepLink: AppDeepLink.Play): WatchProgressEntry? {
+    WatchProgressRepository.ensureLoaded()
+    val linkMatches: (WatchProgressEntry) -> Boolean = { entry ->
+        entry.parentMetaId.equals(deepLink.id, ignoreCase = true) &&
+            entry.parentMetaType.equals(deepLink.type, ignoreCase = true)
+    }
+    val state = withTimeoutOrNull(3_000L) {
+        WatchProgressRepository.uiState.first { state -> state.entries.any(linkMatches) }
+    } ?: WatchProgressRepository.uiState.value
+    val matches = state.entries.filter(linkMatches)
+    if (matches.isEmpty()) return null
+    val byVideo = deepLink.videoId
+        ?.takeIf { it.isNotBlank() }
+        ?.let { video -> matches.firstOrNull { it.videoId.equals(video, ignoreCase = true) } }
+    val byProvider = deepLink.providerId
+        ?.takeIf { it.isNotBlank() }
+        ?.let { provider -> matches.firstOrNull { it.providerAddonId.equals(provider, ignoreCase = true) } }
+    return byVideo ?: byProvider ?: matches.maxBy { it.lastUpdatedEpochMs }
 }
