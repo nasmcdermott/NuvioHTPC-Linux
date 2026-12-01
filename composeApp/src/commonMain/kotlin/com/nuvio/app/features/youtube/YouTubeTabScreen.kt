@@ -77,9 +77,10 @@ import androidx.compose.foundation.layout.Spacer
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.nuvioPosterHighlight
 import com.nuvio.app.features.music.library.musicKeyFocusRing
-import com.nuvio.app.features.settings.settingsSkyBackground
 import com.nuvio.app.features.settings.ThemeSettingsRepository
 import com.nuvio.app.features.settings.focusZoomScale
+import com.nuvio.app.features.settings.panelBackground
+
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.Block
@@ -630,6 +631,8 @@ fun YouTubeTabScreen(
 
     val sky by remember { YouTubeFeedRepository.skyBackground }.collectAsStateWithLifecycle()
     val tokens = MaterialTheme.nuvio
+    // Read every composition, not only while the switch is on, so turning it on does not add a group.
+    val panelBackground = Modifier.panelBackground()
     val barHosted = searchBox.barHosted
     // Right from the bar's Settings gear goes to the first header filter the bar sits beside.
     // Left is left to the focus system, so the rest of the header row keeps its normal walk.
@@ -663,8 +666,8 @@ fun YouTubeTabScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            // Settings > YouTube account > Gradient background: the Settings screen's sky.
-            .then(if (sky) Modifier.settingsSkyBackground(tokens.colors.background, tokens.colors.accent) else Modifier)
+            // Settings > YouTube account > Gradient background: the page background style Settings uses.
+            .then(if (sky) panelBackground else Modifier)
             // Focus router fallback (KeyLayers): an arrow or OK that went to no one returns focus to the control
             // last used in here. Focus had ended up on a control outside the tab, where every arrow was lost
             // (2026-11-13, 70 keys until a shortcut moved it).

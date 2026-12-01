@@ -416,6 +416,18 @@
     <string name="settings_account_status_signed_in">Sesión iniciada</string>
     <string name="settings_appearance_amoled_black">Negro AMOLED</string>
     <string name="settings_appearance_amoled_description">Usa fondos negros puros para pantallas OLED.</string>
+    <string name="settings_appearance_browse_background">Fondo de las páginas</string>
+    <string name="settings_appearance_browse_background_description">Estilo de fondo para Inicio, Descubrir, Biblioteca, Búsqueda, catálogos, Ajustes, TV en directo, Música y el Calendario. Mientras el Fondo ambiental esté activado para Adaptable o Modo TV, Inicio, Descubrir, Biblioteca y Búsqueda usan ese fondo.</string>
+    <string name="settings_appearance_browse_background_match">Igual que el fondo</string>
+    <string name="settings_appearance_browse_background_match_description">Usa el color de fondo liso del tema.</string>
+    <string name="settings_appearance_browse_background_sky">Tinte de acento</string>
+    <string name="settings_appearance_browse_background_sky_description">Fondo de página con un velo y un brillo suaves en tu color de acento.</string>
+    <string name="settings_appearance_browse_background_gradient">Degradado de acento</string>
+    <string name="settings_appearance_browse_background_gradient_description">Fondo con tu color de acento, el degradado de acento y la dirección del degradado.</string>
+    <string name="settings_appearance_browse_background_ambient_active">El Fondo ambiental está activado, así que Inicio, Descubrir, Biblioteca y Búsqueda lo usan. Ajustes, TV en directo y las demás páginas siguen esta opción.</string>
+    <string name="settings_appearance_browse_background_styles">Modos de visualización de Inicio</string>
+    <string name="settings_appearance_browse_background_styles_description">Los modos de visualización de Inicio en los que Inicio, Descubrir, Biblioteca, Búsqueda y las páginas de catálogo usan este fondo. Ajustes, TV en directo y las demás páginas lo usan siempre.</string>
+    <string name="settings_appearance_browse_background_styles_none">Ninguno</string>
     <string name="settings_appearance_app_language">Idioma de la app</string>
     <string name="settings_appearance_app_language_sheet_title">Elegir idioma</string>
     <string name="settings_appearance_continue_watching_description">Muestra, oculta y ajusta el estante de Seguir viendo.</string>
@@ -1651,6 +1663,8 @@
     <string name="settings_simkl_credentials_title">Clave de API de SIMKL</string>
     <string name="settings_simkl_credentials_description">Registra una app en simkl.com/settings/developer/ (Mobile, desktop &amp; browser apps) y pega su Client ID. Usa http://127.0.0.1/auth/simkl como Redirect URI; no se necesita secreto.</string>
     <string name="settings_simkl_client_id">Client ID</string>
+    <string name="settings_simkl_redirect_uri_label">URI de redirección</string>
+    <string name="settings_simkl_copy_redirect">Copiar redirección</string>
     <string name="settings_simkl_credentials_save">Guardar</string>
     <string name="settings_simkl_credentials_clear">Borrar</string>
     <string name="settings_simkl_connect">Conectar con SIMKL</string>
@@ -5350,4 +5364,33 @@
     <string name="tonight_source_because">Añadir Porque viste</string>
     <string name="tonight_source_favourites">Añadir Más como tus favoritos</string>
     <string name="tonight_source_description">Los títulos de esta fila de Descubrir se suman a los que elige el selector (hasta 15 por fila). La fila tiene que estar activada en los ajustes de Descubrir.</string>
+    <string name="settings_appearance_section_sounds">SONIDOS DE NAVEGACIÓN</string>
+    <string name="settings_appearance_nav_sounds">Efectos de sonido al navegar</string>
+    <string name="settings_appearance_nav_sounds_description">Reproducir sonidos sutiles al moverte por los menús, seleccionar elementos y volver atrás. Se silencian automáticamente durante la reproducción de vídeo.</string>
+    <string name="settings_appearance_nav_sounds_off">Desactivado</string>
+    <string name="settings_appearance_nav_sounds_official">Oficiales</string>
+    <string name="settings_appearance_nav_sounds_custom">Archivos locales</string>
+    <string name="settings_appearance_nav_sounds_volume">Volumen de sonidos</string>
+    <string name="settings_appearance_nav_sounds_volume_description">Ajusta el volumen de los efectos de sonido al navegar.</string>
+    <string name="settings_appearance_nav_sounds_keyboard_only">Solo teclado y mando</string>
+    <string name="settings_appearance_nav_sounds_keyboard_only_description">Reproducir sonidos solo al navegar con teclado, mando o control remoto. Desactívalo para incluir clics del ratón.</string>
+    <string name="settings_appearance_nav_sounds_preview">Probar sonidos</string>
+    <string name="settings_appearance_nav_sounds_preview_description">Escucha cada acción de navegación con el volumen actual.</string>
+    <string name="settings_appearance_nav_sounds_navigate">Sonido de navegación</string>
+    <string name="settings_appearance_nav_sounds_select">Sonido de selección</string>
+    <string name="settings_appearance_nav_sounds_back">Sonido de retroceso</string>
+    <string name="settings_appearance_nav_sounds_navigate_short">Navegar</string>
+    <string name="settings_appearance_nav_sounds_select_short">Seleccionar</string>
+    <string name="settings_appearance_nav_sounds_back_short">Atrás</string>
+    <string name="settings_appearance_nav_sounds_official_default">Oficial (predeterminado)</string>
+    <string name="settings_appearance_nav_sounds_choose_file">Elegir</string>
+    <string name="settings_appearance_nav_sounds_formats_note">Admite archivos WAV, AIFF y AU de hasta 5 MB. Deja vacío cualquier espacio para usar el sonido oficial.</string>
+    <plurals name="cw_in_hours">
+        <item quantity="one">En %1$d hora</item>
+        <item quantity="other">En %1$d horas</item>
+    </plurals>
+    <plurals name="cw_in_minutes">
+        <item quantity="one">En %1$d minuto</item>
+        <item quantity="other">En %1$d minutos</item>
+    </plurals>
 </resources>

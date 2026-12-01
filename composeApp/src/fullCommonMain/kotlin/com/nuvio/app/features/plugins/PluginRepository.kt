@@ -1,6 +1,8 @@
 package com.nuvio.app.features.plugins
 
 import co.touchlab.kermit.Logger
+import com.nuvio.app.core.auth.AuthRepository
+import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.network.SupabaseProvider
 import com.nuvio.app.features.addons.encodeUnsafeHttpUrlCharacters
 import com.nuvio.app.features.addons.httpGetText
@@ -374,7 +376,7 @@ actual object PluginRepository {
             PluginRuntime.executePlugin(
                 code = resolvePluginScraperCode(scraper),
                 tmdbId = resolvedTmdbId,
-                mediaType = normalizePluginType(mediaType),
+                mediaType = jsPluginMediaType(normalizePluginType(mediaType), scraper.supportedTypes, season, episode),
                 season = season,
                 episode = episode,
                 scraperId = scraper.id,
@@ -480,8 +482,18 @@ actual object PluginRepository {
     }
 
     private fun pushToServer() {
+        val initialAuth = AuthRepository.state.value
+        if (initialAuth !is AuthState.Authenticated || initialAuth.isAnonymous) {
+            log.d { "pushToServer() — skipped: registered authenticated session required" }
+            return
+        }
         scope.launch {
             runCatching {
+                val currentAuth = AuthRepository.state.value
+                if (currentAuth !is AuthState.Authenticated || currentAuth.isAnonymous) {
+                    log.d { "pushToServer() — cancelled: registered authenticated session no longer active" }
+                    return@runCatching
+                }
                 val repos = _uiState.value.repositories.mapIndexed { index, repo ->
                     PluginPushItem(
                         url = repo.manifestUrl,

@@ -139,4 +139,7 @@
     <string name="usenet_fallback_min_score_movie">Minimální skóre (filmy)</string>
     <string name="usenet_fallback_min_score_tv">Minimální skóre (seriály)</string>
     <string name="usenet_fallback_min_score_anime">Minimální skóre (anime)</string>
+    <string name="usenet_indexer_allow_prefetch">Předběžné načítání zdrojů</string>
+    <string name="usenet_indexer_allow_prefetch_description">Prohledávat tento indexer předem při předběžném načítání zdrojů. U indexerů s nízkým denním limitem API ponechte vypnuté.</string>
+    <string name="usenet_indexer_preload_row">Předběžně</string>
 </resources>

@@ -11,6 +11,17 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.Locale
 
+/**
+ * Compose resources only match a folder by language and region, never by script, so Traditional Chinese
+ * lives in `values-zh-rTW`: the `zh-Hant` choice (the code upstream and the phone apps sync) needs a TW region.
+ */
+internal fun desktopAppLocale(languageCode: String): Locale =
+    if (languageCode.equals("zh-Hant", ignoreCase = true)) {
+        Locale.forLanguageTag("zh-Hant-TW")
+    } else {
+        Locale.forLanguageTag(languageCode)
+    }
+
 internal actual object ThemeSettingsStorage {
     private const val selectedThemeKey = "selected_theme"
     private const val customThemeAccentKey = "custom_theme_accent"
@@ -21,6 +32,8 @@ internal actual object ThemeSettingsStorage {
     private const val accentGradientDirectionKey = "accent_gradient_direction"
     private const val amoledEnabledKey = "amoled_enabled"
     private const val amoledModeKey = "amoled_mode"
+    private const val browsePageBackgroundModeKey = "browse_page_background_mode"
+    private const val browsePageBackgroundHomeStylesKey = "browse_page_background_home_styles"
     private const val liquidGlassNativeTabBarEnabledKey = "liquid_glass_native_tab_bar_enabled"
     private const val desktopColumnGuidesVisibleKey = "desktop_column_guides_visible"
     private const val desktopSettingsFullWidthKey = "desktop_settings_full_width"
@@ -122,6 +135,20 @@ internal actual object ThemeSettingsStorage {
 
     actual fun saveAmoledMode(mode: String) {
         store.putString(ProfileScopedKey.of(amoledModeKey), mode)
+    }
+
+    actual fun loadBrowsePageBackgroundMode(): String? =
+        store.getString(ProfileScopedKey.of(browsePageBackgroundModeKey))
+
+    actual fun saveBrowsePageBackgroundMode(modeName: String) {
+        store.putString(ProfileScopedKey.of(browsePageBackgroundModeKey), modeName)
+    }
+
+    actual fun loadBrowsePageBackgroundHomeStyles(): String? =
+        store.getString(ProfileScopedKey.of(browsePageBackgroundHomeStylesKey))
+
+    actual fun saveBrowsePageBackgroundHomeStyles(styleNames: String) {
+        store.putString(ProfileScopedKey.of(browsePageBackgroundHomeStylesKey), styleNames)
     }
 
     actual fun loadLiquidGlassNativeTabBarEnabled(): Boolean? =
@@ -279,7 +306,7 @@ internal actual object ThemeSettingsStorage {
     }
 
     actual fun applySelectedAppLanguage(languageCode: String) {
-        Locale.setDefault(Locale.forLanguageTag(languageCode))
+        Locale.setDefault(desktopAppLocale(languageCode))
     }
 
     actual fun exportToSyncPayload(): JsonObject = buildJsonObject {

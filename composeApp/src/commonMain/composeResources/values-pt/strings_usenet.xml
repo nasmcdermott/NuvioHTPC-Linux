@@ -139,4 +139,7 @@
     <string name="usenet_fallback_min_score_movie">Pontuação mínima (filmes)</string>
     <string name="usenet_fallback_min_score_tv">Pontuação mínima (séries)</string>
     <string name="usenet_fallback_min_score_anime">Pontuação mínima (anime)</string>
+    <string name="usenet_indexer_allow_prefetch">Pré-carregar fontes</string>
+    <string name="usenet_indexer_allow_prefetch_description">Pesquisar este indexador antecipadamente ao pré-carregar fontes. Mantenha desativado em indexadores com limites diários de API baixos.</string>
+    <string name="usenet_indexer_preload_row">Pré-carregar</string>
 </resources>

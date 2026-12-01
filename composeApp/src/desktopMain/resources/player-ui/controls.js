@@ -5385,7 +5385,26 @@ const appendTrackRow = (container, label, detail, selected, onSelect, closeAfter
   container.appendChild(row);
 };
 
-const appendSubtitleTrackRow = (container, label, detail, selected, onSelect) => {
+const subtitleFormatBadgeLabel = codec => {
+  switch (String(codec || "").trim().toLowerCase()) {
+    case "ass":
+    case "ssa":
+      return "ASS";
+    case "hdmv_pgs_subtitle":
+    case "pgssub":
+      return "PGS";
+    case "dvd_subtitle":
+    case "dvdsub":
+      return "VobSub";
+    case "dvb_subtitle":
+    case "dvbsub":
+      return "DVB";
+    default:
+      return "";
+  }
+};
+
+const appendSubtitleTrackRow = (container, label, detail, selected, onSelect, formatBadge = "") => {
   const row = document.createElement("button");
   row.type = "button";
   row.className = `track-row stream-row subtitle-track-row${selected ? " selected" : ""}`;
@@ -5395,11 +5414,20 @@ const appendSubtitleTrackRow = (container, label, detail, selected, onSelect) =>
   });
   const copy = document.createElement("span");
   copy.className = "track-copy";
+  const titleRow = document.createElement("span");
+  titleRow.className = "subtitle-title-row";
   const name = document.createElement("span");
   name.className = "stream-name";
   name.textContent = label;
   setTrackRowTooltipText(name, label);
-  copy.appendChild(name);
+  titleRow.appendChild(name);
+  if (formatBadge) {
+    const chip = document.createElement("span");
+    chip.className = "subtitle-format-chip";
+    chip.textContent = formatBadge;
+    titleRow.appendChild(chip);
+  }
+  copy.appendChild(titleRow);
   if (detail) {
     const metadata = document.createElement("span");
     metadata.className = "stream-addon subtitle-track-detail";
@@ -5460,6 +5488,7 @@ const renderSubtitleTrackList = () => {
         label: item.label || "",
         id: item.id || "",
         language: item.languageLabel || "",
+        formatBadge: item.formatBadge || "",
         selected: nativeSelectionByIndex.has(Number(item.index) || 0)
           ? nativeSelectionByIndex.get(Number(item.index) || 0)
           : Boolean(item.isSelected),
@@ -5476,12 +5505,14 @@ const renderSubtitleTrackList = () => {
   tracks.forEach(track => {
     const label = track.label || track.language || hudFormat("player_hud_subtitle_1_s", "Subtitle %1$s", Number(track.index || 0) + 1);
     const detail = [track.language, track.id ? `ID: ${track.id}` : ""].filter(Boolean).join(" · ");
+    const formatBadge = track.formatBadge || subtitleFormatBadgeLabel(track.codec);
     appendSubtitleTrackRow(
       subtitleTrackList,
       label,
       detail,
       Boolean(track.selected),
       () => send("selectBuiltInSubtitleTrack", Number(track.index) || 0),
+      formatBadge,
     );
   });
 };
@@ -5502,6 +5533,7 @@ const renderAddonSubtitleList = () => {
       item.display,
       item.languageLabel,
       item.addonName,
+      item.formatBadge || "",
       Boolean(item.isSelected),
       Boolean(item.isDownloading),
       Boolean(item.isAutoSynced),
@@ -5560,11 +5592,20 @@ const renderAddonSubtitleList = () => {
     });
     const copy = document.createElement("span");
     copy.className = "track-copy";
+    const titleRow = document.createElement("span");
+    titleRow.className = "subtitle-title-row";
     const name = document.createElement("span");
     name.className = "stream-name";
     name.textContent = label;
     setTrackRowTooltipText(name, label);
-    copy.appendChild(name);
+    titleRow.appendChild(name);
+    if (item.formatBadge) {
+      const chip = document.createElement("span");
+      chip.className = "subtitle-format-chip";
+      chip.textContent = item.formatBadge;
+      titleRow.appendChild(chip);
+    }
+    copy.appendChild(titleRow);
     if (secondary) {
       const detail = document.createElement("span");
       detail.className = "stream-addon";

@@ -506,6 +506,18 @@
     <string name="settings_account_status_signed_in">Connecté</string>
     <string name="settings_appearance_amoled_black">Noir AMOLED</string>
     <string name="settings_appearance_amoled_description">Utilise des fonds noirs purs pour les écrans OLED.</string>
+    <string name="settings_appearance_browse_background">Arrière-plan des pages</string>
+    <string name="settings_appearance_browse_background_description">Style d’arrière-plan pour Accueil, Découvrir, Bibliothèque, Recherche, les catalogues, les Paramètres, la TV en direct, la Musique et le Calendrier. Tant que l’Arrière-plan d’ambiance est activé pour Adaptatif ou le Mode TV, Accueil, Découvrir, Bibliothèque et Recherche utilisent celui-ci.</string>
+    <string name="settings_appearance_browse_background_match">Comme l’arrière-plan</string>
+    <string name="settings_appearance_browse_background_match_description">Utilise la couleur d’arrière-plan unie du thème.</string>
+    <string name="settings_appearance_browse_background_sky">Voile d’accent</string>
+    <string name="settings_appearance_browse_background_sky_description">Fond de page avec un voile et une lueur douces dans votre couleur d’accent.</string>
+    <string name="settings_appearance_browse_background_gradient">Dégradé d’accent</string>
+    <string name="settings_appearance_browse_background_gradient_description">Arrière-plan selon votre couleur d’accent, le dégradé d’accent et la direction du dégradé.</string>
+    <string name="settings_appearance_browse_background_ambient_active">L’Arrière-plan d’ambiance est activé : Accueil, Découvrir, Bibliothèque et Recherche l’utilisent. Les Paramètres, la TV en direct et les autres pages suivent ce choix.</string>
+    <string name="settings_appearance_browse_background_styles">Modes d’affichage de l’Accueil</string>
+    <string name="settings_appearance_browse_background_styles_description">Les modes d’affichage de l’Accueil dans lesquels Accueil, Découvrir, Bibliothèque, Recherche et les pages de catalogue utilisent cet arrière-plan. Les Paramètres, la TV en direct et les autres pages l’utilisent toujours.</string>
+    <string name="settings_appearance_browse_background_styles_none">Aucun</string>
     <string name="settings_appearance_app_language">Langue de l’application</string>
     <string name="settings_appearance_app_language_sheet_title">Choisir la langue</string>
     <string name="settings_appearance_continue_watching_description">Afficher, masquer et ajuster le bandeau Continuer à regarder.</string>
@@ -2143,6 +2155,8 @@
     <string name="settings_simkl_credentials_title">Clé API SIMKL</string>
     <string name="settings_simkl_credentials_description">Enregistrez une application sur simkl.com/settings/developer/ (applications mobiles, de bureau et de navigateur) et collez son Client ID. Utilisez http://127.0.0.1/auth/simkl comme URI de redirection ; aucun secret n’est nécessaire.</string>
     <string name="settings_simkl_client_id">Client ID</string>
+    <string name="settings_simkl_redirect_uri_label">URI de redirection</string>
+    <string name="settings_simkl_copy_redirect">Copier la redirection</string>
     <string name="settings_simkl_credentials_save">Enregistrer</string>
     <string name="settings_simkl_credentials_clear">Effacer</string>
     <string name="settings_simkl_connect">Se connecter à SIMKL</string>
@@ -5350,4 +5364,33 @@
     <string name="tonight_source_because">Ajouter Parce que vous avez regardé</string>
     <string name="tonight_source_favourites">Ajouter Plus comme vos favoris</string>
     <string name="tonight_source_description">Les titres de cette rangée de Découvrir s'ajoutent à ceux parmi lesquels le sélecteur choisit (jusqu'à 15 par rangée). La rangée doit être activée dans les réglages de Découvrir.</string>
+    <string name="settings_appearance_section_sounds">SONS DE NAVIGATION</string>
+    <string name="settings_appearance_nav_sounds">Effets sonores de navigation</string>
+    <string name="settings_appearance_nav_sounds_description">Jouer des sons discrets lors de la navigation, de la sélection et du retour. Coupés automatiquement pendant la lecture vidéo.</string>
+    <string name="settings_appearance_nav_sounds_off">Désactivé</string>
+    <string name="settings_appearance_nav_sounds_official">Officiels</string>
+    <string name="settings_appearance_nav_sounds_custom">Fichiers locaux</string>
+    <string name="settings_appearance_nav_sounds_volume">Volume des sons</string>
+    <string name="settings_appearance_nav_sounds_volume_description">Régler le volume des effets sonores de navigation.</string>
+    <string name="settings_appearance_nav_sounds_keyboard_only">Clavier et manette uniquement</string>
+    <string name="settings_appearance_nav_sounds_keyboard_only_description">Jouer les sons uniquement au clavier, à la manette ou à la télécommande. Désactivez pour inclure les clics de souris.</string>
+    <string name="settings_appearance_nav_sounds_preview">Tester les sons</string>
+    <string name="settings_appearance_nav_sounds_preview_description">Écouter chaque son de navigation au volume actuel.</string>
+    <string name="settings_appearance_nav_sounds_navigate">Son de navigation</string>
+    <string name="settings_appearance_nav_sounds_select">Son de sélection</string>
+    <string name="settings_appearance_nav_sounds_back">Son de retour</string>
+    <string name="settings_appearance_nav_sounds_navigate_short">Naviguer</string>
+    <string name="settings_appearance_nav_sounds_select_short">Valider</string>
+    <string name="settings_appearance_nav_sounds_back_short">Retour</string>
+    <string name="settings_appearance_nav_sounds_official_default">Officiel (par défaut)</string>
+    <string name="settings_appearance_nav_sounds_choose_file">Choisir</string>
+    <string name="settings_appearance_nav_sounds_formats_note">Prend en charge les fichiers WAV, AIFF et AU jusqu’à 5 Mo. Laissez un champ vide pour utiliser le son officiel.</string>
+    <plurals name="cw_in_hours">
+        <item quantity="one">Dans %1$d heure</item>
+        <item quantity="other">Dans %1$d heures</item>
+    </plurals>
+    <plurals name="cw_in_minutes">
+        <item quantity="one">Dans %1$d minute</item>
+        <item quantity="other">Dans %1$d minutes</item>
+    </plurals>
 </resources>

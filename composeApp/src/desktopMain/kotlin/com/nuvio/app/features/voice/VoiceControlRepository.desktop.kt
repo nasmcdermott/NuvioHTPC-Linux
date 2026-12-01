@@ -2,6 +2,8 @@ package com.nuvio.app.features.voice
 
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.storage.DesktopStorage
+import com.nuvio.app.core.ui.explorerOpenFolderCommand
+import com.nuvio.app.core.ui.explorerSelectCommand
 import com.nuvio.app.features.player.desktop.NativeAudioDuck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -327,7 +329,7 @@ actual object VoiceControlRepository {
             if (com.nuvio.app.features.player.desktop.DesktopHostOs.current == com.nuvio.app.features.player.desktop.DesktopHostOs.LINUX) {
                 com.nuvio.app.core.build.hostProcessBuilder(listOf("xdg-open", dir.absolutePath)).start()
             } else {
-                ProcessBuilder("explorer.exe", dir.absolutePath).start()
+                ProcessBuilder(explorerOpenFolderCommand(dir)).start()
             }
         }
             .onFailure { log.w(it) { "Could not open $dir" } }
@@ -440,7 +442,7 @@ actual object VoiceControlRepository {
                     val folder = file.parentFile
                     com.nuvio.app.core.build.LinuxHostProcess.open(folder.absolutePath, fallback = { runCatching { java.awt.Desktop.getDesktop().open(folder) } })
                 } else {
-                    ProcessBuilder("explorer.exe", "/select,${file.absolutePath}").start()
+                    ProcessBuilder(explorerSelectCommand(file)).start()
                 }
             }.onFailure { log.w(it) { "Could not save the test recording" } }
         }

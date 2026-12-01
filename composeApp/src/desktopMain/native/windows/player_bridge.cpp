@@ -36,6 +36,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <cwctype>
+#include <share.h>
 #include <deque>
 #include <functional>
 #include <future>
@@ -215,13 +216,42 @@ constexpr UINT_PTR NUVIO_TIMER_ID = 0x4E50;
 // DesktopStorage resolved (a portable install keeps it beside the app), else %LOCALAPPDATA%\NuvioHTPC.
 // Keep five player sessions in total: the active log plus four previous logs. Normal
 // playback writes only bridge lifecycle markers and mpv warnings/errors; full verbose
-// mpv output requires RTX VSR/HDR to be active or the NUVIO_MPV_VERBOSE environment
-// variable (see the requestLogMessages call in startMpv).
+// mpv output requires the NUVIO_MPV_VERBOSE environment variable (see requestLogMessages
+// in startMpv).
 constexpr int NUVIO_MPV_LOG_COUNT = 5;
 std::mutex gPlaybackLogMutex;
 std::wstring gLatestMainPlaybackLog;
+std::wstring gSessionLogOpenPath;
+FILE *gSessionLogFile = nullptr;
+FILE *gLatestMainLogFile = nullptr;
 std::atomic<unsigned long long> gPlaybackSessionSequence{0};
 thread_local std::wstring gPlaybackThreadLog;
+
+void closeCachedPlaybackLogsLocked() {
+    if (gSessionLogFile) {
+        fclose(gSessionLogFile);
+        gSessionLogFile = nullptr;
+    }
+    gSessionLogOpenPath.clear();
+    if (gLatestMainLogFile) {
+        fclose(gLatestMainLogFile);
+        gLatestMainLogFile = nullptr;
+    }
+}
+
+void nuvioMpvLogCloseSession(const std::wstring &sessionPath) {
+    if (sessionPath.empty()) return;
+    std::lock_guard<std::mutex> lock(gPlaybackLogMutex);
+    if (gSessionLogFile && gSessionLogOpenPath == sessionPath) {
+        fclose(gSessionLogFile);
+        gSessionLogFile = nullptr;
+        gSessionLogOpenPath.clear();
+    }
+    if (gLatestMainLogFile && sessionPath == gLatestMainPlaybackLog) {
+        fclose(gLatestMainLogFile);
+        gLatestMainLogFile = nullptr;
+    }
+}
 
 
 // Set once by NativePlayerBridge's initializer, before any other bridge call; empty until then.
@@ -270,6 +300,7 @@ std::wstring nuvioMpvLogPath(int backupIndex = 0) {
 
 void nuvioMpvLogReset(const std::wstring &sessionPath) {
     std::lock_guard<std::mutex> lock(gPlaybackLogMutex);
+    closeCachedPlaybackLogsLocked();
     gLatestMainPlaybackLog = sessionPath;
     // Rotate once per native player initialization. The session that just ended becomes .1,
     // which preserves its failure evidence even when autoplay immediately creates a new player.
@@ -283,8 +314,9 @@ void nuvioMpvLogReset(const std::wstring &sessionPath) {
     }
 
     const std::wstring path = nuvioMpvLogPath();
-    FILE *f = nullptr;
-    if (_wfopen_s(&f, path.c_str(), L"w") == 0 && f) fclose(f);
+    FILE *f = _wfsopen(path.c_str(), L"w", _SH_DENYNO);
+    if (f) fclose(f);
+    gLatestMainLogFile = _wfsopen(path.c_str(), L"a", _SH_DENYNO);
 }
 
 void nuvioMpvLogAppend(const std::string &line, const std::wstring &sessionPath = {}) {
@@ -322,16 +354,32 @@ void nuvioMpvLogAppend(const std::string &line, const std::wstring &sessionPath 
         size_t urlEnd = line.find_first_of(" \t\r\n\"'<>[](){}", authorityEnd);
         cursor = urlEnd == std::string::npos ? line.size() : urlEnd;
     }
-    auto append = [&](const std::wstring &target) {
-        FILE *f = nullptr;
-        if (_wfopen_s(&f, target.c_str(), L"a") == 0 && f) {
-            fwrite(safeLine.data(), 1, safeLine.size(), f);
-            fclose(f);
-        }
-    };
-    append(path);
+    // Keep persistent handles with per-line fflush: avoids two open/close syscalls per line while
+    // preserving every line up to a hard crash.
+    if (gSessionLogFile && gSessionLogOpenPath != path) {
+        fclose(gSessionLogFile);
+        gSessionLogFile = nullptr;
+        gSessionLogOpenPath.clear();
+    }
+    if (!gSessionLogFile) {
+        gSessionLogFile = _wfsopen(path.c_str(), L"a", _SH_DENYNO);
+        if (gSessionLogFile) gSessionLogOpenPath = path;
+    }
+    if (gSessionLogFile) {
+        fwrite(safeLine.data(), 1, safeLine.size(), gSessionLogFile);
+        fflush(gSessionLogFile);
+    }
     // Keep the familiar current log, but trailers and outgoing sessions never write into it.
-    if (!explicitPath.empty() && explicitPath == gLatestMainPlaybackLog) append(nuvioMpvLogPath());
+    if (!explicitPath.empty() && explicitPath == gLatestMainPlaybackLog) {
+        if (!gLatestMainLogFile) {
+            const std::wstring mainPath = nuvioMpvLogPath();
+            if (!mainPath.empty()) gLatestMainLogFile = _wfsopen(mainPath.c_str(), L"a", _SH_DENYNO);
+        }
+        if (gLatestMainLogFile) {
+            fwrite(safeLine.data(), 1, safeLine.size(), gLatestMainLogFile);
+            fflush(gLatestMainLogFile);
+        }
+    }
 }
 
 // Wall-clock HH:MM:SS.mmm so bridge markers can be correlated with the app's Kotlin-side
@@ -1978,6 +2026,7 @@ public:
             javaVm = nullptr;
         }
         nuvioBridgeLog("shutdown complete");
+        nuvioMpvLogCloseSession(playbackLogPath);
     }
 
     void processUiTasks() {
@@ -2381,15 +2430,28 @@ public:
             initialStartProgressFraction = 0.0;
             seekToMilliseconds(0L);
         } else if (requestedStart > 0.0) {
-            // Exact (hr) seek: the resume transaction validates the landed position against a
-            // ±2s tolerance before unpausing. A keyframe seek can settle several seconds off
-            // target on sparse-keyframe encodes and then never satisfy that check, leaving
-            // playback force-paused forever.
-            seekToMilliseconds((long long)std::llround(requestedStart * 1000.0), true);
-            nuvioMpvLogAppend(std::string("[nuvio] initial resume applied at ") + reason +
-                " target=" + std::to_string(requestedStart) +
-                " duration=" + std::to_string(duration) +
-                " params=" + (parametersResolved ? "resolved" : "unresolved") + "\n");
+            // When loadfile already received a guarded start=<sec> option, mpv opens directly at
+            // the target position; skip a redundant seek if it already landed within tolerance.
+            const double currentPosition = initialStartOptionPassed ? doubleProperty("time-pos", -1.0) : -1.0;
+            const bool alreadyOnTarget = initialStartOptionPassed &&
+                currentPosition >= 0.0 &&
+                std::abs(currentPosition - requestedStart) <= 2.0;
+            if (alreadyOnTarget) {
+                nuvioMpvLogAppend(std::string("[nuvio] initial resume satisfied by start= at ") + reason +
+                    " target=" + std::to_string(requestedStart) +
+                    " position=" + std::to_string(currentPosition) +
+                    " duration=" + std::to_string(duration) + "\n");
+            } else {
+                // Exact (hr) seek: the resume transaction validates the landed position against a
+                // ±2s tolerance before unpausing. A keyframe seek can settle several seconds off
+                // target on sparse-keyframe encodes and then never satisfy that check, leaving
+                // playback force-paused forever.
+                seekToMilliseconds((long long)std::llround(requestedStart * 1000.0), true);
+                nuvioMpvLogAppend(std::string("[nuvio] initial resume applied at ") + reason +
+                    " target=" + std::to_string(requestedStart) +
+                    " duration=" + std::to_string(duration) +
+                    " params=" + (parametersResolved ? "resolved" : "unresolved") + "\n");
+            }
         }
     }
 
@@ -2432,6 +2494,11 @@ public:
                     }
                 }
                 if (initialResumeReady) {
+                    if (restoreHrSeekNoAfterInitialStart) {
+                        restoreHrSeekNoAfterInitialStart = false;
+                        std::lock_guard<std::mutex> lock(mpvMutex);
+                        if (mpv) mpvApi().setPropertyString(mpv, "hr-seek", "no");
+                    }
                     startupPlaybackReady = true;
                     initialResumeTransactionPending.store(false);
                     eofSuppressedUntil.store(
@@ -4072,6 +4139,10 @@ public:
         postUiTask([self]() {
             self->redrawQueued.store(false);
             if (!self->containerHwnd || !IsWindow(self->containerHwnd)) return;
+            // Nothing is rendered before FILE_LOADED; running the 1px hide/resize workaround early
+            // does nothing useful and can leave containerHwnd at width-1xheight-1 right as
+            // FILE_LOADED reads GetClientRect for VSR scaling.
+            if (!self->fileLoadedForCurrentSource.load()) return;
             if (!self->isPaused() && !self->svpPrerollPending) {
                 InvalidateRect(self->containerHwnd, nullptr, FALSE);
                 self->profileRedrawIssued.store(true);
@@ -4532,7 +4603,9 @@ private:
     // without hearing about every post-seek restart. Only touched on the mpv event thread.
     bool playbackRestartPendingForFile = false;
     bool startupPlaybackReady = false;
-    bool fileLoadedForCurrentSource = false;
+    std::atomic<bool> fileLoadedForCurrentSource{false};
+    bool initialStartOptionPassed = false;
+    bool restoreHrSeekNoAfterInitialStart = false;
     bool startupFailureReported = false;
     // Audio passthrough (audio-spdif=...) was requested for this load. When the output device
     // cannot bitstream (laptop speakers, a shared-mode-only endpoint) the wasapi AO open fails in
@@ -5148,6 +5221,8 @@ private:
     // instance starts the next file exactly as a fresh one would. Must not hold mpvMutex.
     void resetPerFileStartupState(bool playWhenReady) {
         fileLoadedForCurrentSource = false;
+        initialStartOptionPassed = false;
+        restoreHrSeekNoAfterInitialStart = false;
         startupPlaybackReady = false;
         {
             // A fresh load starts with no app-injected subtitles; mpv drops the previous file's
@@ -5223,18 +5298,14 @@ private:
                 // an unclean resume (black frame / audio underrun). So verbose must be DELIVERED
                 // whenever SVP is active.
                 const bool svpActive = !animeSvpFilter.empty();
-                // RTX VSR / True HDR are suppressed on the anime enhancement layer (see
-                // applyDesktopAnimeProfile), so their verbose pipeline logging has nothing to
-                // diagnose there; only pay for it when RTX can actually run.
-                const bool animeEnhancementActive = initialAnimeLayer || svpActive;
-                const bool rtxVerbose = (nvidiaRtxSuperResolutionEnabled || nvidiaRtxHdrEnabled) &&
-                    !animeEnhancementActive;
-                const bool deliverVerbose = verboseEnvSet || rtxVerbose || svpActive;
+                // Nothing parses RTX verbose lines; `[nuvio]` RTX summary lines are logged directly
+                // via nuvioMpvLogAppend regardless of mpv's log level. Keeping RTX at warn level
+                // avoids delivering hundreds of `[v]` probe lines through the event thread.
+                const bool deliverVerbose = verboseEnvSet || svpActive;
                 // Writing the verbose flood to disk is the actual startup-jank source, so keep it
-                // off for the SVP-only case: verbose is delivered for detection but the file stays
-                // quiet unless we are explicitly diagnosing (env var or the RTX pipeline).
-                mpvLogVerboseToFile = verboseEnvSet || rtxVerbose;
-                const char *logLevel = deliverVerbose ? "v" : (svpActive ? "info" : "warn");
+                // off unless explicitly requested via NUVIO_MPV_VERBOSE.
+                mpvLogVerboseToFile = verboseEnvSet;
+                const char *logLevel = deliverVerbose ? "v" : "warn";
                 nuvioMpvLogAppend(std::string("[nuvio] Logging enabled (level=") + logLevel +
                     (deliverVerbose && !mpvLogVerboseToFile ? std::string(" file=quiet") : std::string()) +
                     ")\n");
@@ -5294,6 +5365,7 @@ private:
             setMpvOptionStringLocked("gpu-api", "d3d11");
 
             if (!fullUserConfig) {
+            setMpvOptionStringLocked("load-auto-profiles", "no");
             setMpvOptionStringLocked("input-default-bindings", "yes");
             // mpv's bundled stats overlay defaults to 20px text / 1.65px border. Keep diagnostics
             // readable but less dominant over the video by rendering it at roughly 75% size.
@@ -5453,11 +5525,17 @@ private:
             // User-supplied options (audio passthrough + custom options box) are applied last so
             // they override any of Nuvio's built-in options above. Each entry is "key=value";
             // a malformed line (no '=') is skipped rather than aborting playback.
+            std::string initialStartOption;
+            bool userConfiguredHrSeek = false;
             for (const std::string &option : extraMpvOptions) {
                 if (option.rfind("@nuvio-trace-id=", 0) == 0) continue;
                 if (option.rfind("@nuvio-config-mode=", 0) == 0) continue;
                 if (option.rfind("@nuvio-low-vram=", 0) == 0) continue;
                 if (option.rfind("@nuvio-anime-", 0) == 0) continue;
+                if (option.rfind("@nuvio-start-seconds=", 0) == 0) {
+                    initialStartOption = option.substr(21);
+                    continue;
+                }
                 const bool userOption = option.rfind("@nuvio-user:", 0) == 0;
                 const std::string optionText = userOption ? option.substr(12) : option;
                 std::string::size_type equals = optionText.find('=');
@@ -5485,6 +5563,8 @@ private:
                     // The passthrough setting or a hand-typed line; last writer wins, and an empty
                     // value means passthrough is off for this load.
                     audioPassthroughRequested = !value.empty();
+                } else if (key == "hr-seek") {
+                    userConfiguredHrSeek = true;
                 }
             }
             recordNuvioConfiguredOptions = false;
@@ -5566,14 +5646,44 @@ private:
                 }
             }
 
-            // Resume is applied at FILE_LOADED, once mpv exposes the real duration. Passing a
-            // start option here can seek directly to (or a few milliseconds beyond) EOF before
-            // Nuvio has enough information to apply its near-end reset policy.
-            std::vector<const char *> loadCommand = {"loadfile", playbackSource.c_str()};
-            loadCommand.push_back(nullptr);
-
-            nuvioBridgeLog("mpv loadfile");
-            int commandResult = api.command(mpv, loadCommand.data());
+            // Resume is normally applied at FILE_LOADED once mpv exposes the real duration, so
+            // near-EOF resets and provider-wait-clip guards run before seeking. For trusted
+            // non-placeholder sources (built-in Usenet, local files, torrents) with a known
+            // duration well short of 90%, Kotlin passes @nuvio-start-seconds=<sec> so mpv opens
+            // directly at the resume position without fetching/decoding t=0 first.
+            std::string perFileStartOpt;
+            int commandResult = -1;
+            nuvioBridgeLog(initialStartOption.empty()
+                ? "mpv loadfile"
+                : ("mpv loadfile start=" + initialStartOption));
+            if (!initialStartOption.empty()) {
+                // With hr-seek=no, mpv's start= snaps to the prior keyframe, which can land >2s
+                // off target and trigger a retry seek. Use exact seeking for the initial open and
+                // restore hr-seek=no once initial resume completes.
+                if (!fullUserConfig && !userConfiguredHrSeek) {
+                    if (api.setPropertyString(mpv, "hr-seek", "yes") >= 0) {
+                        restoreHrSeekNoAfterInitialStart = true;
+                    }
+                }
+                perFileStartOpt = "start=" + initialStartOption;
+                const char *withIndex[] = {
+                    "loadfile", playbackSource.c_str(), "replace", "-1", perFileStartOpt.c_str(), nullptr
+                };
+                commandResult = api.command(mpv, withIndex);
+                if (commandResult < 0) {
+                    const char *withoutIndex[] = {
+                        "loadfile", playbackSource.c_str(), "replace", perFileStartOpt.c_str(), nullptr
+                    };
+                    commandResult = api.command(mpv, withoutIndex);
+                }
+                if (commandResult >= 0) {
+                    initialStartOptionPassed = true;
+                }
+            }
+            if (commandResult < 0) {
+                std::vector<const char *> loadCommand = {"loadfile", playbackSource.c_str(), nullptr};
+                commandResult = api.command(mpv, loadCommand.data());
+            }
             if (commandResult < 0) {
                 throw std::runtime_error(std::string("mpv loadfile failed: ") + api.errorText(commandResult));
             }
@@ -6288,6 +6398,7 @@ private:
         retireThumbnailWorker(request.sourceUrl, request.headerLines);
 
         // Everything a fresh instance starts a file with (see startMpv and the member defaults).
+        const bool restoreHrSeek = restoreHrSeekNoAfterInitialStart;
         deferredAnimeSvpFilter = request.animeSvpFilter;
         resetPerFileStartupState(request.playWhenReady);
         playbackRestartPendingForFile = false;
@@ -6342,6 +6453,9 @@ private:
                 api.setPropertyString(mpv, key.c_str(), value.c_str());
             }
             runtimePropertyBaseline.clear();
+            if (restoreHrSeek) {
+                api.setPropertyString(mpv, "hr-seek", "no");
+            }
             // Track choices and the subtitle offset were the previous file's; the app picks and
             // applies them again once the new track list is in.
             api.setPropertyString(mpv, "aid", "auto");
@@ -6457,7 +6571,10 @@ private:
             // Both of these wait on the demuxer resolving real stream parameters, which can land
             // after FILE_LOADED with no event of its own — so they are retried on the tick rather
             // than applied once at load. Each is a cheap no-op after it has run.
-            tryApplyInitialResume("params-retry");
+            // Gate initial resume on fileLoadedForCurrentSource so it never seeks before the
+            // FILE_LOADED handler has installed the initial RTX d3d11vpp filter (which would
+            // tear down the video chain mid-seek and force a duplicate seek).
+            if (fileLoadedForCurrentSource) tryApplyInitialResume("params-retry");
             // Ahead of the SVP install: once vf changes, video-params read empty while the graph
             // builds, and the profile pass at fileLoaded would run without the HDR state.
             tryReportHdrStateFromParams();
@@ -6679,6 +6796,13 @@ private:
                 }
             }
             if (event->event_id == MPV_EVENT_PLAYBACK_RESTART) onAutoCropPlaybackRestart();
+            if (event->event_id == MPV_EVENT_PLAYBACK_RESTART &&
+                restoreHrSeekNoAfterInitialStart &&
+                !initialResumeTransactionPending.load()) {
+                restoreHrSeekNoAfterInitialStart = false;
+                std::lock_guard<std::mutex> lock(mpvMutex);
+                if (mpv) mpvApi().setPropertyString(mpv, "hr-seek", "no");
+            }
             if (event->event_id == MPV_EVENT_PLAYBACK_RESTART && liveHrSeekOffsetApplied.exchange(false)) {
                 mpvApi().setPropertyString(mpv, "hr-seek-demuxer-offset", "0");
             }
@@ -6698,7 +6822,6 @@ private:
                 // never come (see reseedPerFileMirror), so publish it now either way.
                 reseedPerFileMirror();
                 rebuildTrackJsonIfDirty();
-                tryApplyInitialResume("fileLoaded");
                 // Ahead of the HDR event on purpose: both land in the same burst, and Kotlin holds
                 // the anime shader chain back while the size is unknown, so reporting the size
                 // second would cost an extra full video-profile pass on every load.
@@ -6729,8 +6852,9 @@ private:
                 int64_t videoHeight = int64Property("video-params/h", 0);
                 double vsrScale = 1.0;
                 RECT surfaceBounds{};
-                if (videoWidth > 0 && videoHeight > 0 && containerHwnd &&
-                    GetClientRect(containerHwnd, &surfaceBounds)) {
+                HWND boundsHwnd = hostHwnd ? hostHwnd : containerHwnd;
+                if (videoWidth > 0 && videoHeight > 0 && boundsHwnd &&
+                    GetClientRect(boundsHwnd, &surfaceBounds)) {
                     double surfaceWidth = (double)(surfaceBounds.right - surfaceBounds.left);
                     double surfaceHeight = (double)(surfaceBounds.bottom - surfaceBounds.top);
                     double widthScale = surfaceWidth / (double)videoWidth;
@@ -6784,6 +6908,10 @@ private:
                             std::string(resolvedHdr ? "yes" : "no") + " vf=" + initialRtxFilters + "\n");
                     }
                 }
+
+                // Apply initial resume AFTER the initial RTX filter is in place so installing
+                // d3d11vpp never tears down an in-flight resume seek and triggers a second seek.
+                tryApplyInitialResume("fileLoaded");
 
                 // A known 1x anime session can prepare SVP here: playback has not restarted yet,
                 // which avoids both unsafe pre-probe VapourSynth initialization and the old
@@ -7753,8 +7881,8 @@ private:
             : (!trim(language).empty()
                 ? trim(language)
                 : (type == "sub" ? "Subtitle " + std::to_string(index + 1) : "Track " + std::to_string(index + 1)));
-        std::string codecName = codecDisplayName(codec);
-        if (codecName.empty()) codecName = codecDisplayName(decoderDescription);
+        std::string codecName = type == "sub" ? "" : codecDisplayName(codec);
+        if (type != "sub" && codecName.empty()) codecName = codecDisplayName(decoderDescription);
         std::string channelName = type == "audio" ? channelLayoutName(channels, channelCount) : "";
 
         std::vector<std::string> details;

@@ -800,6 +800,8 @@
   <string name="settings_simkl_credentials_title">Chiave API SIMKL</string>
   <string name="settings_simkl_credentials_description">Registra un'app su simkl.com/settings/developer/ (Mobile, desktop &amp; browser apps) e incolla il suo Client ID. Usa http://127.0.0.1/auth/simkl come Redirect URI; non serve alcun secret.</string>
   <string name="settings_simkl_client_id">Client ID</string>
+  <string name="settings_simkl_redirect_uri_label">URI di reindirizzamento</string>
+  <string name="settings_simkl_copy_redirect">Copia reindirizzamento</string>
   <string name="settings_simkl_credentials_save">Salva</string>
   <string name="settings_simkl_credentials_clear">Cancella</string>
   <string name="settings_simkl_connect">Connetti con SIMKL</string>
@@ -1065,6 +1067,18 @@
   <string name="settings_sync_fork_local_note">Lettore, schede locandina, plugin, layout desktop e tutte le altre impostazioni specifiche del fork restano sempre su questo dispositivo.</string>
   <string name="settings_appearance_amoled_black">Nero AMOLED</string>
   <string name="settings_appearance_amoled_description">Usa sfondi neri assoluti per schermi OLED.</string>
+  <string name="settings_appearance_browse_background">Sfondo delle pagine</string>
+  <string name="settings_appearance_browse_background_description">Stile dello sfondo per Home, Scopri, Libreria, Cerca, cataloghi, Impostazioni, TV in diretta, Musica e Calendario. Mentre lo Sfondo ambientale è acceso per Adattiva o Modalità TV, Home, Scopri, Libreria e Cerca usano quello.</string>
+  <string name="settings_appearance_browse_background_match">Come lo sfondo</string>
+  <string name="settings_appearance_browse_background_match_description">Usa il colore di sfondo semplice del tema.</string>
+  <string name="settings_appearance_browse_background_sky">Velatura d'accento</string>
+  <string name="settings_appearance_browse_background_sky_description">Sfondo della pagina con una velatura e un bagliore tenui nel tuo colore d'accento.</string>
+  <string name="settings_appearance_browse_background_gradient">Gradiente dell'accento</string>
+  <string name="settings_appearance_browse_background_gradient_description">Sfondo con il tuo colore d'accento, il gradiente dell'accento e la direzione del gradiente.</string>
+  <string name="settings_appearance_browse_background_ambient_active">Lo Sfondo ambientale è acceso, quindi Home, Scopri, Libreria e Cerca usano quello. Impostazioni, TV in diretta e le altre pagine seguono questa scelta.</string>
+  <string name="settings_appearance_browse_background_styles">Modalità di visualizzazione della Home</string>
+  <string name="settings_appearance_browse_background_styles_description">Le modalità di visualizzazione della Home in cui Home, Scopri, Libreria, Cerca e le pagine dei cataloghi usano questo sfondo. Impostazioni, TV in diretta e le altre pagine lo usano sempre.</string>
+  <string name="settings_appearance_browse_background_styles_none">Nessuna</string>
   <string name="settings_appearance_app_font">Carattere dell'app</string>
   <string name="settings_appearance_app_font_default">JetBrains Sans (incluso)</string>
   <string name="settings_appearance_app_font_sheet_title">Scegli il carattere dell'app</string>
@@ -5270,4 +5284,33 @@
     <string name="tonight_source_because">Aggiungi Perché hai guardato</string>
     <string name="tonight_source_favourites">Aggiungi Altro come i tuoi preferiti</string>
     <string name="tonight_source_description">I titoli di questa riga di Scopri si aggiungono a quelli tra cui sceglie il selettore (fino a 15 per riga). La riga deve essere attiva nelle impostazioni di Scopri.</string>
+    <string name="settings_appearance_section_sounds">SUONI DI NAVIGAZIONE</string>
+    <string name="settings_appearance_nav_sounds">Effetti sonori di navigazione</string>
+    <string name="settings_appearance_nav_sounds_description">Riproduci suoni discreti quando navighi nei menu, selezioni elementi e torni indietro. Silenziati automaticamente durante la riproduzione video.</string>
+    <string name="settings_appearance_nav_sounds_off">Disattivato</string>
+    <string name="settings_appearance_nav_sounds_official">Ufficiali</string>
+    <string name="settings_appearance_nav_sounds_custom">File locali</string>
+    <string name="settings_appearance_nav_sounds_volume">Volume suoni</string>
+    <string name="settings_appearance_nav_sounds_volume_description">Regola il volume degli effetti sonori di navigazione.</string>
+    <string name="settings_appearance_nav_sounds_keyboard_only">Solo tastiera e controller</string>
+    <string name="settings_appearance_nav_sounds_keyboard_only_description">Riproduci i suoni solo navigando con tastiera, controller o telecomando. Disattiva per includere i clic del mouse.</string>
+    <string name="settings_appearance_nav_sounds_preview">Anteprima suoni</string>
+    <string name="settings_appearance_nav_sounds_preview_description">Ascolta il suono di ogni azione al volume attuale.</string>
+    <string name="settings_appearance_nav_sounds_navigate">Suono navigazione</string>
+    <string name="settings_appearance_nav_sounds_select">Suono selezione</string>
+    <string name="settings_appearance_nav_sounds_back">Suono indietro</string>
+    <string name="settings_appearance_nav_sounds_navigate_short">Naviga</string>
+    <string name="settings_appearance_nav_sounds_select_short">Seleziona</string>
+    <string name="settings_appearance_nav_sounds_back_short">Indietro</string>
+    <string name="settings_appearance_nav_sounds_official_default">Ufficiale (predefinito)</string>
+    <string name="settings_appearance_nav_sounds_choose_file">Scegli</string>
+    <string name="settings_appearance_nav_sounds_formats_note">Supporta file WAV, AIFF e AU fino a 5 MB. Lascia vuoto uno slot per usare il suono ufficiale.</string>
+    <plurals name="cw_in_hours">
+        <item quantity="one">Tra %1$d ora</item>
+        <item quantity="other">Tra %1$d ore</item>
+    </plurals>
+    <plurals name="cw_in_minutes">
+        <item quantity="one">Tra %1$d minuto</item>
+        <item quantity="other">Tra %1$d minuti</item>
+    </plurals>
 </resources>

@@ -155,6 +155,12 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         }
     }
 
+    DisposableEffect(activeStream, activeStreamTitle, activeStreamSubtitle) {
+        PlayingStreamBadgeText.candidates =
+            PlayingStreamBadgeText.candidatesFor(activeStream, activeStreamTitle, activeStreamSubtitle)
+        onDispose { PlayingStreamBadgeText.candidates = emptyList() }
+    }
+
     LaunchedEffect(activeSourceUrl, activeSourceAudioUrl, activeSourceHeaders, activeSourceResponseHeaders) {
         errorMessage = null
         playbackFailureExitRequested = false

@@ -982,7 +982,21 @@ private fun HeroBackdropImage(
     // background wash) already does.
     // A TMDB backdrop is asked for at full size whatever size the addon supplied (see
     // fullSizeTmdbBackdrop); the poster fallback is left alone.
-    val model = heroBackdropModel(item)
+    val rawModel = heroBackdropModel(item)
+    var model by remember { mutableStateOf(rawModel) }
+    val lastBackdropChangeAt = remember { longArrayOf(0L) }
+    LaunchedEffect(rawModel) {
+        if (rawModel == model) return@LaunchedEffect
+        val now = WatchProgressClock.nowEpochMs()
+        val prev = lastBackdropChangeAt[0]
+        lastBackdropChangeAt[0] = now
+        // Single-step focus moves update immediately; rapid scrolling waits briefly so flying past
+        // cards does not kick off dozens of throwaway 8-12 MB Skia backdrop decodes.
+        if (shouldDebounceRapidHeroChange(prev, now, HeroBackdropRapidScrollWindowMs)) {
+            delay(HeroBackdropRapidScrollSettleMs)
+        }
+        model = rawModel
+    }
     // The prefetcher decodes neighbouring backdrops at this slot's size.
     val slotModifier = modifier.onSizeChanged { size ->
         if (size.width > 0 && size.height > 0) HeroBackdropPrefetcher.slotSizePx.value = size.width to size.height
@@ -1031,6 +1045,8 @@ private fun HeroBackdropImage(
 
 internal const val HeroMetadataRapidScrollWindowMs = 700L
 internal const val HeroMetadataRapidScrollSettleMs = 350L
+internal const val HeroBackdropRapidScrollWindowMs = 450L
+internal const val HeroBackdropRapidScrollSettleMs = 180L
 
 internal fun shouldDebounceRapidHeroChange(prevMs: Long, nowMs: Long, windowMs: Long): Boolean =
     prevMs != 0L && (nowMs - prevMs) < windowMs

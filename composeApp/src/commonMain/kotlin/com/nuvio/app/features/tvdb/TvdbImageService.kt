@@ -56,16 +56,26 @@ object TvdbImageService {
     private var loginRetryAfterMs: Long = 0L
     private const val LOGIN_RETRY_AFTER_MS = 60_000L
 
+    // Access-ordered, so even a read reorders the map: synchronized as well as behind each cache's
+    // mutex, because clearCache() is not suspending and clears them without taking the mutexes.
+    private fun <K, V> boundedLruMap(maxEntries: Int): MutableMap<K, V> =
+        java.util.Collections.synchronizedMap(
+            object : LinkedHashMap<K, V>(32, 0.75f, true) {
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean =
+                    size > maxEntries
+            },
+        )
+
     // Image cache keyed by "tvdb:{numericId}"
-    private val imageCache = mutableMapOf<String, TvdbImages>()
+    private val imageCache = boundedLruMap<String, TvdbImages>(500)
     private val imageCacheMutex = Mutex()
 
     // Remote-ID → TVDB-numeric-ID cache (avoids repeat /search calls)
-    private val remoteIdCache = mutableMapOf<String, String>()
+    private val remoteIdCache = boundedLruMap<String, String>(1000)
     private val remoteIdCacheMutex = Mutex()
 
     // TVDB-numeric-ID → IMDB-ID cache (avoids repeat /extended calls)
-    private val imdbIdCache = mutableMapOf<String, String>()
+    private val imdbIdCache = boundedLruMap<String, String>(1000)
     private val imdbIdCacheMutex = Mutex()
 
     /**
@@ -79,7 +89,7 @@ object TvdbImageService {
 
     // TVDB-numeric-ID → air schedule cache; a failed lookup is cached too (as null) so a series
     // with no schedule costs one /extended call per run, not one per meta fetch.
-    private val airScheduleCache = mutableMapOf<String, TvdbAirSchedule?>()
+    private val airScheduleCache = boundedLruMap<String, TvdbAirSchedule?>(500)
     private val airScheduleCacheMutex = Mutex()
 
     /** Pre-warms the TVDB auth token so it is cached before any image fetch needs it. */
@@ -90,10 +100,11 @@ object TvdbImageService {
 
     // Shared single-flight + short-lived cache for `/series/{id}/extended` and `/movies/{id}/extended`
     // so resolveImdbId, fetchAirSchedule and fetchCharacters opening a Details page share one trip.
+    // Kept small (16): each raw `/extended` response can be hundreds of KB of artwork/character JSON.
     private val extendedMutex = Mutex()
     private val extendedInFlight = mutableMapOf<String, kotlinx.coroutines.Deferred<String?>>()
-    private val extendedCache = object : LinkedHashMap<String, Pair<Long, String>>(32, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, String>>?): Boolean = size > 64
+    private val extendedCache = object : LinkedHashMap<String, Pair<Long, String>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, String>>?): Boolean = size > 16
     }
     private val extendedScope = kotlinx.coroutines.CoroutineScope(
         kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,

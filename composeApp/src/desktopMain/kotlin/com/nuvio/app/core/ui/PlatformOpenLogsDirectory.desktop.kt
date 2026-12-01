@@ -17,7 +17,7 @@ actual fun platformOpenLogsDirectory() {
             return@runCatching
         }
         val opened = runCatching {
-            ProcessBuilder("explorer.exe", logsDir.toAbsolutePath().toString()).start()
+            ProcessBuilder(explorerOpenFolderCommand(logsDir.toFile())).start()
         }.isSuccess
         if (!opened) {
             Desktop.getDesktop().open(logsDir.toFile())

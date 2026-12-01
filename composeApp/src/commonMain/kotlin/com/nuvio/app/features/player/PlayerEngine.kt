@@ -831,6 +831,7 @@ data class PlayerControlAddonSubtitleItem(
     val display: String = "",
     val languageLabel: String = "",
     val addonName: String = "",
+    val formatBadge: String = "",
     val isSelected: Boolean = false,
     val isDownloading: Boolean = false,
     /** Playing as the retimed copy made by automatic subtitle sync. */
@@ -848,6 +849,7 @@ data class PlayerControlBuiltInSubtitleItem(
     val label: String = "",
     val id: String = "",
     val languageLabel: String = "",
+    val formatBadge: String = "",
     val isSelected: Boolean = false,
 )
 

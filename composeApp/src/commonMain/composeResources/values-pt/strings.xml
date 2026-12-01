@@ -800,6 +800,8 @@
   <string name="settings_simkl_credentials_title">Chave API do SIMKL</string>
   <string name="settings_simkl_credentials_description">Regista uma app em simkl.com/settings/developer/ (Mobile, desktop &amp; browser apps) e cola o respetivo Client ID. Usa http://127.0.0.1/auth/simkl como Redirect URI; não é preciso segredo.</string>
   <string name="settings_simkl_client_id">ID de cliente</string>
+  <string name="settings_simkl_redirect_uri_label">URI de redirecionamento</string>
+  <string name="settings_simkl_copy_redirect">Copiar redirecionamento</string>
   <string name="settings_simkl_credentials_save">Guardar</string>
   <string name="settings_simkl_credentials_clear">Limpar</string>
   <string name="settings_simkl_connect">Ligar ao SIMKL</string>
@@ -1065,6 +1067,18 @@
   <string name="settings_sync_fork_local_note">As definições do leitor, dos cartões de póster, dos plugins, do esquema do ambiente de trabalho e todas as outras específicas desta variante ficam sempre neste dispositivo.</string>
   <string name="settings_appearance_amoled_black">Preto AMOLED</string>
   <string name="settings_appearance_amoled_description">Usa fundos pretos puros para ecrãs OLED.</string>
+  <string name="settings_appearance_browse_background">Fundo das páginas</string>
+  <string name="settings_appearance_browse_background_description">Estilo de fundo para Início, Descobrir, Biblioteca, Pesquisa, catálogos, Definições, TV em direto, Música e Calendário. Enquanto o Fundo ambiente estiver ligado para Adaptativo ou Modo TV, Início, Descobrir, Biblioteca e Pesquisa usam esse fundo.</string>
+  <string name="settings_appearance_browse_background_match">Igual ao fundo</string>
+  <string name="settings_appearance_browse_background_match_description">Usa a cor de fundo simples do tema.</string>
+  <string name="settings_appearance_browse_background_sky">Tom de destaque</string>
+  <string name="settings_appearance_browse_background_sky_description">Fundo da página com um véu e um brilho suaves na sua cor de destaque.</string>
+  <string name="settings_appearance_browse_background_gradient">Gradiente de destaque</string>
+  <string name="settings_appearance_browse_background_gradient_description">Fundo com a sua cor de destaque, o gradiente de destaque e a direção do gradiente.</string>
+  <string name="settings_appearance_browse_background_ambient_active">O Fundo ambiente está ligado, por isso Início, Descobrir, Biblioteca e Pesquisa usam-no. As Definições, a TV em direto e as outras páginas seguem esta opção.</string>
+  <string name="settings_appearance_browse_background_styles">Modos de apresentação do Início</string>
+  <string name="settings_appearance_browse_background_styles_description">Os modos de apresentação do Início em que Início, Descobrir, Biblioteca, Pesquisa e as páginas de catálogo usam este fundo. As Definições, a TV em direto e as outras páginas usam-no sempre.</string>
+  <string name="settings_appearance_browse_background_styles_none">Nenhum</string>
   <string name="settings_appearance_app_font">Tipo de letra da app</string>
   <string name="settings_appearance_app_font_default">JetBrains Sans (incluído)</string>
   <string name="settings_appearance_app_font_sheet_title">Escolher tipo de letra da app</string>
@@ -5268,4 +5282,33 @@
     <string name="tonight_source_because">Adicionar Porque viste</string>
     <string name="tonight_source_favourites">Adicionar Mais como os teus favoritos</string>
     <string name="tonight_source_description">Os títulos desta fila do Descobrir juntam-se aos que o seletor escolhe (até 15 por fila). A fila tem de estar ativada nas definições do Descobrir.</string>
+    <string name="settings_appearance_section_sounds">SONS DE NAVEGAÇÃO</string>
+    <string name="settings_appearance_nav_sounds">Efeitos sonoros ao navegar</string>
+    <string name="settings_appearance_nav_sounds_description">Reproduzir sons sutis ao navegar nos menus, selecionar itens e voltar. Silenciados automaticamente durante a reprodução de vídeo.</string>
+    <string name="settings_appearance_nav_sounds_off">Desativado</string>
+    <string name="settings_appearance_nav_sounds_official">Oficiais</string>
+    <string name="settings_appearance_nav_sounds_custom">Arquivos locais</string>
+    <string name="settings_appearance_nav_sounds_volume">Volume dos sons</string>
+    <string name="settings_appearance_nav_sounds_volume_description">Ajuste o volume dos efeitos sonoros de navegação.</string>
+    <string name="settings_appearance_nav_sounds_keyboard_only">Somente teclado e controle</string>
+    <string name="settings_appearance_nav_sounds_keyboard_only_description">Reproduzir sons apenas ao navegar com teclado, controle ou controle remoto. Desative para incluir cliques do mouse.</string>
+    <string name="settings_appearance_nav_sounds_preview">Testar sons</string>
+    <string name="settings_appearance_nav_sounds_preview_description">Ouça cada ação de navegação no volume atual.</string>
+    <string name="settings_appearance_nav_sounds_navigate">Som de navegação</string>
+    <string name="settings_appearance_nav_sounds_select">Som de seleção</string>
+    <string name="settings_appearance_nav_sounds_back">Som de voltar</string>
+    <string name="settings_appearance_nav_sounds_navigate_short">Navegar</string>
+    <string name="settings_appearance_nav_sounds_select_short">Selecionar</string>
+    <string name="settings_appearance_nav_sounds_back_short">Voltar</string>
+    <string name="settings_appearance_nav_sounds_official_default">Oficial (padrão)</string>
+    <string name="settings_appearance_nav_sounds_choose_file">Escolher</string>
+    <string name="settings_appearance_nav_sounds_formats_note">Suporta arquivos WAV, AIFF e AU de até 5 MB. Deixe vazio para usar o som oficial.</string>
+    <plurals name="cw_in_hours">
+        <item quantity="one">Em %1$d hora</item>
+        <item quantity="other">Em %1$d horas</item>
+    </plurals>
+    <plurals name="cw_in_minutes">
+        <item quantity="one">Em %1$d minuto</item>
+        <item quantity="other">Em %1$d minutos</item>
+    </plurals>
 </resources>

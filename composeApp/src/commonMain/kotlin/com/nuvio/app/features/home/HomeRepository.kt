@@ -176,9 +176,9 @@ object HomeRepository {
         val allActiveCatalogsFetched = activeRequestKeys.all(cachedSections::containsKey) &&
             activeRequestKeys.none(revalidateKeys::contains)
         if (!force && requestKey == lastRequestKey && allActiveCatalogsFetched) {
-            if (_uiState.value.sections.isEmpty() || _uiState.value.heroItems.isEmpty()) {
-                applyCurrentSettings()
-            }
+            // Republish from cache so cosmetic changes (e.g. an addon rename) update row labels
+            // without refetching any catalog.
+            applyCurrentSettings()
             return
         }
         lastRequestKey = requestKey
@@ -424,6 +424,9 @@ object HomeRepository {
                 val customTitle = preference?.customTitle.orEmpty()
                 section.copy(
                     title = customTitle.ifBlank { section.title },
+                    // Addon display name is outside the cache key, so a rename propagates here.
+                    subtitle = definition.addonName,
+                    addonName = definition.addonName,
                 )
             }
 
@@ -475,10 +478,12 @@ object HomeRepository {
     }
 
     private fun homeRequestKey(definitions: List<HomeCatalogDefinition>): String =
-        definitions.joinToString(separator = "|") { request ->
+        // Sorted: the server's addon list can arrive in a different order without changing
+        // which catalogs need to be fetched (publish order comes from home settings).
+        definitions.map { request ->
             "${request.manifestUrl}:${request.type}:${request.catalogId}:${request.genre.orEmpty()}" +
                 request.serverConnectionId?.let { ":server=$it" }.orEmpty()
-        }
+        }.sorted().joinToString(separator = "|")
 
     private fun HomeCatalogDefinition.isActiveInHome(snapshot: HomeCatalogSettingsSnapshot): Boolean {
         val preference = snapshot.preferences[key] ?: return true

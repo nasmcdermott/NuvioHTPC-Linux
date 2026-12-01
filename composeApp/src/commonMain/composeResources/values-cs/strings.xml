@@ -800,6 +800,8 @@
   <string name="settings_simkl_credentials_title">Klíč API SIMKL</string>
   <string name="settings_simkl_credentials_description">Zaregistrujte aplikaci na simkl.com/settings/developer/ (Mobile, desktop &amp; browser apps) a vložte její Client ID. Jako Redirect URI použijte http://127.0.0.1/auth/simkl; tajný klíč není potřeba.</string>
   <string name="settings_simkl_client_id">ID klienta</string>
+  <string name="settings_simkl_redirect_uri_label">URI přesměrování</string>
+  <string name="settings_simkl_copy_redirect">Kopírovat přesměrování</string>
   <string name="settings_simkl_credentials_save">Uložit</string>
   <string name="settings_simkl_credentials_clear">Vymazat</string>
   <string name="settings_simkl_connect">Připojit k SIMKL</string>
@@ -1065,6 +1067,18 @@
   <string name="settings_sync_fork_local_note">Nastavení přehrávače, karet plakátů, pluginů, rozložení pro počítač a všechna ostatní nastavení specifická pro tento fork zůstávají vždy jen v tomto zařízení.</string>
   <string name="settings_appearance_amoled_black">AMOLED Černá</string>
   <string name="settings_appearance_amoled_description">Použít čistě černé pozadí pro OLED obrazovky.</string>
+  <string name="settings_appearance_browse_background">Pozadí stránek</string>
+  <string name="settings_appearance_browse_background_description">Styl pozadí pro Domů, Objevovat, Knihovnu, Hledání, katalogy, Nastavení, Živé TV, Hudbu a Kalendář. Dokud je pro Adaptivní nebo Režim TV zapnuté Ambientní pozadí, Domů, Objevovat, Knihovna a Hledání používají místo toho je.</string>
+  <string name="settings_appearance_browse_background_match">Podle pozadí</string>
+  <string name="settings_appearance_browse_background_match_description">Použít prosté pozadí motivu.</string>
+  <string name="settings_appearance_browse_background_sky">Nádech zvýraznění</string>
+  <string name="settings_appearance_browse_background_sky_description">Pozadí stránky s jemným nádechem a září ve vaší barvě zvýraznění.</string>
+  <string name="settings_appearance_browse_background_gradient">Přechod zvýraznění</string>
+  <string name="settings_appearance_browse_background_gradient_description">Pozadí podle vaší barvy zvýraznění, přechodu zvýraznění a směru přechodu.</string>
+  <string name="settings_appearance_browse_background_ambient_active">Ambientní pozadí je zapnuté, proto ho používají Domů, Objevovat, Knihovna a Hledání. Nastavení, Živé TV a ostatní stránky se dál řídí touto volbou.</string>
+  <string name="settings_appearance_browse_background_styles">Režimy zobrazení Domů</string>
+  <string name="settings_appearance_browse_background_styles_description">Režimy zobrazení Domů, ve kterých stránky Domů, Objevovat, Knihovna, Hledání a katalogy použijí toto pozadí. Nastavení, Živé TV a ostatní stránky ho používají vždy.</string>
+  <string name="settings_appearance_browse_background_styles_none">Žádné</string>
   <string name="settings_appearance_app_font">Písmo aplikace</string>
   <string name="settings_appearance_app_font_default">JetBrains Sans (součást aplikace)</string>
   <string name="settings_appearance_app_font_sheet_title">Vyberte písmo aplikace</string>
@@ -5280,4 +5294,37 @@
     <string name="tonight_source_because">Přidat Protože jste sledovali</string>
     <string name="tonight_source_favourites">Přidat Více podobného vašim oblíbeným</string>
     <string name="tonight_source_description">Tituly z této řady Objevit se přidají k těm, ze kterých výběr vybírá (až 15 z řady). Řada musí být zapnutá v nastavení Objevit.</string>
+    <string name="settings_appearance_section_sounds">ZVUKY NAVIGACE</string>
+    <string name="settings_appearance_nav_sounds">Zvukové efekty procházení</string>
+    <string name="settings_appearance_nav_sounds_description">Přehrávat jemné zvuky při procházení nabídek, výběru položek a návratu zpět. Během přehrávání videa automaticky ztlumeno.</string>
+    <string name="settings_appearance_nav_sounds_off">Vypnuto</string>
+    <string name="settings_appearance_nav_sounds_official">Oficiální</string>
+    <string name="settings_appearance_nav_sounds_custom">Vlastní soubory</string>
+    <string name="settings_appearance_nav_sounds_volume">Hlasitost zvuků</string>
+    <string name="settings_appearance_nav_sounds_volume_description">Upravte hlasitost zvukových efektů procházení.</string>
+    <string name="settings_appearance_nav_sounds_keyboard_only">Pouze klávesnice a ovladač</string>
+    <string name="settings_appearance_nav_sounds_keyboard_only_description">Přehrávat zvuky jen při navigaci klávesnicí, ovladačem nebo dálkovým ovládáním. Vypněte pro zahrnutí kliknutí myší.</string>
+    <string name="settings_appearance_nav_sounds_preview">Ukázka zvuků</string>
+    <string name="settings_appearance_nav_sounds_preview_description">Poslechněte si jednotlivé zvuky navigace při aktuální hlasitosti.</string>
+    <string name="settings_appearance_nav_sounds_navigate">Zvuk pohybu</string>
+    <string name="settings_appearance_nav_sounds_select">Zvuk výběru</string>
+    <string name="settings_appearance_nav_sounds_back">Zvuk návratu</string>
+    <string name="settings_appearance_nav_sounds_navigate_short">Pohyb</string>
+    <string name="settings_appearance_nav_sounds_select_short">Výběr</string>
+    <string name="settings_appearance_nav_sounds_back_short">Zpět</string>
+    <string name="settings_appearance_nav_sounds_official_default">Oficiální (výchozí)</string>
+    <string name="settings_appearance_nav_sounds_choose_file">Vybrat</string>
+    <string name="settings_appearance_nav_sounds_formats_note">Podporuje soubory WAV, AIFF a AU do 5 MB. Prázdné položky použijí oficiální zvuk.</string>
+    <plurals name="cw_in_hours">
+        <item quantity="one">Za %1$d hodinu</item>
+        <item quantity="few">Za %1$d hodiny</item>
+        <item quantity="many">Za %1$d hodiny</item>
+        <item quantity="other">Za %1$d hodin</item>
+    </plurals>
+    <plurals name="cw_in_minutes">
+        <item quantity="one">Za %1$d minutu</item>
+        <item quantity="few">Za %1$d minuty</item>
+        <item quantity="many">Za %1$d minuty</item>
+        <item quantity="other">Za %1$d minut</item>
+    </plurals>
 </resources>

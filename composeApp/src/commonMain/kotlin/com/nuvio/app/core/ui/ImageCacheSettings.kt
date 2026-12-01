@@ -73,9 +73,9 @@ enum class MemoryUse(
     val idleSlowGrowthMb: Int,
     val largeArtworkEntries: Int,
 ) {
-    Lean("lean", idleGrowthMb = 24, idleSlowGrowthMb = 8, largeArtworkEntries = 4),
-    Balanced("balanced", idleGrowthMb = 48, idleSlowGrowthMb = 16, largeArtworkEntries = 6),
-    Generous("generous", idleGrowthMb = 48, idleSlowGrowthMb = 16, largeArtworkEntries = 10),
+    Lean("lean", idleGrowthMb = 24, idleSlowGrowthMb = 8, largeArtworkEntries = 2),
+    Balanced("balanced", idleGrowthMb = 48, idleSlowGrowthMb = 16, largeArtworkEntries = 3),
+    Generous("generous", idleGrowthMb = 48, idleSlowGrowthMb = 16, largeArtworkEntries = 6),
     ;
 
     companion object {

@@ -104,8 +104,8 @@ class NewznabClient(
     /** States are keyed by the endpoint and key, which identify the account behind the indexer. */
     private fun key(indexer: UsenetIndexer) = indexer.endpoint + "|" + indexer.apiKey
 
-    private fun searchCacheKey(indexer: UsenetIndexer, request: UsenetSearchRequest, results: Int): String =
-        "${key(indexer)}|${indexer.searchMode}|$results|$request"
+    internal fun searchCacheKey(indexer: UsenetIndexer, request: UsenetSearchRequest, results: Int): String =
+        "${key(indexer)}|${indexer.searchMode}|$results|${request.searchIdentity()}"
 
     /** Returns cached releases for this indexer and title if fresh, or null when a live search is needed. */
     internal fun cachedSearch(
@@ -215,10 +215,16 @@ class NewznabClient(
                 if (answers.all { it.isFailure }) answers.first().getOrThrow()
                 answers.flatMap { it.getOrDefault(emptyList()) }.distinctBy { it.nzbUrl }
             }
-            // AUTO: by ID, and by title when the ID search found nothing (an indexer that files the
-            // title without its IDs, or under other ones).
-            else -> searchBy(indexer, request, caps, results, byTitle = false).ifEmpty {
-                if (request.title.isNullOrBlank()) emptyList() else searchByTitles(indexer, request, caps, results)
+            // AUTO: by ID, and by title when the ID search found nothing usable for the full request
+            // (an indexer that files the title without its IDs, or returned only a namesake under the ID).
+            else -> {
+                val byId = searchBy(indexer, request, caps, results, byTitle = false)
+                val usableById = if (request.series) NewznabProtocol.seriesResultsOf(request, byId) else byId
+                if (usableById.isNotEmpty() || request.title.isNullOrBlank()) {
+                    byId
+                } else {
+                    (byId + searchByTitles(indexer, request, caps, results)).distinctBy { it.nzbUrl }
+                }
             }
         }
     }
@@ -282,8 +288,12 @@ class NewznabClient(
                 Result.failure(e)
             }
         }
+        // Judged by the search's identity only, so the answer cached under it is the same whichever
+        // TMDB lookups this run's request happened to get; the full judgement runs when it is shown.
+        fun checked(found: List<UsenetRelease>): List<UsenetRelease> =
+            if (request.series) NewznabProtocol.seriesResultsOf(request.searchIdentity(), found) else found
         val url = NewznabProtocol.searchUrl(indexer, request, caps, byTitle = byTitle)
-            ?: return@coroutineScope season.await().getOrThrow()
+            ?: return@coroutineScope checked(season.await().getOrThrow())
         val episode = try {
             pages(indexer, url, request, caps, results, byTitle = byTitle)
                 .filter { NewznabProtocol.matches(it, request, NewznabProtocol.isIdSearch(url)) }
@@ -291,9 +301,9 @@ class NewznabClient(
             throw e
         } catch (e: Exception) {
             // When the season answered, a failed or paused episode search still shows its releases.
-            return@coroutineScope season.await().getOrNull()?.takeIf { it.isNotEmpty() } ?: throw e
+            return@coroutineScope season.await().getOrNull()?.let(::checked)?.takeIf { it.isNotEmpty() } ?: throw e
         }
-        (episode + season.await().getOrDefault(emptyList())).distinctBy { it.nzbUrl }
+        checked((episode + season.await().getOrDefault(emptyList())).distinctBy { it.nzbUrl })
     }
 
     /** Checks the endpoint and the key: caps alone prove nothing, a one-result search uses the key. */

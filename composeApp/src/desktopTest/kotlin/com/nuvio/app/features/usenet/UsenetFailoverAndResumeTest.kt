@@ -298,4 +298,29 @@ class UsenetFailoverAndResumeTest {
         val direct = CachedStreamLink(url = "https://cdn.example/a.mkv", streamName = "a", addonName = "x", addonId = "x", cachedAtMs = 1L)
         assertNull(direct.toUsenetStream())
     }
+
+    @Test
+    fun `the engine picks a pack file by the searched numbering and preserves it across replay`() {
+        val plain = release("show.s02.complete")
+        assertEquals(1 to 5, engineEpisode(plain, 1, 5))
+        assertEquals(null to null, engineEpisode(plain, null, null))
+
+        val mapped = plain.copy(usenetSeason = 2, usenetEpisode = 1)
+        assertEquals(2 to 1, engineEpisode(mapped, 1, 1))
+
+        val json = Json { ignoreUnknownKeys = true }
+        val entry = assertNotNull(StreamLinkCacheRepository.usenetEntry(mapped, mapped.playerSourceIdentityKey(), nowMs = 1_000L))
+        val stored = json.decodeFromString(CachedStreamLink.serializer(), json.encodeToString(CachedStreamLink.serializer(), entry))
+        val replay = assertNotNull(stored.toUsenetStream())
+        assertEquals(2, replay.usenetSeason)
+        assertEquals(1, replay.usenetEpisode)
+        assertEquals(2 to 1, engineEpisode(replay, 1, 1))
+
+        assertEquals(2 to 1, BuiltInUsenet.searchedEpisode(series = true, callerSeason = 1, callerEpisode = 1,
+            request = UsenetSearchRequest(series = true, season = 2, episode = 1)))
+        assertNull(BuiltInUsenet.searchedEpisode(series = true, callerSeason = 2, callerEpisode = 1,
+            request = UsenetSearchRequest(series = true, season = 2, episode = 1)))
+        assertNull(BuiltInUsenet.searchedEpisode(series = false, callerSeason = null, callerEpisode = null,
+            request = UsenetSearchRequest(series = false, season = 2, episode = 1)))
+    }
 }

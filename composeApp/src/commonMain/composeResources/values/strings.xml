@@ -816,6 +816,8 @@
     <string name="settings_simkl_credentials_title">SIMKL API Key</string>
     <string name="settings_simkl_credentials_description">Register an app at simkl.com/settings/developer/ (Mobile, desktop &amp; browser apps) and paste its Client ID. Use http://127.0.0.1/auth/simkl as the Redirect URI; no secret is needed.</string>
     <string name="settings_simkl_client_id">Client ID</string>
+    <string name="settings_simkl_redirect_uri_label">Redirect URI</string>
+    <string name="settings_simkl_copy_redirect">Copy redirect</string>
     <string name="settings_simkl_credentials_save">Save</string>
     <string name="settings_simkl_credentials_clear">Clear</string>
     <string name="settings_simkl_connect">Connect with SIMKL</string>
@@ -1162,6 +1164,20 @@
     <string name="settings_drive_restore_confirm_body">This replaces the selected settings with the backup. Your current settings are saved first where the format allows it.</string>
     <string name="settings_drive_restore_live">Live TV settings</string>
     <string name="settings_drive_restore_app">App settings (restart to apply)</string>
+||||||| 97a092f5c
+    <string name="settings_appearance_browse_background">Page background</string>
+    <string name="settings_appearance_browse_background_description">Background style for Home, Discover, Library, Search, catalogs, Settings, Live TV, Music and the calendar. While Ambient Background is on for Adaptive or TV Mode, Home, Discover, Library and Search use it instead.</string>
+    <string name="settings_appearance_browse_background_match">Match background</string>
+    <string name="settings_appearance_browse_background_match_description">Use the plain theme background colour.</string>
+    <string name="settings_appearance_browse_background_sky">Accent wash</string>
+    <string name="settings_appearance_browse_background_sky_description">The page background with a soft wash and glow in your accent colour.</string>
+    <string name="settings_appearance_browse_background_gradient">Accent gradient</string>
+    <string name="settings_appearance_browse_background_gradient_description">Style the background using your accent, accent gradient, and gradient direction.</string>
+    <string name="settings_appearance_browse_background_ambient_active">Ambient Background is on, so Home, Discover, Library and Search use it. Settings, Live TV and the other pages still follow this.</string>
+    <string name="settings_appearance_browse_background_styles">Home display modes</string>
+    <string name="settings_appearance_browse_background_styles_description">The Home display modes whose Home, Discover, Library, Search and catalog pages use this background. Settings, Live TV and the other pages always use it.</string>
+    <string name="settings_appearance_browse_background_styles_none">None</string>
+
     <string name="settings_appearance_app_font">App Font</string>
     <string name="settings_appearance_app_font_default">JetBrains Sans (bundled)</string>
     <string name="settings_appearance_app_font_sheet_title">Choose App Font</string>
@@ -1192,6 +1208,27 @@
     <string name="settings_appearance_liquid_glass_description">Use the native iPhone tab bar on iOS 26 and later. Instant profile switching from the tab bar is unavailable while this is on.</string>
     <string name="settings_appearance_poster_customization_description">Tune card width and corner radius.</string>
     <string name="settings_appearance_section_display">DISPLAY</string>
+    <string name="settings_appearance_section_sounds">NAVIGATION SOUNDS</string>
+    <string name="settings_appearance_nav_sounds">Browsing sound effects</string>
+    <string name="settings_appearance_nav_sounds_description">Play subtle sound effects when navigating menus, selecting items, and going back. Muted automatically during video playback.</string>
+    <string name="settings_appearance_nav_sounds_off">Off</string>
+    <string name="settings_appearance_nav_sounds_official">Official</string>
+    <string name="settings_appearance_nav_sounds_custom">Custom files</string>
+    <string name="settings_appearance_nav_sounds_volume">Sound volume</string>
+    <string name="settings_appearance_nav_sounds_volume_description">Adjust how loud browsing sound effects play.</string>
+    <string name="settings_appearance_nav_sounds_keyboard_only">Keyboard and controller only</string>
+    <string name="settings_appearance_nav_sounds_keyboard_only_description">Play sounds only when navigating with a keyboard, controller, or remote. Turn off to include mouse clicks.</string>
+    <string name="settings_appearance_nav_sounds_preview">Preview sounds</string>
+    <string name="settings_appearance_nav_sounds_preview_description">Hear how each navigation action sounds at the current volume.</string>
+    <string name="settings_appearance_nav_sounds_navigate">Navigate sound</string>
+    <string name="settings_appearance_nav_sounds_select">Select sound</string>
+    <string name="settings_appearance_nav_sounds_back">Back sound</string>
+    <string name="settings_appearance_nav_sounds_navigate_short">Navigate</string>
+    <string name="settings_appearance_nav_sounds_select_short">Select</string>
+    <string name="settings_appearance_nav_sounds_back_short">Back</string>
+    <string name="settings_appearance_nav_sounds_official_default">Official (default)</string>
+    <string name="settings_appearance_nav_sounds_choose_file">Choose</string>
+    <string name="settings_appearance_nav_sounds_formats_note">Supports WAV, AIFF, and AU files up to 5 MB. Leave any slot empty to use the official sound for that action.</string>
     <string name="settings_appearance_start_windowed">Start in windowed mode</string>
     <string name="settings_appearance_start_windowed_description">Open Nuvio at its last window size and position instead of full screen.</string>
     <string name="settings_appearance_close_to_tray">Close to notification area</string>

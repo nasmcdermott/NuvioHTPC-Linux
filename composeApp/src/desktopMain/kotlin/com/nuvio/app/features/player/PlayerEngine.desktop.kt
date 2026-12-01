@@ -1602,7 +1602,13 @@ private fun NativePlayerSurface(
                 isHdr = videoIsHdr.value == true,
             )
             val badges = if (settings.showInPlayer) {
-                facts?.let { playerBadges(it, settings.rules.forPlayer(settings.playerBadgeSource)) }.orEmpty()
+                facts?.let {
+                    playerBadges(
+                        facts = it,
+                        rules = settings.rules.forPlayer(settings.playerBadgeSource),
+                        streamText = PlayingStreamBadgeText.candidates,
+                    )
+                }.orEmpty()
             } else {
                 emptyList()
             }

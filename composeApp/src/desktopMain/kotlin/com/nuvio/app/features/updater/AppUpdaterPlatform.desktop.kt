@@ -3,6 +3,7 @@ package com.nuvio.app.features.updater
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.build.AppVersionPolicy
 import com.nuvio.app.core.storage.DesktopStorage
+import com.nuvio.app.core.ui.explorerSelectCommand
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -243,11 +244,13 @@ actual object AppUpdaterPlatform {
 
         if (isInPlaceUpdateEnabled()) {
             val applied = runCatching { applyPortableUpdateInPlace(archive) }.getOrElse { error ->
-                System.err.println("In-place update failed; falling back to manual: ${error.message}")
+                updaterLog.w(error) { "In-place update failed; falling back to manual" }
                 false
             }
             // Helper spawned and app-exit scheduled — the caller shows a "restarting" toast.
             if (applied) return@runCatching UpdateInstallOutcome.RESTARTING
+        } else {
+            updaterLog.i { "In-place update skipped: disabled by user setting" }
         }
 
         revealInExplorer(archive)
@@ -313,13 +316,14 @@ private val updaterLog = Logger.withTag("AppUpdater")
  * can't be recovered) whenever a precondition isn't met, so the caller can fall back to manual.
  */
 private fun applyPortableUpdateInPlace(archive: File): Boolean {
-    val target = inPlaceTarget() ?: return false
+    val target = inPlaceTarget(logSkips = true) ?: return false
     val stagingDir = File(target.updatesDir, "staged")
     deleteRecursively(stagingDir)
     stagingDir.mkdirs()
 
     extractZip(archive, stagingDir)
     val sourceRoot = locateAppImageRoot(stagingDir) ?: run {
+        updaterLog.w { "In-place update skipped: $launcherExeName not found in ${archive.name}" }
         deleteRecursively(stagingDir)
         return false
     }
@@ -334,22 +338,36 @@ private fun applyPortableUpdateInPlace(archive: File): Boolean {
 /** Where an in-place swap would write, or null when one isn't possible from this run. */
 private class InPlaceTarget(val installRoot: File, val updatesDir: File)
 
-private fun inPlaceTarget(): InPlaceTarget? {
-    val installRoot = resolveInstallRoot() ?: return null
+/**
+ * [logSkips]: say why in the log when there is none. Only the install step asks: the size
+ * estimate and the delta download also call this, before anyone has pressed Install, and their
+ * copies of the same line read as if the install had already been refused.
+ */
+private fun inPlaceTarget(logSkips: Boolean = false): InPlaceTarget? {
+    fun skipped(reason: () -> String): InPlaceTarget? {
+        if (logSkips) updaterLog.i { "In-place update skipped: ${reason()}" }
+        return null
+    }
+    val installRoot = resolveInstallRoot() ?: return skipped { "could not resolve install root" }
     // A build folder (gradlew createNativeDistributable writes this marker; the release zip leaves
     // it out) is never swapped for a downloaded release: it is a stamped nightly, so it is offered
     // updates like any install, and the swap would replace the build under test.
     if (File(installRoot, devBuildMarkerName).isFile) {
-        updaterLog.i { "In-place update skipped: ${installRoot.absolutePath} is a development build" }
-        return null
+        return skipped { "${installRoot.absolutePath} is a development build" }
     }
     val updatesDir = portableUpdatesDirectory()
 
     // The helper is an ANSI .bat with the paths baked in; non-ASCII paths (e.g. a localized user
     // folder) can't be represented reliably in a batch console, and `%`, `!` or `"` in a path would
     // be expanded or break the quoting, so hand those off to manual.
-    if (!installRoot.absolutePath.isBatchSafe() || !updatesDir.absolutePath.isBatchSafe()) return null
-    if (!isWritable(installRoot)) return null
+    if (!installRoot.absolutePath.isBatchSafe() || !updatesDir.absolutePath.isBatchSafe()) {
+        return skipped {
+            "path is not batch-safe (installRoot=${installRoot.absolutePath}, updatesDir=${updatesDir.absolutePath})"
+        }
+    }
+    if (!isWritable(installRoot)) {
+        return skipped { "install folder is not writable (${installRoot.absolutePath})" }
+    }
     return InPlaceTarget(installRoot, updatesDir)
 }
 
@@ -543,7 +561,7 @@ private fun writeHelperScript(
 }
 
 private fun revealInExplorer(archive: File) {
-    ProcessBuilder("explorer.exe", "/select,${archive.absolutePath}").start()
+    ProcessBuilder(explorerSelectCommand(archive)).start()
 }
 
 /**

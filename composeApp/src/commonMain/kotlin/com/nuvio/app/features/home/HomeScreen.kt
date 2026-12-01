@@ -91,7 +91,11 @@ import com.nuvio.app.features.setup.FirstRunWizardController
 import com.nuvio.app.isDesktop
 import com.nuvio.app.core.network.NetworkCondition
 import com.nuvio.app.core.network.NetworkStatusRepository
+import com.nuvio.app.core.ui.BrowsePageBackgroundMode
 import com.nuvio.app.core.ui.HeroAmbientBackdrop
+import com.nuvio.app.core.ui.browsePageBackground
+import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.features.settings.ThemeSettingsRepository
 import com.nuvio.app.core.ui.LocalNuvioBottomNavigationOverlayPadding
 import com.nuvio.app.core.ui.NuvioAsyncImage
 import com.nuvio.app.core.ui.NuvioTokens
@@ -274,7 +278,6 @@ import com.nuvio.app.features.home.components.ContinueWatchingLayout
 import com.nuvio.app.features.home.components.continueWatchingLandscapeCardHeight
 import com.nuvio.app.features.home.components.homeSectionHorizontalPaddingForWidth
 import com.nuvio.app.features.settings.DesktopNavigationLayout
-import com.nuvio.app.features.settings.ThemeSettingsRepository
 import com.nuvio.app.features.home.components.rememberContinueWatchingLayout
 import kotlinx.coroutines.CancellationException
 import nuvio.composeapp.generated.resources.*
@@ -560,6 +563,19 @@ fun HomeScreen(
     val libraryProgressState by WatchProgressRepository.uiState.collectAsStateWithLifecycle()
     val libraryFiltersNeedFacts = libraryDisplaySettings.filters.needsFacts ||
         libraryDisplaySettings.sortOption.needsFacts()
+    // The debrid cloud listing is fetched when a library view first shows, not at launch: TorBox alone was
+    // three list calls, 1.6 s and ~620 KB on every start (2026-11-29) for sections only Library mode draws.
+    // Keyed on Debrid cloud settings too, because HomeScreen stays alive in KeptAliveLayer while Settings is open.
+    val inLibraryMode = contentMode is HomeContentMode.Library
+    val debridCloudSettings by com.nuvio.app.features.debrid.DebridSettingsRepository.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(
+        inLibraryMode,
+        debridCloudSettings.cloudLibraryEnabled,
+        debridCloudSettings.cloudLibraryWindow,
+        debridCloudSettings.providerApiKeys,
+    ) {
+        if (inLibraryMode) CloudLibraryRepository.ensureLoaded()
+    }
     LaunchedEffect(contentMode, libraryUiState.sections, libraryFiltersNeedFacts) {
         if (contentMode is HomeContentMode.Library && libraryFiltersNeedFacts) {
             LibraryTitleFactsRepository.ensureFor(libraryUiState.sections.flatMap { it.items })
@@ -2292,6 +2308,17 @@ fun HomeScreen(
     // Either mode's wash is the surface behind the hero and rows: the page layer must not paint
     // the opaque background over it.
     val ambientBackgroundEnabled = heroAmbientBackgroundEnabled || tvAmbientBackgroundEnabled
+    val browseBackgroundSetting by remember { ThemeSettingsRepository.browsePageBackgroundMode }.collectAsStateWithLifecycle()
+    val browseBackgroundHomeStyles by remember {
+        ThemeSettingsRepository.browsePageBackgroundHomeStyles
+    }.collectAsStateWithLifecycle()
+    // Plain while ambient is active or the current Home style is not ticked under Page background.
+    val browseBackgroundMode = com.nuvio.app.features.settings.effectiveBrowsePageBackgroundMode(
+        mode = browseBackgroundSetting,
+        homeStyles = browseBackgroundHomeStyles,
+        homeSettings = homeSettingsUiState,
+    )
+    val customBrowseBackgroundActive = browseBackgroundMode != BrowsePageBackgroundMode.MatchBackground
     val heroFocusable = showHeroSlot
     // The floating top bar leaves the page edge flush with the window. A small left cushion keeps
     // the hero text and the rows from touching it, without the old sidebar-sized inset.
@@ -4228,6 +4255,12 @@ fun HomeScreen(
                     modifier = Modifier.frameBudgetProbe("ambient"),
                 )
             }
+        } else if (customBrowseBackgroundActive) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .browsePageBackground(browseBackgroundMode, MaterialTheme.nuvio.colors),
+            )
         }
 
         val tvStackedMetrics: HomeTvStackedMetrics? = if (tvStackedRowsEnabled) {
@@ -4438,34 +4471,45 @@ fun HomeScreen(
                         else -> basicHeroHeight
                     },
                     roundedBottomCorners =
-                        !heroAmbientBackgroundEnabled && !tvModeEnabled,
+                        !heroAmbientBackgroundEnabled && !customBrowseBackgroundActive && !tvModeEnabled,
                     immersiveMode = tvModeEnabled,
                     immersiveFullBackdrop = homeSettingsUiState.tvFullBackdropEnabled,
                     adaptiveHeroMode = adaptiveHeroEnabled,
                     pagedHero = pagedHomeHero,
                     ambientBackground =
-                        (heroAmbientBackgroundEnabled && !tvModeEnabled) || tvAmbientBackgroundEnabled,
+                        (heroAmbientBackgroundEnabled && !tvModeEnabled) ||
+                            tvAmbientBackgroundEnabled ||
+                            customBrowseBackgroundActive,
                     // Adaptive's hero overlays the scrolling rows, so it can't be see-through: it
                     // carries its own copy of the wash instead. Basic's hero scrolls with the
                     // rows, with only the wash behind it.
-                    ambientUnderlay = if (
-                        (heroAmbientBackgroundEnabled && !tvModeEnabled) || tvAmbientBackgroundEnabled
-                    ) {
-                        {
-                            HeroAmbientBackdrop(
-                                backdrop = activeHeroBackdrop,
-                                accent = activeHeroAccent,
-                                onAccentChanged = {},
-                                label = "home_hero_ambient_underlay",
-                                // The wash is translucent (a 58% image under a tint): on its own it
-                                // lets the rows show through and stacks on the screen's wash at rest.
-                                // The app background under it makes it the same opaque composite
-                                // the rows are drawn over.
-                                modifier = Modifier.background(MaterialTheme.colorScheme.background),
-                            )
+                    ambientUnderlay = when {
+                        ((heroAmbientBackgroundEnabled && !tvModeEnabled) || tvAmbientBackgroundEnabled) &&
+                            adaptiveHeroLayout != null -> {
+                            {
+                                HeroAmbientBackdrop(
+                                    backdrop = activeHeroBackdrop,
+                                    accent = activeHeroAccent,
+                                    onAccentChanged = {},
+                                    label = "home_hero_ambient_underlay",
+                                    // The wash is translucent (a 58% image under a tint): on its own it
+                                    // lets the rows show through and stacks on the screen's wash at rest.
+                                    // The app background under it makes it the same opaque composite
+                                    // the rows are drawn over.
+                                    modifier = Modifier.background(MaterialTheme.colorScheme.background),
+                                )
+                            }
                         }
-                    } else {
-                        null
+                        customBrowseBackgroundActive && adaptiveHeroLayout != null -> {
+                            {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .browsePageBackground(browseBackgroundMode, MaterialTheme.nuvio.colors),
+                                )
+                            }
+                        }
+                        else -> null
                     },
                     heroInfoLines = homeSettingsUiState.heroInfoLines,
                     heroInfoPriority = homeSettingsUiState.heroInfoPriority,
@@ -4515,7 +4559,7 @@ fun HomeScreen(
                     mobileBelowSectionHeightHint = mobileHeroBelowSectionHeightHint,
                     heightOverride = if (tvModeEnabled) maxHeight else basicHeroHeight,
                     roundedBottomCorners =
-                        !heroAmbientBackgroundEnabled && !tvModeEnabled,
+                        !heroAmbientBackgroundEnabled && !customBrowseBackgroundActive && !tvModeEnabled,
                 )
             }
         }
@@ -5087,11 +5131,13 @@ fun HomeScreen(
                                         // The wash's primary colour is what the gradient goes
                                         // into, as on Discover: not the near-black page background.
                                         activeHeroAccent ?: MaterialTheme.colorScheme.primary
+                                    } else if (customBrowseBackgroundActive) {
+                                        MaterialTheme.colorScheme.background
                                     } else {
                                         Color.Black
                                     },
                                     fullBackdrop = homeSettingsUiState.tvFullBackdropEnabled,
-                                    ambientBackgroundEnabled = tvAmbientBackgroundEnabled,
+                                    ambientBackgroundEnabled = tvAmbientBackgroundEnabled || customBrowseBackgroundActive,
                                 ),
                             ),
                         )
@@ -5393,6 +5439,7 @@ fun HomeScreen(
                         topPadding = 0.dp,
                         backgroundColor = if (
                             ambientBackgroundEnabled ||
+                            customBrowseBackgroundActive ||
                             (tvStackedRowsEnabled && stackedFullBackdrop)
                         ) Color.Transparent else null,
                         listState = currentListState,
@@ -5424,7 +5471,10 @@ fun HomeScreen(
                     isDesktop && !isShowingHomeContent -> topChromePadding ?: 72.dp
                     else -> null
                 },
-                backgroundColor = if (ambientBackgroundEnabled) Color.Transparent else null,
+                backgroundColor = if (
+                    ambientBackgroundEnabled ||
+                    customBrowseBackgroundActive
+                ) Color.Transparent else null,
                 listState = currentListState,
                 showDesktopScrollbar = false,
             ) {

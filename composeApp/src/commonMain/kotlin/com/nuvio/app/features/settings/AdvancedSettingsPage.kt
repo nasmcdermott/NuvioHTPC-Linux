@@ -219,7 +219,12 @@ private fun ImageCacheRows(isTablet: Boolean) {
         onSelected = { hours ->
             ImageCacheSettingsRepository.setMetadataCacheHours(hours)
             // Off means nothing outlives the session, so what is already on disk goes too.
-            if (hours == 0) metadataCacheScope.launch { LightweightMetaDiskCache.clear() }
+            if (hours == 0) {
+                metadataCacheScope.launch {
+                    LightweightMetaDiskCache.clear()
+                    com.nuvio.app.features.tmdb.TmdbCardDiskCache.clear()
+                }
+            }
         },
     )
 

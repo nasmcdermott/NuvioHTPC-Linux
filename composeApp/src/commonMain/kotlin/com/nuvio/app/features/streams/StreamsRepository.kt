@@ -522,6 +522,9 @@ object StreamsRepository {
             }
 
             fun publishAddonGroup(group: AddonStreamGroup) {
+                if (group.streams.any { it.needsUsenetPreparation }) {
+                    com.nuvio.app.features.usenet.UsenetEngine.warmUp()
+                }
                 _uiState.update { current ->
                     val updated = PlaybackSources.orderAddonStreams(
                         groups = current.groups.map { currentGroup ->
@@ -701,6 +704,7 @@ object StreamsRepository {
                 }
             } + listOfNotNull(
                 if (searchUsenet) {
+                    com.nuvio.app.features.usenet.UsenetEngine.warmUp()
                     launch {
                         com.nuvio.app.features.usenet.BuiltInUsenet.searchProgressive(
                             type = type,

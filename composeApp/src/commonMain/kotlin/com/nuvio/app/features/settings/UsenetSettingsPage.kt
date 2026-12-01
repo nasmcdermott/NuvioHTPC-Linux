@@ -208,6 +208,7 @@ internal fun LazyListScope.usenetSettingsContent(isTablet: Boolean) {
                                     )
                                 },
                                 status.apiHitsLeft?.let { stringResource(Res.string.usenet_hits_left, it) },
+                                stringResource(Res.string.usenet_indexer_preload_row).takeIf { indexer.allowPrefetch },
                                 stringResource(Res.string.usenet_disabled).takeUnless { indexer.enabled },
                                 stats.indexers[indexer.id]?.averageRequestMs?.let {
                                     stringResource(Res.string.usenet_info_avg_row, UsenetInfoFormat.duration(it))
@@ -602,6 +603,7 @@ private fun IndexerDialog(
     var enabled by remember { mutableStateOf(initial.enabled) }
     var searchMode by remember { mutableStateOf(initial.searchMode) }
     var fetchResultsLimit by remember { mutableStateOf(initial.fetchResultsLimit) }
+    var allowPrefetch by remember { mutableStateOf(initial.allowPrefetch) }
     var testing by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val okText = stringResource(Res.string.usenet_test_ok)
@@ -611,6 +613,7 @@ private fun IndexerDialog(
     fun draft() = initial.copy(
         name = name.trim(), apiUrl = apiUrl.trim(), apiPath = apiPath.trim(), apiKey = apiKey.trim(),
         priority = priority, enabled = enabled, searchMode = searchMode, fetchResultsLimit = fetchResultsLimit,
+        allowPrefetch = allowPrefetch,
     )
 
     NuvioModalDialog(
@@ -693,6 +696,13 @@ private fun IndexerDialog(
                 onSelected = { fetchResultsLimit = it },
             )
             SettingsSwitchRow(title = stringResource(Res.string.usenet_field_enabled), checked = enabled, isTablet = true, onCheckedChange = { enabled = it })
+            SettingsSwitchRow(
+                title = stringResource(Res.string.usenet_indexer_allow_prefetch),
+                description = stringResource(Res.string.usenet_indexer_allow_prefetch_description),
+                checked = allowPrefetch,
+                isTablet = true,
+                onCheckedChange = { allowPrefetch = it },
+            )
             SettingsChoiceRow(
                 title = stringResource(Res.string.usenet_field_priority),
                 description = null,

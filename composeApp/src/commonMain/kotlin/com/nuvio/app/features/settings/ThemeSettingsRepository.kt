@@ -2,6 +2,8 @@ package com.nuvio.app.features.settings
 
 import com.nuvio.app.core.ui.AccentGradientDirection
 import com.nuvio.app.core.ui.AppTheme
+import com.nuvio.app.core.ui.BrowsePageBackgroundMode
+import com.nuvio.app.features.home.HomeDisplayMode
 import com.nuvio.app.core.ui.NativeTabBridge
 import com.nuvio.app.core.ui.HoldToSelect
 import com.nuvio.app.core.ui.WasdNavigation
@@ -83,6 +85,15 @@ object ThemeSettingsRepository {
     /** True for AMOLED and Black; kept for the theme/sync call sites that only need "dark". */
     private val _amoledEnabled = MutableStateFlow(false)
     val amoledEnabled: StateFlow<Boolean> = _amoledEnabled.asStateFlow()
+
+    private val _browsePageBackgroundMode = MutableStateFlow(BrowsePageBackgroundMode.Default)
+    val browsePageBackgroundMode: StateFlow<BrowsePageBackgroundMode> =
+        _browsePageBackgroundMode.asStateFlow()
+
+    private val _browsePageBackgroundHomeStyles = MutableStateFlow(DefaultBrowsePageBackgroundHomeStyles)
+    /** The Home styles (Basic, Adaptive, TV Mode) whose browsing pages draw [browsePageBackgroundMode]. */
+    val browsePageBackgroundHomeStyles: StateFlow<Set<HomeDisplayMode>> =
+        _browsePageBackgroundHomeStyles.asStateFlow()
 
     private val _liquidGlassNativeTabBarEnabled = MutableStateFlow(false)
     val liquidGlassNativeTabBarEnabled: StateFlow<Boolean> = _liquidGlassNativeTabBarEnabled.asStateFlow()
@@ -180,6 +191,8 @@ object ThemeSettingsRepository {
         _accentGradientDirection.value = AccentGradientDirection.Default
         _amoledEnabled.value = false
         _amoledMode.value = AmoledAppearance.Off
+        _browsePageBackgroundMode.value = BrowsePageBackgroundMode.Default
+        _browsePageBackgroundHomeStyles.value = DefaultBrowsePageBackgroundHomeStyles
         _liquidGlassNativeTabBarEnabled.value = false
         _desktopColumnGuidesVisible.value = false
         _desktopSettingsFullWidth.value = false
@@ -247,6 +260,11 @@ _desktopOskScalePercent.value = 0
         )
         _amoledMode.value = savedMode
         _amoledEnabled.value = savedMode != AmoledAppearance.Off
+        _browsePageBackgroundMode.value = BrowsePageBackgroundMode.fromStorageOrDefault(
+            ThemeSettingsStorage.loadBrowsePageBackgroundMode(),
+        )
+        _browsePageBackgroundHomeStyles.value =
+            parseBrowsePageBackgroundHomeStyles(ThemeSettingsStorage.loadBrowsePageBackgroundHomeStyles())
         val liquidGlassEnabled = ThemeSettingsStorage.loadLiquidGlassNativeTabBarEnabled() ?: false
         _liquidGlassNativeTabBarEnabled.value = liquidGlassEnabled
         NativeTabBridge.publishLiquidGlassEnabled(liquidGlassEnabled)
@@ -377,6 +395,21 @@ _desktopOskScalePercent.value = 0
         ThemeSettingsStorage.saveAmoledMode(mode.name)
         // Keep the old boolean in step for sync/profile readers and a downgrade.
         ThemeSettingsStorage.saveAmoledEnabled(mode != AmoledAppearance.Off)
+    }
+
+    fun setBrowsePageBackgroundMode(mode: BrowsePageBackgroundMode) {
+        ensureLoaded()
+        if (_browsePageBackgroundMode.value == mode) return
+        _browsePageBackgroundMode.value = mode
+        ThemeSettingsStorage.saveBrowsePageBackgroundMode(mode.name)
+    }
+
+    fun toggleBrowsePageBackgroundHomeStyle(style: HomeDisplayMode) {
+        ensureLoaded()
+        val current = _browsePageBackgroundHomeStyles.value
+        val next = if (style in current) current - style else current + style
+        _browsePageBackgroundHomeStyles.value = next
+        ThemeSettingsStorage.saveBrowsePageBackgroundHomeStyles(formatBrowsePageBackgroundHomeStyles(next))
     }
 
     fun setLiquidGlassNativeTabBar(enabled: Boolean) {

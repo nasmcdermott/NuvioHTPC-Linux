@@ -139,6 +139,21 @@ internal object NativeImageSupport {
                 }
                 outcome.getOrThrow()
             }
+            // The Settings colour swatches' dialog, built the same way (HexColorPicker).
+            probe("color chooser") {
+                var outcome: Result<String> = Result.failure(IllegalStateException("did not run"))
+                javax.swing.SwingUtilities.invokeAndWait {
+                    outcome = runCatching {
+                        // As above: GTK's look and feel is not in the Linux image, so the swatches' dialog stays on Metal there.
+                        val linux = com.nuvio.app.features.player.desktop.DesktopHostOs.current == com.nuvio.app.features.player.desktop.DesktopHostOs.LINUX
+                        runCatching { javax.swing.UIManager.setLookAndFeel(javax.swing.UIManager.getSystemLookAndFeelClassName()) }
+                            .onFailure { if (!linux) throw it }
+                        val chooser = javax.swing.JColorChooser()
+                        "${chooser.ui.javaClass.simpleName} panels=${chooser.chooserPanels.size}"
+                    }
+                }
+                outcome.getOrThrow()
+            }
             if (com.nuvio.app.features.player.desktop.DesktopHostOs.current == com.nuvio.app.features.player.desktop.DesktopHostOs.LINUX) LinuxNativeSelfTest.run(::probe)
             println("Info: (NativeSelfTest) done passed=$passed failed=$failed")
         }.apply { name = "nuvio-native-selftest"; isDaemon = true }.start()

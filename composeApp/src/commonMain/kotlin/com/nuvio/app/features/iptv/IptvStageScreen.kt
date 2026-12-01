@@ -115,7 +115,7 @@ import com.nuvio.app.core.ui.navigationKey
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.secondaryClick
 import com.nuvio.app.core.ui.smoothBorder
-import com.nuvio.app.features.settings.settingsSkyBackground
+import com.nuvio.app.features.settings.panelBackground
 import com.nuvio.app.features.tonight.TonightSettingsRepository
 import java.text.NumberFormat
 import java.time.Instant
@@ -1165,7 +1165,7 @@ internal fun IptvStageScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .settingsSkyBackground(tokens.colors.background, tokens.colors.accent)
+            .panelBackground()
             .focusRequester(rootFocus)
             .focusable()
             .onPreviewKeyEvent { event ->

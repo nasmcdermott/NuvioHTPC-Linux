@@ -262,8 +262,10 @@ fun LibraryScreen(
         cloudSettings.cloudLibraryWindow,
         cloudSettings.providerApiKeys,
     ) {
+        // Every mode, not only Cloud: the other views list the cloud sections too, and the listing is no
+        // longer fetched at launch (LibraryRepository.ensureLoaded). A no-op once it is loaded.
+        CloudLibraryRepository.ensureLoaded()
         if (sourceMode == LibraryViewMode.Cloud) {
-            CloudLibraryRepository.ensureLoaded()
             selectedCloudItemKey = null
         }
     }

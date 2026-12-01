@@ -139,4 +139,7 @@
     <string name="usenet_fallback_min_score_movie">Ελάχιστη βαθμολογία (ταινίες)</string>
     <string name="usenet_fallback_min_score_tv">Ελάχιστη βαθμολογία (σειρές)</string>
     <string name="usenet_fallback_min_score_anime">Ελάχιστη βαθμολογία (anime)</string>
+    <string name="usenet_indexer_allow_prefetch">Προφόρτωση πηγών</string>
+    <string name="usenet_indexer_allow_prefetch_description">Αναζήτηση σε αυτόν τον indexer εκ των προτέρων κατά την προφόρτωση πηγών. Αφήστε το απενεργοποιημένο για indexers με αυστηρά ημερήσια όρια API.</string>
+    <string name="usenet_indexer_preload_row">Προφόρτωση</string>
 </resources>

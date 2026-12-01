@@ -50,6 +50,7 @@ internal val MACHINE_STORE_NAMES = setOf(
     "nuvio_library_title_facts",
     "nuvio_binge_group_cache",
     "nuvio_voice_control", // fork:voice-control - which speech model and microphone this PC uses
+    "nuvio_navigation_sounds", // browsing sound effects and custom local sound file paths on this PC
     "nuvio_auth_session", // the test-profile sign-in (DataDirSessionManager); picks the account folder
 )
 

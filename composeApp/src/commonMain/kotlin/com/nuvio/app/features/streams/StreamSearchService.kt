@@ -77,6 +77,26 @@ internal object StreamSearchService {
     /**
      * Flat results, ordered provider by provider. Retained as the shape every existing caller wants.
      */
+    /**
+     * Fast in-memory check for whether any enabled stream addon or plugin scraper can answer for
+     * [type] / [effectiveVideoId]. Used by [StreamPrefetchService] so an empty sweep never burns
+     * its rate-limit budget.
+     */
+    fun hasSearchableProviders(type: String, effectiveVideoId: String): Boolean {
+        val hasAddon = AddonRepository.uiState.value.addons.enabledAddons().any { addon ->
+            val manifest = addon.manifest ?: return@any false
+            manifest.resources.any { resource ->
+                resource.name == "stream" &&
+                    resource.types.contains(type) &&
+                    (resource.idPrefixes.isEmpty() ||
+                        resource.idPrefixes.any { effectiveVideoId.startsWith(it) })
+            }
+        }
+        if (hasAddon) return true
+        return AppFeaturePolicy.pluginsEnabled &&
+            PluginRepository.getEnabledScrapersForType(type).isNotEmpty()
+    }
+
     suspend fun search(
         type: String,
         videoId: String,

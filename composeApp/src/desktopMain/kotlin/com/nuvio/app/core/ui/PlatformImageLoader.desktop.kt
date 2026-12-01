@@ -133,14 +133,37 @@ internal fun ComponentRegistry.Builder.addDesktopArtworkComponents() {
  * This is separate from, and much smaller than, the disk cache — that one holds compressed
  * bytes on disk, which is not the resource that runs out here.
  */
-private fun memoryCacheBudgetBytes(): Long {
-    val physicalRamBytes = physicalMemoryBytes() ?: (Runtime.getRuntime().maxMemory() * 4)
-    return (physicalRamBytes * MemoryCacheRamFraction).toLong()
-        .coerceIn(MinMemoryCacheBytes, MaxMemoryCacheBytes)
-}
+private fun memoryCacheBudgetBytes(): Long =
+    memoryCacheBudgetBytes(
+        physicalRamBytes = physicalMemoryBytes() ?: (Runtime.getRuntime().maxMemory() * 4),
+        largeArtworkEntries = ImageCacheSettingsRepository.settings.value.memoryUse.largeArtworkEntries,
+        displayPixels = largestDisplayPixels(),
+    )
 
 /**
- * 1% of RAM, capped at 384 MB.
+ * The poster share ([MemoryCacheRamFraction] of RAM, 64-128 MB) plus room for the hero-size entries
+ * [DesktopArtworkMemoryCache] keeps, each about one screen of ARGB pixels. They share one LRU, so
+ * without the second term three 4K backdrops (~33 MB each) took ~100 MB of a 128 MB budget and left
+ * posters ~28 MB, and on a 16 GB PC (a 68 MB budget) they did not even fit themselves.
+ *
+ * The hero term uses Memory use as it is when Coil builds the cache; a later change applies its
+ * entry cap at once and resizes this budget on the next launch.
+ */
+internal fun memoryCacheBudgetBytes(physicalRamBytes: Long, largeArtworkEntries: Int, displayPixels: Long): Long {
+    val posterBytes = (physicalRamBytes * MemoryCacheRamFraction).toLong()
+        .coerceIn(MinMemoryCacheBytes, MaxMemoryCacheBytes)
+    return posterBytes + largeArtworkEntries.coerceAtLeast(0) * displayPixels * 4L
+}
+
+/** Pixels of the largest attached display; 1920x1080 when AWT cannot say (headless, tests). */
+private fun largestDisplayPixels(): Long = runCatching {
+    java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices
+        .maxOf { device -> device.displayMode.width.toLong() * device.displayMode.height }
+}.getOrNull()?.takeIf { it > 0L } ?: (1920L * 1080L)
+
+/**
+ * The poster share: 0.4% of RAM, 64-128 MB (1% and 96-384 MB until 2026-11-28, when it was cut to
+ * lower resident memory; not yet measured against poster `reloads`).
  *
  * Raised to 3%/1.5 GB on 2026-09-07 to test whether cache eviction caused the card flashing on
  * collection rows. It did not: with the bigger budget the cache ran at 411/980 MB — real headroom,
@@ -150,9 +173,9 @@ private fun memoryCacheBudgetBytes(): Long {
  * The residual reloads are not eviction at all: animated images are deliberately kept out of this
  * cache (see DesktopArtworkMemoryCache), so they reload however much room there is.
  */
-private const val MemoryCacheRamFraction = 0.01
-private const val MinMemoryCacheBytes = 96L * 1024 * 1024
-private const val MaxMemoryCacheBytes = 384L * 1024 * 1024
+private const val MemoryCacheRamFraction = 0.004
+private const val MinMemoryCacheBytes = 64L * 1024 * 1024
+private const val MaxMemoryCacheBytes = 128L * 1024 * 1024
 
 private const val IMAGE_CACHE_DIR_NAME = "image_cache"
 private const val ANIMATED_IMAGE_CACHE_DIR_NAME = "image_cache_animated"

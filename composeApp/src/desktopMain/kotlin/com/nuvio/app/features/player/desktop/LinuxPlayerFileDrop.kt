@@ -75,9 +75,16 @@ internal class LinuxPlayerFileDrop private constructor(
     companion object {
         private val log = Logger.withTag("PlayerDroppedFiles")
 
-        /** Only the Linux main player; a hero trailer or the music surface takes no drop. */
+        /**
+         * Only the Linux main player; a hero trailer or the music surface takes no drop. Nor does a
+         * headless JVM (the controller tests), where AWT refuses to make a DropTarget at all.
+         */
         fun install(os: DesktopHostOs, mainPlayer: Boolean, host: Canvas, onPaths: (List<String>) -> Unit): LinuxPlayerFileDrop? =
-            if (os == DesktopHostOs.LINUX && mainPlayer) LinuxPlayerFileDrop(host, onPaths) else null
+            if (os == DesktopHostOs.LINUX && mainPlayer && !java.awt.GraphicsEnvironment.isHeadless()) {
+                LinuxPlayerFileDrop(host, onPaths)
+            } else {
+                null
+            }
     }
 }
 

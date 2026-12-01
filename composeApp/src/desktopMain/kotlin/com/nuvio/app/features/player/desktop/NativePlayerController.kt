@@ -438,14 +438,25 @@ internal class NativePlayerController(
                         add("@nuvio-anime-true-hdr=yes")
                     }
                 }
-                // youtube-dl has nothing to add for a provider endpoint or a debrid CDN link, and
-                // when mpv cannot open one it hands the URL to ytdl_hook, whose "youtube-dl failed:
-                // not found" errors then bury the real failure in the playback log.
+                // youtube-dl has nothing to add for a provider endpoint, debrid CDN link, or
+                // built-in Usenet loopback stream; leaving ytdl_hook active runs 3 hook passes on
+                // every open and buries real open failures behind "youtube-dl failed: not found".
                 if (isProviderPlaybackEndpoint(sourceUrl) ||
                     isExplicitProviderDiagnosticVideoUrl(sourceUrl) ||
-                    PlaybackRedirectResolver.isDirectMediaHost(sourceUrl)
+                    PlaybackRedirectResolver.isDirectMediaHost(sourceUrl) ||
+                    com.nuvio.app.features.usenet.UsenetEngine.isSessionUrl(sourceUrl)
                 ) {
                     add("ytdl=no")
+                }
+                if (enableUserMpvOptions && DesktopHostOs.current == DesktopHostOs.WINDOWS) {
+                    val knownDurationMs = com.nuvio.app.features.player.OriginalLanguageCache.currentVideoId
+                        ?.let { com.nuvio.app.features.watchprogress.WatchProgressRepository.progressForVideo(it)?.durationMs }
+                        ?: 0L
+                    guardedInitialStartOption(
+                        sourceUrl = sourceUrl,
+                        initialPositionMs = resumePositionMs,
+                        knownDurationMs = knownDurationMs,
+                    )?.let(::add)
                 }
                 // Live TV: reconnect options and, with an IPTV proxy set, the local relay. Before the
                 // user's options so an mpv.conf can still override them.
@@ -464,7 +475,17 @@ internal class NativePlayerController(
                     // held to that rate, as the trailer and music players already found.
                     addAll(com.nuvio.app.features.home.components.youtubeStreamMpvOptions(sourceUrl))
                 }
-                if (enableUserMpvOptions) addAll(buildDesktopUserMpvOptions(initialPlaybackSpeed))
+                if (enableUserMpvOptions) {
+                    val persistedTrackPreference = com.nuvio.app.features.player.OriginalLanguageCache.currentParentMetaId
+                        ?.let(com.nuvio.app.features.player.PlayerTrackPreferenceStorage::load)
+                    addAll(
+                        buildDesktopUserMpvOptions(
+                            initialPlaybackSpeed = initialPlaybackSpeed,
+                            animeSvpEnabled = animeSvpEnabled && PlayerSettingsRepository.uiState.value.desktopAnimeSvpEnabled,
+                            persistedTrackPreference = persistedTrackPreference,
+                        ),
+                    )
+                }
                 // After the buffer preset in the user options, which also sets demuxer-max-back-bytes
                 // and cache-pause-wait.
                 addAll(com.nuvio.app.features.iptv.iptvLiveBufferMpvOptions(sourceUrl))
@@ -826,8 +847,10 @@ internal class NativePlayerController(
             return false
         }
         livePending = pending
-        // The bridge put the prefetch limits back to the instance's starting (preset) values.
+        // The bridge put the prefetch limits and runtimePropertyBaseline (including subtitle
+        // style overrides applied via setMpvProperty) back to the instance's starting values.
         meteredPrefetchFrozen = false
+        subtitleStyleAppliedHandle = 0L
         if (pending.tracePlaybackStart) PlaybackStartTrace.mark("nativeSourceReplaced")
         playerReuseLog.i { "next source loaded into the live player" }
         // The controls page stays: clear what a freshly loaded page would not have.
@@ -2792,6 +2815,7 @@ internal class NativePlayerController(
                     language = track.language,
                     trackId = track.id,
                 ),
+                formatBadge = com.nuvio.app.features.player.subtitleFormatBadgeForCodec(track.codec),
             )
         }
 
@@ -3011,7 +3035,12 @@ internal class NativePlayerController(
 
     private fun applyPendingSubtitleConfiguration(current: Long) {
         pendingSubtitleDelayMs?.let { delayMs -> NativePlayerBridge.setSubtitleDelayMs(current, delayMs) }
-        pendingSubtitleStyle?.let { style -> applySubtitleStyle(current, style) }
+        pendingSubtitleStyle?.let { style ->
+            if (subtitleStyleAppliedHandle != current) {
+                applySubtitleStyle(current, style)
+                subtitleStyleAppliedHandle = current
+            }
+        }
     }
 
     private fun applySubtitleStyle(current: Long, style: SubtitleStyleState) {
@@ -3560,7 +3589,50 @@ private const val AUDIO_PASSTHROUGH_SPDIF_CODECS = "ac3,dts,eac3,truehd,dts-hd,d
  * applied (native side) just before mpv_initialize so they override Nuvio's built-in options.
  * Passthrough is emitted first so a custom `audio-spdif=` line in the options box can still win.
  */
-private fun buildDesktopUserMpvOptions(initialPlaybackSpeed: Float): List<String> {
+private fun mpvLanguageTokensFor(raw: String?): List<String> {
+    val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyList()
+    val lower = trimmed.lowercase()
+    val normalized = com.nuvio.app.features.player.normalizeLanguageCode(trimmed)?.lowercase()
+    val base = lower.substringBefore('-', missingDelimiterValue = "").takeIf { it.isNotEmpty() }
+    return buildList {
+        add(lower)
+        if (!normalized.isNullOrBlank() && normalized !in this) add(normalized)
+        if (base != null && base !in this) add(base)
+    }
+}
+
+/**
+ * Guarded `@nuvio-start-seconds=<sec>` option for `loadfile` so mpv opens directly at the resume
+ * position without fetching/decoding t=0 first. Strictly limited to sources that cannot be a
+ * provider placeholder clip (built-in Usenet, local files, local P2P) with a known duration well
+ * below the 90% near-EOF reset threshold (< 80%), so cross-cut duration differences cannot land
+ * at EOF or trigger false completion.
+ */
+internal fun guardedInitialStartOption(
+    sourceUrl: String,
+    initialPositionMs: Long,
+    knownDurationMs: Long,
+): String? {
+    if (initialPositionMs <= 0L || knownDurationMs <= 0L) return null
+    if (initialPositionMs.toDouble() / knownDurationMs.toDouble() >= 0.80) return null
+    val isTrustedNonPlaceholder =
+        com.nuvio.app.features.usenet.UsenetEngine.isSessionUrl(sourceUrl) ||
+            !sourceUrl.contains("://") ||
+            sourceUrl.startsWith("file://", ignoreCase = true) ||
+            (
+                sourceUrl.startsWith("http://127.0.0.1:", ignoreCase = true) &&
+                    !com.nuvio.app.features.iptv.IptvPlaybackSession.isIptvUrl(sourceUrl)
+                )
+    if (!isTrustedNonPlaceholder) return null
+    val seconds = initialPositionMs.toDouble() / 1000.0
+    return "$MPV_INITIAL_START_SECONDS_OPTION_PREFIX${String.format(java.util.Locale.US, "%.3f", seconds)}"
+}
+
+internal fun buildDesktopUserMpvOptions(
+    initialPlaybackSpeed: Float,
+    animeSvpEnabled: Boolean = false,
+    persistedTrackPreference: com.nuvio.app.features.player.PersistedPlayerTrackPreference? = null,
+): List<String> {
     val settings = PlayerSettingsRepository.uiState.value
     return buildList {
         add("@nuvio-config-mode=${settings.desktopMpvConfigMode.name.lowercase()}")
@@ -3595,26 +3667,41 @@ private fun buildDesktopUserMpvOptions(initialPlaybackSpeed: Float): List<String
         }
         // Let mpv select an embedded preferred-language subtitle as part of file loading. Waiting
         // for the Compose-side track poll is unnecessarily fragile for tracks already present in
-        // the container, and can leave `sid=no` active if startup takes longer than that poll.
-        // Per-title persisted selection still runs afterward and can override this default.
-        val preferredSubtitleLanguages = primarySubtitleTargetsForSettings(settings)
-            .filterNot { it.equals("forced", ignoreCase = true) || it.equals("none", ignoreCase = true) }
-            .distinct()
-        if (useNuvioOptions && preferredSubtitleLanguages.isNotEmpty()) {
+        // the container, and switching tracks post-seek forces mpv to run a -11 s MKV refresh seek.
+        // Put the series' persisted subtitle language first in slang (or keep sid=no when disabled);
+        // the post-load pass still refines same-language track-name mismatches (e.g. SDH vs clean).
+        val subtitlePersistedDisabled =
+            persistedTrackPreference?.subtitleType == com.nuvio.app.features.player.PersistedSubtitleSelectionType.DISABLED
+        val persistedSubtitleTokens =
+            if (persistedTrackPreference?.subtitleType == com.nuvio.app.features.player.PersistedSubtitleSelectionType.INTERNAL) {
+                mpvLanguageTokensFor(persistedTrackPreference.subtitleLanguage)
+            } else {
+                emptyList()
+            }
+        val preferredSubtitleLanguages = (
+            persistedSubtitleTokens +
+                primarySubtitleTargetsForSettings(settings)
+                    .filterNot { it.equals("forced", ignoreCase = true) || it.equals("none", ignoreCase = true) }
+            ).distinct()
+        if (useNuvioOptions && !subtitlePersistedDisabled && preferredSubtitleLanguages.isNotEmpty()) {
             add("slang=${preferredSubtitleLanguages.joinToString(",")}")
             add("sid=auto")
         }
         // Select embedded audio while mpv loads the file. Otherwise a container's default flag
         // can start Polish (or another language) even though an English track is already present.
-        val preferredAudioLanguages = resolvePreferredAudioLanguageTargets(
-            preferredAudioLanguage = settings.preferredAudioLanguage,
-            secondaryPreferredAudioLanguage = settings.secondaryPreferredAudioLanguage,
-            deviceLanguages = DeviceLanguagePreferences.preferredLanguageCodes(),
-            // Options are built before the player screen's own meta fetch can have finished, so an
-            // "Original" preference relies on the detail screen having recorded it. When it has
-            // not, the Compose-side track pass corrects the choice once tracks are published.
-            originalLanguage = OriginalLanguageCache.current,
-        )
+        val persistedAudioTokens = mpvLanguageTokensFor(persistedTrackPreference?.audioLanguage)
+        val preferredAudioLanguages = (
+            persistedAudioTokens +
+                resolvePreferredAudioLanguageTargets(
+                    preferredAudioLanguage = settings.preferredAudioLanguage,
+                    secondaryPreferredAudioLanguage = settings.secondaryPreferredAudioLanguage,
+                    deviceLanguages = DeviceLanguagePreferences.preferredLanguageCodes(),
+                    // Options are built before the player screen's own meta fetch can have finished, so an
+                    // "Original" preference relies on the detail screen having recorded it. When it has
+                    // not, the Compose-side track pass corrects the choice once tracks are published.
+                    originalLanguage = OriginalLanguageCache.current,
+                )
+            ).distinct()
         if (useNuvioOptions && preferredAudioLanguages.isNotEmpty()) {
             add("alang=${preferredAudioLanguages.joinToString(",")}")
             add("aid=auto")
@@ -3640,11 +3727,26 @@ private fun buildDesktopUserMpvOptions(initialPlaybackSpeed: Float): List<String
         // Curated overrides from the "Advanced (mpv)" menu, before the raw options box so a
         // hand-typed line can still win over a menu selection for the same property.
         if (useNuvioOptions) {
-            settings.desktopMpvPropertyOverrides.forEach { (key, value) ->
+            val overrides = settings.desktopMpvPropertyOverrides
+            overrides.forEach { (key, value) ->
                 if (key !in DESKTOP_PROFILE_OWNED_OVERRIDE_KEYS) add("$key=$value")
             }
+            // Stream-independent profile-owned properties applied before loadfile so mpv does not
+            // have to reconfigure display-resample/interpolation/target-contrast after FILE_LOADED.
+            if (overrides[DESKTOP_DISPLAY_PANEL_OVERRIDE_KEY] == DESKTOP_DISPLAY_PANEL_OLED) {
+                add("target-contrast=inf")
+            }
+            desktopInterpolationProperties(
+                choice = overrides[DESKTOP_INTERPOLATION_OVERRIDE_KEY],
+                svpActive = animeSvpEnabled,
+                audioPassthrough = settings.desktopAudioPassthroughEnabled,
+            ).forEach { (key, value) -> add("$key=$value") }
+            val filmGrainChoice = overrides[DESKTOP_FILM_GRAIN_OVERRIDE_KEY]
+            if (filmGrainChoice in setOf(DESKTOP_FILM_GRAIN_NONE, DESKTOP_FILM_GRAIN_LIGHT, DESKTOP_FILM_GRAIN_HEAVY)) {
+                add("deband-grain=${desktopDebandGrain(filmGrainChoice, "0")}")
+            }
             // Audio profile and headphone surround share one `af` chain.
-            desktopAudioFilterChain(settings.desktopMpvPropertyOverrides)
+            desktopAudioFilterChain(overrides)
                 .takeIf { it.isNotEmpty() }
                 ?.let { add("af=$it") }
         }
@@ -3790,6 +3892,7 @@ private val compactPressLog = Logger.withTag("PlayerPip")
 private val playerReuseLog = Logger.withTag("PlayerReuse")
 
 internal const val MPV_TRACE_ID_OPTION_PREFIX = "@nuvio-trace-id="
+internal const val MPV_INITIAL_START_SECONDS_OPTION_PREFIX = "@nuvio-start-seconds="
 
 /**
  * Loading the next source into the live player (see NativePlayerController.canReuseLivePlayer) is
@@ -3809,7 +3912,9 @@ private val nativePlayerReuseEnabled: Boolean by lazy {
  */
 internal fun mpvOptionsAllowSourceReplacement(liveOptions: List<String>, nextOptions: List<String>): Boolean {
     fun instanceLevel(options: List<String>) = options.filterNot { option ->
-        option.startsWith(MPV_TRACE_ID_OPTION_PREFIX) || option.startsWith("force-media-title=")
+        option.startsWith(MPV_TRACE_ID_OPTION_PREFIX) ||
+            option.startsWith(MPV_INITIAL_START_SECONDS_OPTION_PREFIX) ||
+            option.startsWith("force-media-title=")
     }
     return instanceLevel(liveOptions) == instanceLevel(nextOptions)
 }
@@ -4851,6 +4956,8 @@ private fun StringBuilder.appendAddonSubtitleItemJson(item: PlayerControlAddonSu
     append(',')
     appendJsonField("addonName", item.addonName)
     append(',')
+    appendJsonField("formatBadge", item.formatBadge)
+    append(',')
     appendJsonField("isSelected", item.isSelected)
     append(',')
     appendJsonField("isDownloading", item.isDownloading)
@@ -4876,6 +4983,12 @@ private fun StringBuilder.appendBuiltInSubtitleItemJson(item: PlayerControlBuilt
     appendJsonField("index", item.index)
     append(',')
     appendJsonField("label", item.label)
+    append(',')
+    appendJsonField("id", item.id)
+    append(',')
+    appendJsonField("languageLabel", item.languageLabel)
+    append(',')
+    appendJsonField("formatBadge", item.formatBadge)
     append(',')
     appendJsonField("isSelected", item.isSelected)
     append('}')

@@ -19,6 +19,21 @@ inline LinuxMpvOptionList linuxStartupDefaults() {
     };
 }
 
+// A resume opens with start=, and under Nuvio's own hr-seek=no mpv snaps that to the keyframe before
+// the target, seconds early on sparse-keyframe encodes. As on Windows (upstream 0b388a8e), the
+// opening seek is exact and hr-seek goes back to "no" at the first playback restart. Not when Nuvio
+// does not own hr-seek: Full mode sets none of Nuvio's defaults, and any hr-seek line wins as written.
+inline bool linuxExactInitialStart(const std::vector<std::string> &extraOptions) {
+    const std::string modePrefix = "@nuvio-config-mode=";
+    const std::string userPrefix = "@nuvio-user:";
+    for (std::string entry : extraOptions) {
+        if (entry.rfind(modePrefix, 0) == 0 && entry.substr(modePrefix.size()) == "full") return false;
+        if (entry.rfind(userPrefix, 0) == 0) entry.erase(0, userPrefix.size());
+        if (entry.rfind("hr-seek=", 0) == 0) return false;
+    }
+    return true;
+}
+
 // The accepted embedded X11/AWT Canvas player. These boundaries are applied after
 // shared/custom options so saved desktop options cannot replace them. Order and
 // values are the existing SDR contract; the HDR session must never change them.

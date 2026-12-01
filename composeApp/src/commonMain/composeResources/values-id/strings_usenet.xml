@@ -139,4 +139,7 @@
     <string name="usenet_fallback_min_score_movie">Skor minimum (Film)</string>
     <string name="usenet_fallback_min_score_tv">Skor minimum (TV)</string>
     <string name="usenet_fallback_min_score_anime">Skor minimum (Anime)</string>
+    <string name="usenet_indexer_allow_prefetch">Pramuat sumber</string>
+    <string name="usenet_indexer_allow_prefetch_description">Cari pengindeks ini lebih awal saat pramuat sumber. Biarkan nonaktif untuk pengindeks dengan batas API harian yang ketat.</string>
+    <string name="usenet_indexer_preload_row">Pramuat</string>
 </resources>

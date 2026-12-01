@@ -163,6 +163,13 @@ data class MetaDetailsUiState(
     val isLoading: Boolean = false,
     val meta: MetaDetails? = null,
     val errorMessage: String? = null,
+    /** True while [meta] is an unhydrated preview/lightweight seed shown immediately before full load finishes. */
+    val isSeed: Boolean = false,
+    /**
+     * The `type:id` request [errorMessage] belongs to. The screen shows the error rather than the
+     * clicked card's preview for that route, which would otherwise stand in for the failed page.
+     */
+    val failedRequestKey: String? = null,
 )
 
 /**

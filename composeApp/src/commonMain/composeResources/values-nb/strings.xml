@@ -800,6 +800,8 @@
   <string name="settings_simkl_credentials_title">SIMKL API-nøkkel</string>
   <string name="settings_simkl_credentials_description">Registrer en app på simkl.com/settings/developer/ (Mobile, desktop &amp; browser apps) og lim inn klient-ID-en. Bruk http://127.0.0.1/auth/simkl som omdirigerings-URI; ingen hemmelighet trengs.</string>
   <string name="settings_simkl_client_id">Klient-ID</string>
+  <string name="settings_simkl_redirect_uri_label">Omdirigerings-URI</string>
+  <string name="settings_simkl_copy_redirect">Kopier omdirigering</string>
   <string name="settings_simkl_credentials_save">Lagre</string>
   <string name="settings_simkl_credentials_clear">Tøm</string>
   <string name="settings_simkl_connect">Koble til SIMKL</string>
@@ -1065,6 +1067,18 @@
   <string name="settings_sync_fork_local_note">Innstillinger for avspiller, plakatkort, plugin, skrivebordsoppsett og alle andre fork-spesifikke innstillinger blir alltid værende på denne enheten.</string>
   <string name="settings_appearance_amoled_black">AMOLED Svart</string>
   <string name="settings_appearance_amoled_description">Bruk ren svart bakgrunn for OLED-skjermer.</string>
+  <string name="settings_appearance_browse_background">Sidebakgrunn</string>
+  <string name="settings_appearance_browse_background_description">Bakgrunnsstil for Hjem, Utforsk, Bibliotek, Søk, kataloger, Innstillinger, Direkte-TV, Musikk og Kalender. Så lenge Omgivelsesbakgrunn er på for Adaptiv eller TV-modus, bruker Hjem, Utforsk, Bibliotek og Søk den i stedet.</string>
+  <string name="settings_appearance_browse_background_match">Som bakgrunnen</string>
+  <string name="settings_appearance_browse_background_match_description">Bruk temaets ensfargede bakgrunn.</string>
+  <string name="settings_appearance_browse_background_sky">Aksentskjær</string>
+  <string name="settings_appearance_browse_background_sky_description">Sidebakgrunn med et mykt skjær og en glød i aksentfargen din.</string>
+  <string name="settings_appearance_browse_background_gradient">Aksentgradient</string>
+  <string name="settings_appearance_browse_background_gradient_description">Bakgrunn ut fra aksentfargen, aksentgradienten og gradientretningen din.</string>
+  <string name="settings_appearance_browse_background_ambient_active">Omgivelsesbakgrunn er på, så Hjem, Utforsk, Bibliotek og Søk bruker den. Innstillinger, Direkte-TV og de andre sidene følger fortsatt dette valget.</string>
+  <string name="settings_appearance_browse_background_styles">Visningsmoduser for Hjem</string>
+  <string name="settings_appearance_browse_background_styles_description">Visningsmodusene for Hjem der Hjem, Utforsk, Bibliotek, Søk og katalogsider bruker denne bakgrunnen. Innstillinger, Direkte-TV og de andre sidene bruker den alltid.</string>
+  <string name="settings_appearance_browse_background_styles_none">Ingen</string>
   <string name="settings_appearance_app_font">Appskrift</string>
   <string name="settings_appearance_app_font_default">JetBrains Sans (inkludert)</string>
   <string name="settings_appearance_app_font_sheet_title">Velg appskrift</string>
@@ -5270,4 +5284,33 @@
     <string name="tonight_source_because">Legg til Fordi du så</string>
     <string name="tonight_source_favourites">Legg til Mer som favorittene dine</string>
     <string name="tonight_source_description">Titler fra denne Oppdag-raden legges til dem velgeren velger blant (opptil 15 per rad). Raden må være slått på i innstillingene for Oppdag.</string>
+    <string name="settings_appearance_section_sounds">NAVIGASJONSLYDER</string>
+    <string name="settings_appearance_nav_sounds">Lydeffekter ved blaing</string>
+    <string name="settings_appearance_nav_sounds_description">Spill dempede lyder når du navigerer i menyer, velger elementer og går tilbake. Dempes automatisk under videoavspilling.</string>
+    <string name="settings_appearance_nav_sounds_off">Av</string>
+    <string name="settings_appearance_nav_sounds_official">Offisielle</string>
+    <string name="settings_appearance_nav_sounds_custom">Egne filer</string>
+    <string name="settings_appearance_nav_sounds_volume">Lydvolum</string>
+    <string name="settings_appearance_nav_sounds_volume_description">Juster hvor høyt lydeffektene spilles av.</string>
+    <string name="settings_appearance_nav_sounds_keyboard_only">Kun tastatur og kontroller</string>
+    <string name="settings_appearance_nav_sounds_keyboard_only_description">Spill kun lyder ved navigering med tastatur, kontroller eller fjernkontroll. Slå av for å inkludere museklikk.</string>
+    <string name="settings_appearance_nav_sounds_preview">Test lyder</string>
+    <string name="settings_appearance_nav_sounds_preview_description">Hør hvordan hver navigasjonshandling høres ut på gjeldende volum.</string>
+    <string name="settings_appearance_nav_sounds_navigate">Navigasjonslyd</string>
+    <string name="settings_appearance_nav_sounds_select">Valglyd</string>
+    <string name="settings_appearance_nav_sounds_back">Tilbakelyd</string>
+    <string name="settings_appearance_nav_sounds_navigate_short">Naviger</string>
+    <string name="settings_appearance_nav_sounds_select_short">Velg</string>
+    <string name="settings_appearance_nav_sounds_back_short">Tilbake</string>
+    <string name="settings_appearance_nav_sounds_official_default">Offisiell (standard)</string>
+    <string name="settings_appearance_nav_sounds_choose_file">Velg</string>
+    <string name="settings_appearance_nav_sounds_formats_note">Støtter WAV-, AIFF- og AU-filer opptil 5 MB. La feltet stå tomt for å bruke den offisielle lyden.</string>
+    <plurals name="cw_in_hours">
+        <item quantity="one">Om %1$d time</item>
+        <item quantity="other">Om %1$d timer</item>
+    </plurals>
+    <plurals name="cw_in_minutes">
+        <item quantity="one">Om %1$d minutt</item>
+        <item quantity="other">Om %1$d minutter</item>
+    </plurals>
 </resources>

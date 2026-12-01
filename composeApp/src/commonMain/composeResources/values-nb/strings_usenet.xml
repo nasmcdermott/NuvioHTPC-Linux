@@ -139,4 +139,7 @@
     <string name="usenet_fallback_min_score_movie">Minstepoeng (filmer)</string>
     <string name="usenet_fallback_min_score_tv">Minstepoeng (TV)</string>
     <string name="usenet_fallback_min_score_anime">Minstepoeng (anime)</string>
+    <string name="usenet_indexer_allow_prefetch">Forhåndslast kilder</string>
+    <string name="usenet_indexer_allow_prefetch_description">Søk i denne indeksereren på forhånd ved forhåndslasting av kilder. La stå av for indekserere med stramme daglige API-grenser.</string>
+    <string name="usenet_indexer_preload_row">Forhåndslast</string>
 </resources>

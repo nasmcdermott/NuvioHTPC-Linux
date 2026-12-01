@@ -4682,6 +4682,32 @@ svg {
 #subtitleModal .subtitle-track-row {
   min-height: 58px;
 }
+#subtitleModal .subtitle-title-row {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#subtitleModal .subtitle-title-row .stream-name {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+#subtitleModal .subtitle-format-chip {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .10);
+  color: rgba(255, 255, 255, .82);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+#subtitleModal .track-row.selected .subtitle-format-chip {
+  background: rgba(255, 255, 255, .16);
+  color: #fff;
+}
 #subtitleModal .subtitle-track-detail {
   font-style: normal;
 }

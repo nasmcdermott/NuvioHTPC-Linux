@@ -30,6 +30,8 @@ class IdleHeapCollectorTest {
     @Test
     fun `waits out input, animation, playback, small growth and recent runs`() {
         assertFalse(collect(sinceInputMs = 1_000))
+        // Not even the fast artwork rule runs within 2.5 s of a key press.
+        assertFalse(collect(sinceInputMs = 2_000, sinceLastRunMs = 11_000, sinceLastFullMs = 11_000, decodedArtworkBytes = 140 * mb))
         assertFalse(collect(motionQuietMs = 0))
         assertFalse(collect(playbackActive = true))
         assertFalse(collect(grownBytes = 32 * mb))
@@ -47,11 +49,12 @@ class IdleHeapCollectorTest {
 
     @Test
     fun `slow rule runs after heavy artwork decoding even with zero old-gen growth`() {
-        assertFalse(collect(grownBytes = 0, sinceLastFullMs = 61_000, decodedArtworkBytes = 64 * mb))
-        assertTrue(collect(grownBytes = 0, sinceLastFullMs = 61_000, decodedArtworkBytes = 150 * mb))
-        assertFalse(collect(grownBytes = 0, sinceLastFullMs = 30_000, decodedArtworkBytes = 200 * mb))
-        // Very heavy native artwork backlog (512 MB+ decoded) triggers on the fast 20 s idle rule.
-        assertTrue(collect(grownBytes = 0, sinceLastFullMs = 25_000, decodedArtworkBytes = 520 * mb))
+        assertFalse(collect(grownBytes = 0, sinceLastFullMs = 61_000, decodedArtworkBytes = 32 * mb))
+        assertTrue(collect(grownBytes = 0, sinceLastFullMs = 61_000, decodedArtworkBytes = 70 * mb))
+        assertFalse(collect(grownBytes = 0, sinceLastFullMs = 30_000, decodedArtworkBytes = 80 * mb))
+        // Heavy native artwork backlog (128 MB+ decoded) triggers on the fast 10 s idle rule.
+        assertFalse(collect(grownBytes = 0, sinceLastRunMs = 5_000, sinceLastFullMs = 5_000, decodedArtworkBytes = 140 * mb))
+        assertTrue(collect(grownBytes = 0, sinceLastRunMs = 11_000, sinceLastFullMs = 11_000, decodedArtworkBytes = 140 * mb))
     }
 
     @Test

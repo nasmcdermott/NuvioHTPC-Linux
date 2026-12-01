@@ -120,6 +120,21 @@ internal object LinuxNativeSelfTest {
         // The built-in Usenet engine, started as a child process; verify.py requires the file in every
         // package. Stage 1's smoke layout does not have it yet.
         probe("linux usenet engine") { com.nuvio.app.features.usenet.linuxUsenetEngineSelfTest() }
+        // Browsing sounds: the bundled WAVs are resources of the image and decode through Java Sound's
+        // readers (upstream's java-sound metadata). Opening a Clip needs a sound card the smoke lacks.
+        probe("linux navigation sounds") {
+            listOf("navigate", "select", "back").joinToString(" ") { name ->
+                val resource = "/navigation/audio/$name.wav"
+                val stream = checkNotNull(LinuxNativeSelfTest::class.java.getResourceAsStream(resource)) { "missing $resource" }
+                stream.use { raw ->
+                    javax.sound.sampled.AudioSystem.getAudioInputStream(java.io.BufferedInputStream(raw)).use { audio ->
+                        val format = audio.format
+                        check(format.sampleRate > 0f && format.channels > 0) { "$resource: $format" }
+                        "$name=${format.sampleRate.toInt()}Hz/${format.sampleSizeInBits}bit/${audio.frameLength}"
+                    }
+                }
+            }
+        }
         probe("linux voice capture") { com.nuvio.app.features.voice.VoiceAudio.microphones().size.let { "microphones=$it" } }
         probe("linux inhibitor") {
             val handle = LinuxInhibitionNative.acquire(Runnable { })

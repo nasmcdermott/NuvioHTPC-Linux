@@ -221,9 +221,44 @@ object StreamBadgeMatcher {
                         borderColor = filter.borderColor,
                     ),
                     regex = regex,
+                    groupId = filter.groupId,
                 )
             }
         }
+    }
+
+    /**
+     * Badges for the player, in two passes (upstream's matchedPlayerBadges). [playbackText] is what
+     * the decoder reports, matched with [playbackFilters]; then [streamText] — the playing stream's
+     * own name, description and file name, matched with [streamFilters] exactly as its stream card
+     * is — fills in every badge group the decoder said nothing about. A pack whose patterns only
+     * match markers an addon hides in its descriptions (AIOStreams' invisible codes) matches no
+     * decoder text at all, and used to show nothing in the player.
+     *
+     * Both filter lists come from the same rules; when they do not line up, only the playback pass runs.
+     */
+    fun matchedPlayerBadges(
+        playbackText: String,
+        playbackFilters: List<CompiledStreamBadgeFilter>,
+        streamText: List<String>,
+        streamFilters: List<CompiledStreamBadgeFilter>,
+    ): List<StreamBadge> {
+        if (playbackFilters.isEmpty()) return emptyList()
+        val playbackHits = playbackFilters.map { playbackText.isNotBlank() && it.regex.containsMatchIn(playbackText) }
+        val coveredGroups = playbackFilters.filterIndexed { i, filter -> playbackHits[i] && filter.groupId.isNotBlank() }
+            .mapTo(hashSetOf()) { it.groupId }
+        val useStream = streamText.isNotEmpty() && streamFilters.size == playbackFilters.size
+        val matched = linkedMapOf<String, StreamBadge>()
+        playbackFilters.forEachIndexed { i, filter ->
+            val hit = playbackHits[i] || useStream &&
+                (filter.groupId.isBlank() || filter.groupId !in coveredGroups) &&
+                streamText.any { streamFilters[i].regex.containsMatchIn(it) }
+            if (hit) {
+                val key = filter.badge.dedupeKey()
+                if (key !in matched) matched[key] = filter.badge
+            }
+        }
+        return matched.values.toList()
     }
 
     fun matchedNames(stream: StreamItem, rules: StreamBadgeRules): List<String> =
@@ -301,6 +336,7 @@ data class CompiledStreamBadgeFilter(
     val name: String,
     val badge: StreamBadge,
     val regex: Regex,
+    val groupId: String = "",
 )
 
 private fun StreamBadge.dedupeKey(): String =

@@ -1860,6 +1860,7 @@ internal fun SettingsGlassButton(
     enabled: Boolean = true,
     accent: Boolean = false,
     loading: Boolean = false,
+    fillControlWidth: Boolean = true,
 ) {
     val tokens = MaterialTheme.nuvio
     val shape = SettingsSectionGlassShape
@@ -1867,7 +1868,7 @@ internal fun SettingsGlassButton(
     val (buttonHoverSource, buttonHovered) = rememberSettingsHoverState()
     Box(
         modifier = modifier
-            .width(DesktopControlWidth)
+            .then(if (fillControlWidth) Modifier.width(DesktopControlWidth) else Modifier)
             .heightIn(min = SettingsGlassButtonHeight)
             .onFocusChanged { buttonFocused = it.hasFocus }
             .hoverable(buttonHoverSource)

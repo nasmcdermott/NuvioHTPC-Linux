@@ -139,4 +139,7 @@
     <string name="usenet_fallback_min_score_movie">Punteggio minimo (film)</string>
     <string name="usenet_fallback_min_score_tv">Punteggio minimo (serie)</string>
     <string name="usenet_fallback_min_score_anime">Punteggio minimo (anime)</string>
+    <string name="usenet_indexer_allow_prefetch">Precarica sorgenti</string>
+    <string name="usenet_indexer_allow_prefetch_description">Cerca in anticipo su questo indicizzatore durante il precaricamento delle sorgenti. Lascia disattivato per gli indicizzatori con limiti API giornalieri bassi.</string>
+    <string name="usenet_indexer_preload_row">Precarica</string>
 </resources>

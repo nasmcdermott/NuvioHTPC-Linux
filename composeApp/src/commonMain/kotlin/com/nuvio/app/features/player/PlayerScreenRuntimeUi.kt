@@ -421,6 +421,11 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi() {
         )
     }
 
+    LaunchedEffect(args.parentMetaId, activeVideoId) {
+        OriginalLanguageCache.setCurrent(args.parentMetaId)
+        OriginalLanguageCache.setCurrentVideoId(activeVideoId)
+    }
+
     LaunchedEffect(args.parentMetaId) {
         // Names the title for the readers that build language targets without a meta id — mpv's
         // alang/slang options and the player's subtitle-list filter.
@@ -2370,6 +2375,7 @@ private fun PlayerScreenRuntime.buildPlayerControlBuiltInSubtitleItems(): List<P
                 label = labels[i],
                 id = track.id,
                 languageLabel = languageLabels[i],
+                formatBadge = track.formatBadge?.label.orEmpty(),
                 isSelected = !custom && track.index == selected,
             )
         }
@@ -2409,6 +2415,7 @@ private fun PlayerScreenRuntime.buildPlayerControlAddonSubtitleItems(): List<Pla
                 display = subtitle.display,
                 languageLabel = languageLabels[index],
                 addonName = subtitle.addonName.orEmpty(),
+                formatBadge = subtitle.formatBadge?.label.orEmpty(),
                 isSelected = subtitle.id == selectedId || subtitle.url == selectedId,
                 isDownloading = subtitle.id.ifBlank { subtitle.url } == downloadingId,
                 isAutoSynced = autoSyncedUrl == subtitle.url,

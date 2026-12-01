@@ -29,13 +29,8 @@ class LinuxAudioPassthroughOptionsTest {
 internal object LinuxAudioPassthroughOptionsProbe {
     private const val Codecs = "audio-spdif=ac3,dts,eac3,truehd,dts-hd,dts-hd-ma"
 
-    @Suppress("UNCHECKED_CAST")
-    private fun options(): List<String> = Class.forName(
-        "com.nuvio.app.features.player.desktop.NativePlayerControllerKt",
-    ).getDeclaredMethod("buildDesktopUserMpvOptions", Float::class.javaPrimitiveType).let {
-        it.isAccessible = true
-        it.invoke(null, 1f) as List<String>
-    }
+    // Internal since upstream 0b388a8e (it also takes the SVP flag and a saved track preference).
+    private fun options(): List<String> = buildDesktopUserMpvOptions(initialPlaybackSpeed = 1f)
 
     private fun assertEnabled() {
         val options = options()

@@ -61,6 +61,8 @@ data class UsenetIndexer(
     val searchMode: UsenetSearchMode = UsenetSearchMode.AUTO,
     /** Null uses the global fetch setting; zero reads every page. Independent of the display limit. */
     val fetchResultsLimit: Int? = null,
+    /** On: this indexer may be queried ahead of time by source preloading. Off by default to protect daily API caps. */
+    val allowPrefetch: Boolean = false,
 ) {
     /**
      * The Newznab endpoint: [apiUrl] with [apiPath] appended, keeping the URL's query parameters.

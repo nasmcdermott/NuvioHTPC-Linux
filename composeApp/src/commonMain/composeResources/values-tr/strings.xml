@@ -800,6 +800,8 @@
   <string name="settings_simkl_credentials_title">SIMKL API Anahtarı</string>
   <string name="settings_simkl_credentials_description">simkl.com/settings/developer/ adresinde (Mobile, desktop &amp; browser apps) bir uygulama kaydet ve İstemci Kimliğini yapıştır. Yönlendirme URI'si olarak http://127.0.0.1/auth/simkl kullan; gizli anahtar gerekmez.</string>
   <string name="settings_simkl_client_id">İstemci Kimliği</string>
+  <string name="settings_simkl_redirect_uri_label">Yönlendirme URI'si</string>
+  <string name="settings_simkl_copy_redirect">Yönlendirmeyi kopyala</string>
   <string name="settings_simkl_credentials_save">Kaydet</string>
   <string name="settings_simkl_credentials_clear">Temizle</string>
   <string name="settings_simkl_connect">SIMKL ile bağlan</string>
@@ -1065,6 +1067,18 @@
   <string name="settings_sync_fork_local_note">Oynatıcı, poster kartı, plugin, masaüstü düzeni ve fork'a özgü diğer tüm ayarlar her zaman bu cihazda kalır.</string>
   <string name="settings_appearance_amoled_black">AMOLED siyah</string>
   <string name="settings_appearance_amoled_description">OLED ekranlar için saf siyah arka planlar kullan.</string>
+  <string name="settings_appearance_browse_background">Sayfa arka planı</string>
+  <string name="settings_appearance_browse_background_description">Ana Sayfa, Keşfet, Kitaplık, Arama, kataloglar, Ayarlar, Canlı TV, Müzik ve Takvim için arka plan stili. Uyarlanabilir veya TV modu için Ortam arka planı açıkken Ana Sayfa, Keşfet, Kitaplık ve Arama bunun yerine onu kullanır.</string>
+  <string name="settings_appearance_browse_background_match">Arka planla aynı</string>
+  <string name="settings_appearance_browse_background_match_description">Temanın düz arka plan rengini kullan.</string>
+  <string name="settings_appearance_browse_background_sky">Vurgu tonu</string>
+  <string name="settings_appearance_browse_background_sky_description">Vurgu renginizde yumuşak bir tonlama ve parıltıyla sayfa arka planı.</string>
+  <string name="settings_appearance_browse_background_gradient">Vurgu geçişi</string>
+  <string name="settings_appearance_browse_background_gradient_description">Arka planı vurgu renginiz, vurgu geçişi ve geçiş yönüyle biçimlendir.</string>
+  <string name="settings_appearance_browse_background_ambient_active">Ortam arka planı açık, bu yüzden Ana Sayfa, Keşfet, Kitaplık ve Arama onu kullanır. Ayarlar, Canlı TV ve diğer sayfalar bu seçimi izlemeye devam eder.</string>
+  <string name="settings_appearance_browse_background_styles">Ana Sayfa görüntüleme modları</string>
+  <string name="settings_appearance_browse_background_styles_description">Ana Sayfa, Keşfet, Kitaplık, Arama ve katalog sayfalarının bu arka planı kullandığı Ana Sayfa görüntüleme modları. Ayarlar, Canlı TV ve diğer sayfalar onu her zaman kullanır.</string>
+  <string name="settings_appearance_browse_background_styles_none">Hiçbiri</string>
   <string name="settings_appearance_app_font">Uygulama yazı tipi</string>
   <string name="settings_appearance_app_font_default">JetBrains Sans (dahili)</string>
   <string name="settings_appearance_app_font_sheet_title">Uygulama yazı tipini seç</string>
@@ -5267,4 +5281,33 @@
     <string name="tonight_source_because">İzlediğin için'i ekle</string>
     <string name="tonight_source_favourites">Favorilerine benzerler'i ekle</string>
     <string name="tonight_source_description">Bu Keşfet satırındaki başlıklar, seçicinin aralarından seçtiklerine eklenir (satır başına en fazla 15). Satırın Keşfet ayarlarında açık olması gerekir.</string>
+    <string name="settings_appearance_section_sounds">GEZİNME SESLERİ</string>
+    <string name="settings_appearance_nav_sounds">Gezinme ses efektleri</string>
+    <string name="settings_appearance_nav_sounds_description">Menülerde gezinirken, öğe seçerken ve geri giderken hafif ses efektleri çalar. Video oynatılırken otomatik olarak sessize alınır.</string>
+    <string name="settings_appearance_nav_sounds_off">Kapalı</string>
+    <string name="settings_appearance_nav_sounds_official">Resmi</string>
+    <string name="settings_appearance_nav_sounds_custom">Özel dosyalar</string>
+    <string name="settings_appearance_nav_sounds_volume">Ses düzeyi</string>
+    <string name="settings_appearance_nav_sounds_volume_description">Gezinme ses efektlerinin yüksekliğini ayarlayın.</string>
+    <string name="settings_appearance_nav_sounds_keyboard_only">Yalnızca klavye ve oyun kumandası</string>
+    <string name="settings_appearance_nav_sounds_keyboard_only_description">Sesleri yalnızca klavye, oyun kumandası veya uzaktan kumanda ile gezinirken çal. Fare tıklamalarını dahil etmek için kapatın.</string>
+    <string name="settings_appearance_nav_sounds_preview">Sesleri önizle</string>
+    <string name="settings_appearance_nav_sounds_preview_description">Mevcut ses düzeyinde her gezinme eyleminin sesini dinleyin.</string>
+    <string name="settings_appearance_nav_sounds_navigate">Gezinme sesi</string>
+    <string name="settings_appearance_nav_sounds_select">Seçim sesi</string>
+    <string name="settings_appearance_nav_sounds_back">Geri sesi</string>
+    <string name="settings_appearance_nav_sounds_navigate_short">Gezin</string>
+    <string name="settings_appearance_nav_sounds_select_short">Seç</string>
+    <string name="settings_appearance_nav_sounds_back_short">Geri</string>
+    <string name="settings_appearance_nav_sounds_official_default">Resmi (varsayılan)</string>
+    <string name="settings_appearance_nav_sounds_choose_file">Seç</string>
+    <string name="settings_appearance_nav_sounds_formats_note">5 MB’a kadar WAV, AIFF ve AU dosyalarını destekler. Boş bırakılan alanlarda resmi ses kullanılır.</string>
+    <plurals name="cw_in_hours">
+        <item quantity="one">%1$d saat içinde</item>
+        <item quantity="other">%1$d saat içinde</item>
+    </plurals>
+    <plurals name="cw_in_minutes">
+        <item quantity="one">%1$d dakika içinde</item>
+        <item quantity="other">%1$d dakika içinde</item>
+    </plurals>
 </resources>

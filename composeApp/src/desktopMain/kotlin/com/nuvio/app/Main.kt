@@ -294,6 +294,7 @@ private class MouseFiveShiftEventQueue : EventQueue() {
         val component = release.component ?: return
         javax.swing.Timer(SwallowedClickReplayDelayMs) {
             val at = System.currentTimeMillis()
+            lastReplayedClickWhenMs = at
             fun post(id: Int, modifiers: Int) = postEvent(
                 MouseEvent(
                     component, id, at, modifiers, release.x, release.y,
@@ -311,6 +312,16 @@ private class MouseFiveShiftEventQueue : EventQueue() {
 
     fun uninstall() {
         pop()
+    }
+
+    companion object {
+        @Volatile
+        private var lastReplayedClickWhenMs: Long = -1L
+
+        fun isReplayedSwallowedClick(event: MouseEvent): Boolean =
+            event.id == MouseEvent.MOUSE_PRESSED &&
+                event.button == MouseEvent.BUTTON1 &&
+                event.`when` == lastReplayedClickWhenMs
     }
 }
 
@@ -1148,11 +1159,17 @@ fun main(args: Array<String>) {
                 }
                 // Keyboard or mouse: focus rings show only while navigation keys (a pad sends these too) are what is
                 // being used; moving, clicking or scrolling the mouse hides them again (see KeyboardInputMode).
+                // Tracks keys currently held down on the AWT EDT so OS key-repeat KEY_PRESSED events
+                // don't spam Select/Back navigation sounds (e.g. while holding Enter for HoldToSelect).
+                val heldNavigationSoundKeys = mutableSetOf<Int>()
                 val inputModeListener = AWTEventListener { event ->
                     when (event.id) {
                         KeyEvent.KEY_PRESSED -> {
-                            val keyCode = (event as KeyEvent).keyCode
-                            if (isKeyboardNavigationPress(event as KeyEvent)) com.nuvio.app.core.ui.KeyboardInputMode.active = true
+                            val keyEvent = event as KeyEvent
+                            val keyCode = keyEvent.keyCode
+                            val isRepeat = !heldNavigationSoundKeys.add(keyCode)
+                            if (isKeyboardNavigationPress(keyEvent)) com.nuvio.app.core.ui.KeyboardInputMode.active = true
+                            dispatchNavigationSoundForKeyPress(keyEvent, isRepeat = isRepeat)
                             // Any other key (a hotkey) that reached nobody because nothing held focus: put focus back
                             // on the screen on top and send it again (KeyLayers). Navigation keys are handled below.
                             if (
@@ -1160,13 +1177,11 @@ fun main(args: Array<String>) {
                                 keyCode != KeyEvent.VK_ESCAPE &&
                                 keyCode !in FOCUS_FALLBACK_SKIPPED_KEYS
                             ) {
-                                val pressed = event as KeyEvent
-                                java.awt.EventQueue.invokeLater { replayKeyNobodyTook(pressed, onlyWhenFocusLost = true) }
+                                java.awt.EventQueue.invokeLater { replayKeyNobodyTook(keyEvent, onlyWhenFocusLost = true) }
                             }
                             // Logging only: follow the key through its handlers, then write where it went.
                             if (isFallbackFollowedKey(keyCode)) {
                                 com.nuvio.app.core.ui.KeyRouteLog.keyPressed(KeyEvent.getKeyText(keyCode))
-                                val pressed = event as KeyEvent
                                 java.awt.EventQueue.invokeLater {
                                     val focusManager = KeyboardFocusManager.getCurrentKeyboardFocusManager()
                                     val owner = focusManager.focusOwner?.javaClass?.name?.substringAfterLast('.')
@@ -1175,11 +1190,18 @@ fun main(args: Array<String>) {
                                     // Focus router fallback (KeyLayers): an arrow or OK that nothing in the window took
                                     // (Compose consumes every key it handles, popups included) puts focus back on the
                                     // screen on top and is sent again. Not inside a dialog window or an open popup.
-                                    if (keyCode in FOCUS_FALLBACK_KEYS) replayKeyNobodyTook(pressed, onlyWhenFocusLost = false)
+                                    if (keyCode in FOCUS_FALLBACK_KEYS) replayKeyNobodyTook(keyEvent, onlyWhenFocusLost = false)
                                 }
                             }
                         }
-                        MouseEvent.MOUSE_MOVED, MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_DRAGGED, MouseEvent.MOUSE_WHEEL ->
+                        KeyEvent.KEY_RELEASED -> {
+                            heldNavigationSoundKeys.remove((event as KeyEvent).keyCode)
+                        }
+                        MouseEvent.MOUSE_PRESSED -> {
+                            com.nuvio.app.core.ui.KeyboardInputMode.active = false
+                            (event as? MouseEvent)?.let(::dispatchNavigationSoundForMousePress)
+                        }
+                        MouseEvent.MOUSE_MOVED, MouseEvent.MOUSE_DRAGGED, MouseEvent.MOUSE_WHEEL ->
                             com.nuvio.app.core.ui.KeyboardInputMode.active = false
                     }
                 }
@@ -1207,7 +1229,9 @@ fun main(args: Array<String>) {
                         AppForegroundMonitor.onWindowGainedFocus()
                     }
 
-                    override fun windowLostFocus(event: WindowEvent) = Unit
+                    override fun windowLostFocus(event: WindowEvent) {
+                        heldNavigationSoundKeys.clear()
+                    }
                 }
                 window.addWindowFocusListener(windowFocusListener)
                 window.addWindowStateListener(windowStateListener)
@@ -1216,6 +1240,7 @@ fun main(args: Array<String>) {
                 // the window: the poll thread parks immediately unless the user enabled it.
                 GamepadSettingsRepository.ensureLoaded()
                 GamepadInput.start()
+                com.nuvio.app.core.ui.NavigationSoundRepository.ensureLoaded()
                 // fork:phone-remote - the phone sends the same keystrokes a pad does, so it shares
                 // the pad's lifetime. Off the UI thread: listing network adapters can be slow on Windows.
                 kotlin.concurrent.thread(isDaemon = true, name = "phone-remote-start") { PhoneRemote.start() }
@@ -1885,4 +1910,47 @@ private fun isKeyboardNavigationPress(event: KeyEvent): Boolean {
         com.nuvio.app.core.ui.WasdNavigation.enabled &&
         !event.isControlDown && !event.isAltDown && !event.isMetaDown &&
         !TextInputFocusTracker.active.value
+}
+
+private val NAVIGATION_MOVE_SOUND_KEYS = setOf(
+    KeyEvent.VK_UP, KeyEvent.VK_DOWN, KeyEvent.VK_LEFT, KeyEvent.VK_RIGHT,
+    KeyEvent.VK_TAB, KeyEvent.VK_PAGE_UP, KeyEvent.VK_PAGE_DOWN, KeyEvent.VK_HOME, KeyEvent.VK_END,
+)
+
+private fun dispatchNavigationSoundForKeyPress(event: KeyEvent, isRepeat: Boolean = false) {
+    // A key the focus router sends again (replayKeyNobodyTook) already made its sound when it was
+    // pressed: the replay's dispatch reaches this listener too, which doubled Select and Back.
+    if (com.nuvio.app.core.ui.KeyLayers.replaying) return
+    if (KeyboardFocusManager.getCurrentKeyboardFocusManager().focusedWindow !is androidx.compose.ui.awt.ComposeWindow) return
+    val keyCode = event.keyCode
+    val isAltLeft = keyCode == KeyEvent.VK_LEFT && event.isAltDown && !event.isControlDown && !event.isMetaDown
+    if (keyCode == KeyEvent.VK_ESCAPE || keyCode == VK_BROWSER_BACK || isAltLeft) {
+        if (!isRepeat) com.nuvio.app.core.ui.NavigationSoundRepository.playBack(fromMouse = false)
+        return
+    }
+    if (event.isControlDown || event.isAltDown || event.isMetaDown) return
+    if (TextInputFocusTracker.active.value) return
+    AppShortcutsRepository.ensureLoaded()
+    if (AppShortcutsRepository.actionForKeyCode(keyCode) == AppShortcutAction.GoBack) {
+        if (!isRepeat) com.nuvio.app.core.ui.NavigationSoundRepository.playBack(fromMouse = false)
+        return
+    }
+    if (keyCode == KeyEvent.VK_ENTER || keyCode == AppShortcutsRepository.keyCode(AppShortcutAction.SelectFocused)) {
+        if (!isRepeat && !com.nuvio.app.core.ui.HoldToSelect.swallowSelectUntilRelease) {
+            com.nuvio.app.core.ui.NavigationSoundRepository.playSelect(fromMouse = false)
+        }
+        return
+    }
+    if (keyCode in NAVIGATION_MOVE_SOUND_KEYS || (keyCode in WASD_KEYS && com.nuvio.app.core.ui.WasdNavigation.enabled)) {
+        com.nuvio.app.core.ui.NavigationSoundRepository.playNavigate(fromMouse = false)
+    }
+}
+
+private fun dispatchNavigationSoundForMousePress(event: MouseEvent) {
+    if (KeyboardFocusManager.getCurrentKeyboardFocusManager().focusedWindow !is androidx.compose.ui.awt.ComposeWindow) return
+    if (MouseFiveShiftEventQueue.isReplayedSwallowedClick(event)) return
+    when (event.button) {
+        MOUSE_BACK_BUTTON -> com.nuvio.app.core.ui.NavigationSoundRepository.playBack(fromMouse = true)
+        MouseEvent.BUTTON1 -> com.nuvio.app.core.ui.NavigationSoundRepository.playSelect(fromMouse = true)
+    }
 }

@@ -800,6 +800,8 @@
   <string name="settings_simkl_credentials_title">Κλειδί API SIMKL</string>
   <string name="settings_simkl_credentials_description">Δημιουργήστε μια εφαρμογή στο simkl.com/settings/developer/ (Mobile, desktop &amp; browser apps) και επικολλήστε το Client ID της. Χρησιμοποιήστε το http://127.0.0.1/auth/simkl ως Redirect URI· δεν χρειάζεται μυστικό κλειδί.</string>
   <string name="settings_simkl_client_id">Client ID</string>
+  <string name="settings_simkl_redirect_uri_label">URI ανακατεύθυνσης</string>
+  <string name="settings_simkl_copy_redirect">Αντιγραφή ανακατεύθυνσης</string>
   <string name="settings_simkl_credentials_save">Αποθήκευση</string>
   <string name="settings_simkl_credentials_clear">Εκκαθάριση</string>
   <string name="settings_simkl_connect">Σύνδεση με το SIMKL</string>
@@ -1065,6 +1067,18 @@
   <string name="settings_sync_fork_local_note">Οι ρυθμίσεις του προγράμματος αναπαραγωγής, των καρτών αφισών, των plugins, της διάταξης υπολογιστή και όλες οι υπόλοιπες ρυθμίσεις ειδικές για το fork παραμένουν πάντα σε αυτή τη συσκευή.</string>
   <string name="settings_appearance_amoled_black">AMOLED Μαύρο</string>
   <string name="settings_appearance_amoled_description">Χρήση καθαρού μαύρου φόντου για οθόνες OLED.</string>
+  <string name="settings_appearance_browse_background">Φόντο σελίδων</string>
+  <string name="settings_appearance_browse_background_description">Στυλ φόντου για την Αρχική, την Ανακάλυψη, τη Βιβλιοθήκη, την Αναζήτηση, τους καταλόγους, τις Ρυθμίσεις, τη Ζωντανή TV, τη Μουσική και το Ημερολόγιο. Όσο το Ατμοσφαιρικό φόντο είναι ενεργό για την Προσαρμοστική ή τη Λειτουργία TV, η Αρχική, η Ανακάλυψη, η Βιβλιοθήκη και η Αναζήτηση χρησιμοποιούν εκείνο.</string>
+  <string name="settings_appearance_browse_background_match">Όπως το φόντο</string>
+  <string name="settings_appearance_browse_background_match_description">Χρήση του απλού χρώματος φόντου του θέματος.</string>
+  <string name="settings_appearance_browse_background_sky">Απόχρωση έμφασης</string>
+  <string name="settings_appearance_browse_background_sky_description">Φόντο σελίδας με απαλή απόχρωση και λάμψη στο χρώμα έμφασης.</string>
+  <string name="settings_appearance_browse_background_gradient">Διαβάθμιση έμφασης</string>
+  <string name="settings_appearance_browse_background_gradient_description">Φόντο με το χρώμα έμφασης, τη διαβάθμιση έμφασης και την κατεύθυνση διαβάθμισης.</string>
+  <string name="settings_appearance_browse_background_ambient_active">Το Ατμοσφαιρικό φόντο είναι ενεργό, οπότε το χρησιμοποιούν η Αρχική, η Ανακάλυψη, η Βιβλιοθήκη και η Αναζήτηση. Οι Ρυθμίσεις, η Ζωντανή TV και οι άλλες σελίδες ακολουθούν αυτή την επιλογή.</string>
+  <string name="settings_appearance_browse_background_styles">Λειτουργίες εμφάνισης Αρχικής</string>
+  <string name="settings_appearance_browse_background_styles_description">Οι λειτουργίες εμφάνισης της Αρχικής στις οποίες η Αρχική, η Ανακάλυψη, η Βιβλιοθήκη, η Αναζήτηση και οι σελίδες καταλόγων χρησιμοποιούν αυτό το φόντο. Οι Ρυθμίσεις, η Ζωντανή TV και οι άλλες σελίδες το χρησιμοποιούν πάντα.</string>
+  <string name="settings_appearance_browse_background_styles_none">Καμία</string>
   <string name="settings_appearance_app_font">Γραμματοσειρά εφαρμογής</string>
   <string name="settings_appearance_app_font_default">JetBrains Sans (ενσωματωμένη)</string>
   <string name="settings_appearance_app_font_sheet_title">Επιλογή γραμματοσειράς εφαρμογής</string>
@@ -5268,4 +5282,33 @@
     <string name="tonight_source_because">Προσθήκη Επειδή είδατε</string>
     <string name="tonight_source_favourites">Προσθήκη Περισσότερα σαν τα αγαπημένα σας</string>
     <string name="tonight_source_description">Οι τίτλοι αυτής της σειράς της Ανακάλυψης προστίθενται σε αυτούς από τους οποίους διαλέγει ο επιλογέας (έως 15 ανά σειρά). Η σειρά πρέπει να είναι ενεργή στις ρυθμίσεις της Ανακάλυψης.</string>
+    <string name="settings_appearance_section_sounds">ΗΧΟΙ ΠΛΟΗΓΗΣΗΣ</string>
+    <string name="settings_appearance_nav_sounds">Ηχητικά εφέ περιήγησης</string>
+    <string name="settings_appearance_nav_sounds_description">Αναπαραγωγή διακριτικών ήχων κατά την πλοήγηση, την επιλογή και την επιστροφή. Αυτόματη σίγαση κατά την αναπαραγωγή βίντεο.</string>
+    <string name="settings_appearance_nav_sounds_off">Ανενεργό</string>
+    <string name="settings_appearance_nav_sounds_official">Επίσημοι</string>
+    <string name="settings_appearance_nav_sounds_custom">Προσαρμοσμένα αρχεία</string>
+    <string name="settings_appearance_nav_sounds_volume">Ένταση ήχων</string>
+    <string name="settings_appearance_nav_sounds_volume_description">Ρυθμίστε την ένταση των ηχητικών εφέ περιήγησης.</string>
+    <string name="settings_appearance_nav_sounds_keyboard_only">Μόνο πληκτρολόγιο και χειριστήριο</string>
+    <string name="settings_appearance_nav_sounds_keyboard_only_description">Αναπαραγωγή ήχων μόνο με πληκτρολόγιο, χειριστήριο ή τηλεχειριστήριο. Απενεργοποιήστε το για κλικ ποντικιού.</string>
+    <string name="settings_appearance_nav_sounds_preview">Προεπισκόπηση ήχων</string>
+    <string name="settings_appearance_nav_sounds_preview_description">Ακούστε πώς ακούγεται κάθε ενέργεια πλοήγησης στην τρέχουσα ένταση.</string>
+    <string name="settings_appearance_nav_sounds_navigate">Ήχος πλοήγησης</string>
+    <string name="settings_appearance_nav_sounds_select">Ήχος επιλογής</string>
+    <string name="settings_appearance_nav_sounds_back">Ήχος επιστροφής</string>
+    <string name="settings_appearance_nav_sounds_navigate_short">Πλοήγηση</string>
+    <string name="settings_appearance_nav_sounds_select_short">Επιλογή</string>
+    <string name="settings_appearance_nav_sounds_back_short">Πίσω</string>
+    <string name="settings_appearance_nav_sounds_official_default">Επίσημος (προεπιλογή)</string>
+    <string name="settings_appearance_nav_sounds_choose_file">Επιλογή</string>
+    <string name="settings_appearance_nav_sounds_formats_note">Υποστηρίζει αρχεία WAV, AIFF και AU έως 5 MB. Τα κενά πεδία χρησιμοποιούν τον επίσημο ήχο.</string>
+    <plurals name="cw_in_hours">
+        <item quantity="one">Σε %1$d ώρα</item>
+        <item quantity="other">Σε %1$d ώρες</item>
+    </plurals>
+    <plurals name="cw_in_minutes">
+        <item quantity="one">Σε %1$d λεπτό</item>
+        <item quantity="other">Σε %1$d λεπτά</item>
+    </plurals>
 </resources>

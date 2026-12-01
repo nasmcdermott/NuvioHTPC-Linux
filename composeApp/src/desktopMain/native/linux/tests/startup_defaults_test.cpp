@@ -40,6 +40,16 @@ int main() {
         const std::string scripts = option(mpv, "script-opts");
         require(scripts.find("stats-font_size=15") != std::string::npos, "stats font size: " + scripts);
         require(scripts.find("stats-border_size=1.25") != std::string::npos, "stats border: " + scripts);
+        // Exact opening seek only while Nuvio owns hr-seek.
+        require(linuxExactInitialStart({"@nuvio-config-mode=add", "slang=en"}), "exact start in Add");
+        require(linuxExactInitialStart({}), "exact start without markers");
+        require(!linuxExactInitialStart({"@nuvio-config-mode=full"}), "Full leaves hr-seek alone");
+        require(!linuxExactInitialStart({"@nuvio-config-mode=replace", "@nuvio-user:hr-seek=default"}), "user hr-seek wins");
+        require(!linuxExactInitialStart({"hr-seek=yes"}), "Nuvio's own hr-seek line wins");
+        require(linuxExactInitialStart({"@nuvio-user:hr-seek-framedrop=no"}), "hr-seek-framedrop is another option");
+        check(mpv_set_property_string(mpv, "hr-seek", "yes"), "hr-seek yes");
+        check(mpv_set_property_string(mpv, "hr-seek", "no"), "hr-seek back to no");
+        require(option(mpv, "hr-seek") == "no", "hr-seek restored");
         std::cout << "STARTUP_DEFAULTS_PASS\n";
         return 0;
     } catch (const std::exception &error) {

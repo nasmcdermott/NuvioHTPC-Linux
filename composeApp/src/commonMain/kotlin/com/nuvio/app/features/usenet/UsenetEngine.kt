@@ -33,6 +33,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -126,7 +127,7 @@ object UsenetEngine {
         Thread(runnable, "nuvio-usenet-io").apply { isDaemon = true }
     }
 
-    private var process: Process? = null
+    @Volatile private var process: Process? = null
     @Volatile private var processProfile: String? = null
     @Volatile private var endpoint: String? = null
     @Volatile private var token: String? = null
@@ -136,6 +137,32 @@ object UsenetEngine {
     private var idleStop: Job? = null
 
     val isInstalled: Boolean get() = usenetEngineExecutable() != null
+
+    /**
+     * Pre-starts the idle engine process while the stream picker is searching or showing Usenet
+     * rows, hiding the ~400 ms cold process spawn behind user selection. Opens no NNTP provider
+     * connections and stops after [IDLE_STOP_MS] if nothing is played.
+     */
+    fun warmUp() {
+        if (!isInstalled) return
+        val sources = UsenetSettingsRepository.sources
+        if (sources.providers.none { it.enabled }) return
+        val configuration = UsenetSettingsRepository.engine
+        scope.launch {
+            mutex.withLock {
+                if (process?.isAlive == true && endpoint != null) {
+                    if (sessionId == null) scheduleIdleStop()
+                    return@withLock
+                }
+                runCatching {
+                    start(configuration)
+                    if (sessionId == null) scheduleIdleStop()
+                }.onFailure { e ->
+                    if (e !is CancellationException) log.d { "Usenet engine warm-up skipped: ${e.message}" }
+                }
+            }
+        }
+    }
 
     fun isSessionUrl(url: String?): Boolean = url != null && UsenetEngineUrls.isSession(url)
 
@@ -281,8 +308,9 @@ object UsenetEngine {
                 putJsonArray("servers") { servers.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }
                 stream.fileIdx?.let { put("fileIdx", it) }
                 stream.fileMustInclude?.let { put("fileMustInclude", it) }
-                season?.let { put("season", it) }
-                episode?.let { put("episode", it) }
+                val (engineSeason, engineEpisode) = engineEpisode(stream, season, episode)
+                engineSeason?.let { put("season", it) }
+                engineEpisode?.let { put("episode", it) }
                 putJsonObject("headers") {
                     nzbHeaders(stream, configuration).forEach { (name, value) -> put(name, value) }
                 }
@@ -330,7 +358,9 @@ object UsenetEngine {
             if (result["compressed7z"]?.jsonPrimitive?.booleanOrNull == true) {
                 UsenetCompressedReleases.record(nzbUrl)
             }
-            val nzbCache = (result["startup"] as? JsonObject)?.get("nzbCache") as? JsonObject
+            val startupObj = result["startup"] as? JsonObject
+            val nzbCache = startupObj?.get("nzbCache") as? JsonObject
+            val startupBreakdown = formatStartupMarks(startupObj)
             log.i {
                 "NZB " + when (nzbCache?.get("lookup")?.jsonPrimitive?.contentOrNull) {
                     "hit" -> "from the cache (no indexer download)"
@@ -342,7 +372,8 @@ object UsenetEngine {
                     (if (pipelineOne) "; pipeline 1 (usenet-pipeline-1)" else "") +
                     (if (ramp) "; read-ahead ramp (usenet-readahead-ramp)" else "") +
                     (if (noGrid) "; grid lock off (usenet-no-grid-lock)" else "") +
-                    if (wide) "; wide window (usenet-wide-window)" else ""
+                    (if (wide) "; wide window (usenet-wide-window)" else "") +
+                    (startupBreakdown?.let { "; open: $it" } ?: "")
             }
             if (configuration.cacheNzb) {
                 UsenetKeptNzbs.remember(nzbUrl, result["nzbCacheKey"]?.jsonPrimitive?.contentOrNull)
@@ -462,22 +493,23 @@ object UsenetEngine {
         val child = ProcessBuilder(binary.absolutePath).start()
         process = child
         processProfile = configuration.profile
-        reader.execute { drainQuietly(child.errorStream) }
-        val cacheDir = usenetNzbCacheDir().apply { mkdirs() }
-        val bootstrap = buildJsonObject {
-            put("token", secret)
-            put("nzbCacheDir", cacheDir.absolutePath)
-            put("memoryMiB", when (configuration.profile) { "low-memory" -> 96; "throughput" -> 384; else -> 192 })
-            // Go reads the Windows certificate store itself; no roots need to be passed.
-            putJsonArray("certificates") {}
-        }
-        // Stdin stays open while the engine runs: its end (or Nuvio's) stops the engine.
-        child.outputStream.write((bootstrap.toString() + "\n").toByteArray())
-        child.outputStream.flush()
-        val ready = reader.submit<String> {
-            child.inputStream.bufferedReader().readLine() ?: throw IOException("Usenet engine exited before startup")
-        }
+        var ready: java.util.concurrent.Future<String>? = null
         try {
+            reader.execute { drainQuietly(child.errorStream) }
+            val cacheDir = usenetNzbCacheDir().apply { mkdirs() }
+            val bootstrap = buildJsonObject {
+                put("token", secret)
+                put("nzbCacheDir", cacheDir.absolutePath)
+                put("memoryMiB", when (configuration.profile) { "low-memory" -> 96; "throughput" -> 384; else -> 192 })
+                // Go reads the Windows certificate store itself; no roots need to be passed.
+                putJsonArray("certificates") {}
+            }
+            // Stdin stays open while the engine runs: its end (or Nuvio's) stops the engine.
+            child.outputStream.write((bootstrap.toString() + "\n").toByteArray())
+            child.outputStream.flush()
+            ready = reader.submit<String> {
+                child.inputStream.bufferedReader().readLine() ?: throw IOException("Usenet engine exited before startup")
+            }
             val record = json.parseToJsonElement(ready.get(15, TimeUnit.SECONDS)).jsonObject
             require(record["protocol"]?.jsonPrimitive?.int == 1)
             val port = record["port"]!!.jsonPrimitive.int
@@ -487,7 +519,7 @@ object UsenetEngine {
             UsenetEngineUrls.remember(port)
             log.i { "Usenet engine started on 127.0.0.1:$port" }
         } catch (e: Exception) {
-            ready.cancel(true)
+            ready?.cancel(true)
             stopLocked()
             throw UsenetPreparationException("The Usenet engine did not start", UsenetPreparationException.Scope.ENGINE)
         }
@@ -541,6 +573,23 @@ object UsenetEngine {
 
     private fun drainQuietly(input: InputStream) {
         runCatching { input.use { stream -> val buffer = ByteArray(4096); while (stream.read(buffer) >= 0) Unit } }
+    }
+
+    /** Summarises the engine's open-phase timestamps (ms from POST /sessions) for startup logs. */
+    internal fun formatStartupMarks(startup: JsonObject?): String? {
+        val marks = startup?.get("marksMs") as? JsonObject ?: return null
+        val orderedKeys = listOf(
+            "pool_created" to "pool",
+            "nzb_loaded" to "nzb",
+            "selection_started" to "selStart",
+            "content_selected" to "selected",
+            "session_ready" to "ready",
+        )
+        val parts = orderedKeys.mapNotNull { (key, label) ->
+            val ms = marks[key]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+            "$label=${ms.toInt()}ms"
+        }
+        return parts.takeIf { it.isNotEmpty() }?.joinToString(" ")
     }
 
     /** 422 is the engine's "this release cannot play"; a provider failure is not the release's. */

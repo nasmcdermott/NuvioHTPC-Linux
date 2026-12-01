@@ -800,6 +800,8 @@
   <string name="settings_simkl_credentials_title">Kunci API SIMKL</string>
   <string name="settings_simkl_credentials_description">Daftarkan aplikasi di simkl.com/settings/developer/ (Mobile, desktop &amp; browser apps) dan tempel Client ID-nya. Gunakan http://127.0.0.1/auth/simkl sebagai Redirect URI; tidak perlu secret.</string>
   <string name="settings_simkl_client_id">Client ID</string>
+  <string name="settings_simkl_redirect_uri_label">URI pengalihan</string>
+  <string name="settings_simkl_copy_redirect">Salin pengalihan</string>
   <string name="settings_simkl_credentials_save">Simpan</string>
   <string name="settings_simkl_credentials_clear">Hapus</string>
   <string name="settings_simkl_connect">Hubungkan dengan SIMKL</string>
@@ -1065,6 +1067,18 @@
   <string name="settings_sync_fork_local_note">Pemutar, kartu poster, plugin, tata letak desktop, dan semua setelan khusus fork lainnya selalu tetap di perangkat ini.</string>
   <string name="settings_appearance_amoled_black">Hitam AMOLED</string>
   <string name="settings_appearance_amoled_description">Gunakan latar belakang hitam pekat untuk layar OLED.</string>
+  <string name="settings_appearance_browse_background">Latar belakang halaman</string>
+  <string name="settings_appearance_browse_background_description">Gaya latar belakang untuk Beranda, Jelajahi, Pustaka, Pencarian, katalog, Pengaturan, TV Langsung, Musik, dan Kalender. Selama Latar belakang ambient menyala untuk Adaptif atau Mode TV, Beranda, Jelajahi, Pustaka, dan Pencarian memakai latar itu.</string>
+  <string name="settings_appearance_browse_background_match">Sesuai latar belakang</string>
+  <string name="settings_appearance_browse_background_match_description">Gunakan warna latar belakang tema yang polos.</string>
+  <string name="settings_appearance_browse_background_sky">Rona aksen</string>
+  <string name="settings_appearance_browse_background_sky_description">Latar halaman dengan sapuan dan pendar lembut dalam warna aksen Anda.</string>
+  <string name="settings_appearance_browse_background_gradient">Gradien aksen</string>
+  <string name="settings_appearance_browse_background_gradient_description">Latar belakang dari warna aksen, gradien aksen, dan arah gradien Anda.</string>
+  <string name="settings_appearance_browse_background_ambient_active">Latar belakang ambient menyala, jadi Beranda, Jelajahi, Pustaka, dan Pencarian memakainya. Pengaturan, TV Langsung, dan halaman lain tetap mengikuti pilihan ini.</string>
+  <string name="settings_appearance_browse_background_styles">Mode tampilan Beranda</string>
+  <string name="settings_appearance_browse_background_styles_description">Mode tampilan Beranda yang halaman Beranda, Jelajahi, Pustaka, Pencarian, dan katalognya memakai latar ini. Pengaturan, TV Langsung, dan halaman lain selalu memakainya.</string>
+  <string name="settings_appearance_browse_background_styles_none">Tidak ada</string>
   <string name="settings_appearance_app_font">Font Aplikasi</string>
   <string name="settings_appearance_app_font_default">JetBrains Sans (bawaan)</string>
   <string name="settings_appearance_app_font_sheet_title">Pilih Font Aplikasi</string>
@@ -5267,4 +5281,31 @@
     <string name="tonight_source_because">Tambahkan Karena Anda menonton</string>
     <string name="tonight_source_favourites">Tambahkan Lebih banyak seperti favorit Anda</string>
     <string name="tonight_source_description">Judul dari baris Jelajahi ini ikut menjadi pilihan pemilih (hingga 15 per baris). Baris harus diaktifkan di pengaturan Jelajahi.</string>
+    <string name="settings_appearance_section_sounds">SUARA NAVIGASI</string>
+    <string name="settings_appearance_nav_sounds">Efek suara penjelajahan</string>
+    <string name="settings_appearance_nav_sounds_description">Putar efek suara lembut saat menavigasi menu, memilih item, dan kembali. Otomatis dibisukan saat pemutaran video.</string>
+    <string name="settings_appearance_nav_sounds_off">Mati</string>
+    <string name="settings_appearance_nav_sounds_official">Resmi</string>
+    <string name="settings_appearance_nav_sounds_custom">File lokal</string>
+    <string name="settings_appearance_nav_sounds_volume">Volume suara</string>
+    <string name="settings_appearance_nav_sounds_volume_description">Atur seberapa keras efek suara penjelajahan diputar.</string>
+    <string name="settings_appearance_nav_sounds_keyboard_only">Hanya keyboard dan kontroler</string>
+    <string name="settings_appearance_nav_sounds_keyboard_only_description">Putar suara hanya saat menavigasi dengan keyboard, kontroler, atau remote. Matikan untuk menyertakan klik mouse.</string>
+    <string name="settings_appearance_nav_sounds_preview">Pratinjau suara</string>
+    <string name="settings_appearance_nav_sounds_preview_description">Dengarkan bunyi setiap aksi navigasi pada volume saat ini.</string>
+    <string name="settings_appearance_nav_sounds_navigate">Suara navigasi</string>
+    <string name="settings_appearance_nav_sounds_select">Suara pilih</string>
+    <string name="settings_appearance_nav_sounds_back">Suara kembali</string>
+    <string name="settings_appearance_nav_sounds_navigate_short">Navigasi</string>
+    <string name="settings_appearance_nav_sounds_select_short">Pilih</string>
+    <string name="settings_appearance_nav_sounds_back_short">Kembali</string>
+    <string name="settings_appearance_nav_sounds_official_default">Resmi (bawaan)</string>
+    <string name="settings_appearance_nav_sounds_choose_file">Pilih</string>
+    <string name="settings_appearance_nav_sounds_formats_note">Mendukung file WAV, AIFF, dan AU hingga 5 MB. Biarkan kosong untuk memakai suara resmi.</string>
+    <plurals name="cw_in_hours">
+        <item quantity="other">Dalam %1$d jam</item>
+    </plurals>
+    <plurals name="cw_in_minutes">
+        <item quantity="other">Dalam %1$d menit</item>
+    </plurals>
 </resources>

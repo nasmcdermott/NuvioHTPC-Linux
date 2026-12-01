@@ -139,4 +139,7 @@
     <string name="usenet_fallback_min_score_movie">Minimalna ocena (filmy)</string>
     <string name="usenet_fallback_min_score_tv">Minimalna ocena (seriale)</string>
     <string name="usenet_fallback_min_score_anime">Minimalna ocena (anime)</string>
+    <string name="usenet_indexer_allow_prefetch">Wstępne ładowanie źródeł</string>
+    <string name="usenet_indexer_allow_prefetch_description">Przeszukuj ten indekser z wyprzedzeniem podczas wstępnego ładowania źródeł. Pozostaw wyłączone dla indekserów z niskim dziennym limitem API.</string>
+    <string name="usenet_indexer_preload_row">Wstępne</string>
 </resources>

@@ -244,6 +244,8 @@ struct Player {
     // Live TV cache-only seeks (live_cache_seek.h), under operations: whether the last one left
     // hr-seek-demuxer-offset set, and its target, so held arrow steps chain off a seek in flight.
     bool liveHrSeekOffsetApplied = false;
+    // The resume start= opened with hr-seek=yes (linuxExactInitialStart): "no" again once it landed.
+    bool restoreHrSeekAfterStart = false;
     double liveSeekTargetSeconds = -1.0;
     std::chrono::steady_clock::time_point liveSeekIssuedAt{};
     LinuxSeekCoalescer seeks; // Windows' seek policy (seek_coalesce.h); changed under operations.
@@ -489,6 +491,10 @@ struct Player {
                 if (event->event_id == MPV_EVENT_PLAYBACK_RESTART && liveHrSeekOffsetApplied) {
                     mpv_set_property_string(mpv, "hr-seek-demuxer-offset", "0");
                     liveHrSeekOffsetApplied = false;
+                }
+                if (event->event_id == MPV_EVENT_PLAYBACK_RESTART && restoreHrSeekAfterStart) {
+                    mpv_set_property_string(mpv, "hr-seek", "no");
+                    restoreHrSeekAfterStart = false;
                 }
                 const auto now = LinuxAutoCrop::Clock::now();
                 if (translated.loaded) autoCrop.fileLoaded(now);
@@ -1000,16 +1006,12 @@ std::string subtitleTracksJson(Player &player) {
         int64_t trackId = player.integer((prefix + "id").c_str(), logicalIndex + 1);
         std::string title = trimmed(player.stringProperty((prefix + "title").c_str()));
         std::string language = trimmed(player.stringProperty((prefix + "lang").c_str()));
-        std::string codec = subtitleCodecDisplayName(player.stringProperty((prefix + "codec").c_str()));
-        if (codec.empty()) codec = subtitleCodecDisplayName(player.stringProperty((prefix + "decoder-desc").c_str()));
         bool selected = player.flag((prefix + "selected").c_str()) ||
             (primarySubtitleId >= 0 && trackId == primarySubtitleId);
         bool forced = player.flag((prefix + "forced").c_str());
         std::string label = !title.empty() ? title : !language.empty() ? language :
             "Subtitle " + std::to_string(logicalIndex + 1);
-        if (!codec.empty() && caseFolded(label).find(caseFolded(codec)) == std::string::npos) {
-            label += " (" + codec + ")";
-        }
+        // No "(SRT)" suffix: Kotlin shows the format as a badge from the codec in the media facts.
         if (logicalIndex > 0) json += ',';
         json += "{\"index\":" + std::to_string(logicalIndex) +
             ",\"id\":" + jsonString(std::to_string(trackId)) +
@@ -1082,14 +1084,21 @@ bool applyPlaybackOptions(mpv_handle *mpv, const std::vector<std::string> &extra
     return applyExtraMpvOptions(mpv, extraOptions, source);
 }
 
-void applyStartOptions(mpv_handle *mpv, bool playWhenReady, jlong initialPositionMs,
-                       double initialProgressFraction) {
+// Returns whether the start went in with exact seeking, which the event pump then undoes.
+bool applyStartOptions(mpv_handle *mpv, bool playWhenReady, jlong initialPositionMs,
+                       double initialProgressFraction, bool exactStart) {
     option(mpv, "pause", playWhenReady ? "no" : "yes");
+    bool started = false;
     if (initialPositionMs > 0) {
         option(mpv, "start", std::to_string(static_cast<double>(initialPositionMs) / 1000.0));
+        started = true;
     } else if (std::isfinite(initialProgressFraction) && initialProgressFraction > 0.0) {
         option(mpv, "start", std::to_string(std::min(initialProgressFraction, 1.0) * 100.0) + "%");
+        started = true;
     }
+    if (!started || !exactStart) return false;
+    option(mpv, "hr-seek", "yes");
+    return true;
 }
 
 template<class AfterInitialize>
@@ -1170,10 +1179,12 @@ JNI_METHOD(jlong, create)(
         player->mpv = mpv_create();
         if (!player->mpv) throw std::runtime_error("mpv_create failed.");
 
-        player->lowVramActive = applyPlaybackOptions(player->mpv, strings(env, extraMpvOptions), source);
+        const auto extraOptions = strings(env, extraMpvOptions);
+        player->lowVramActive = applyPlaybackOptions(player->mpv, extraOptions, source);
         // These embedding/lifecycle boundaries must win over saved desktop options.
         for (const auto &entry : linuxX11EmbeddingOptions(hostViewPtr)) option(player->mpv, entry.first.c_str(), entry.second);
-        applyStartOptions(player->mpv, playWhenReady == JNI_TRUE, initialPositionMs, initialProgressFraction);
+        player->restoreHrSeekAfterStart = applyStartOptions(player->mpv, playWhenReady == JNI_TRUE, initialPositionMs,
+            initialProgressFraction, linuxExactInitialStart(extraOptions));
         auto headers = strings(env, headerLines);
         headerOptions(player->mpv, headers);
         std::string audio = text(env, sourceAudioUrl);
@@ -1864,7 +1875,8 @@ LINUX_HDR_METHOD(jlong, create)(
         player->mpv = mpv_create();
         if (!player->mpv) throw std::runtime_error("mpv_create failed.");
 
-        player->lowVramActive = applyPlaybackOptions(player->mpv, strings(env, extraMpvOptions), source);
+        const auto extraOptions = strings(env, extraMpvOptions);
+        player->lowVramActive = applyPlaybackOptions(player->mpv, extraOptions, source);
         LinuxHdrSessionConfig config;
         config.vulkanDevice = text(env, vulkanDevice);
         config.appId = text(env, appId);
@@ -1872,7 +1884,8 @@ LINUX_HDR_METHOD(jlong, create)(
         // Always start paused: the application unpauses only after the session has
         // configured its window and confirmed an HDR target, so audio never overlaps
         // the paused embedded player it replaces.
-        applyStartOptions(player->mpv, false, initialPositionMs, 0.0);
+        player->restoreHrSeekAfterStart =
+            applyStartOptions(player->mpv, false, initialPositionMs, 0.0, linuxExactInitialStart(extraOptions));
         const std::string osc = text(env, oscScriptPath);
         if (!osc.empty()) {
             // Cosmetic only: a libmpv without Lua or an unreadable script keeps playing.
