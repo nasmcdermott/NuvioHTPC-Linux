@@ -47,10 +47,12 @@ data class WatchNextTitleMeta(
  * row reads (`ContinueWatchingEnrichmentCache`), so the feed never re-derives which episode is
  * next — it re-serializes what the app already computed. One item per series by construction.
  *
- * Deep-link choice: `nuvio://meta`, not `play`. A next episode has no stored progress, and
- * `nuvio://play` resolves against stored progress — it would fall through to the series' newest
- * session and replay the watched episode. The title page fronts the next episode; `play` for a
- * not-yet-started episode is a future `resolvePlayDeepLinkEntry` fix.
+ * Deep-link choice (amended 2026-11-30): an episode card emits `nuvio://play` with explicit
+ * season/episode coordinates (spec §7 changelog, additive) — the link names the exact episode, so
+ * the player starts it directly instead of falling through stored progress to the series' newest
+ * session, and the consumer's selection plays immediately rather than opening a title page.
+ * Cards without episode coordinates (a season-level release alert with no seed episode) stay on
+ * `nuvio://meta`, which fronts the series page.
  */
 internal fun List<CachedNextUpItem>.toWatchNextNextCards(): List<WatchNextCard> =
     filter { it.hasAired }
@@ -88,7 +90,20 @@ private fun CachedNextUpItem.toWatchNextNextCard(): WatchNextCard = WatchNextCar
     // Unstarted by definition: no position, unknown runtime until the title is opened.
     durationMs = null,
     lastEngagementAtMs = lastWatched.takeIf { it > 0L },
-    deepLink = buildMetaDeepLinkUrl(type = contentType, id = contentId),
+    deepLink = if (contentType.equals("series", true) && season != null && episode != null) {
+        buildPlayDeepLinkUrl(
+            type = "series",
+            id = contentId,
+            videoId = videoId,
+            seasonNumber = season,
+            episodeNumber = episode,
+            title = episodeTitle?.takeIf { it.isNotBlank() } ?: name,
+        )
+    } else if (contentType.equals("movie", true)) {
+        buildPlayDeepLinkUrl(type = "movie", id = contentId, videoId = videoId, title = name)
+    } else {
+        buildMetaDeepLinkUrl(type = contentType, id = contentId)
+    },
 )
 
 private fun CachedNextUpItem.nextFeedCardId(): String {

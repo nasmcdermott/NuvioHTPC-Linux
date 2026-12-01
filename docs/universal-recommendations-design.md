@@ -130,9 +130,12 @@ completed prune, `lastEngagementAtMs` ordering, 20-card cap). DesktopMain writes
 (`NUVIO_WATCHNEXT_FEED=1` or the stored toggle until the Settings row exists). Scope note: Next-Up cards
 **done (2026-11-30)** — `next`/`new` cards map from `ContinueWatchingEnrichmentCache.getNextUpSnapshot()`,
 the same cache the Home row reads, so no machinery is duplicated; unaired items are skipped,
-release alerts publish as `new`, and next cards deep-link to the title page (`nuvio://meta`) because
-a next episode has no stored progress for `nuvio://play` to resolve against (replaying the watched
-episode would be the fall-through). Spec §5 amended to one-card-per-series **per kind**.
+release alerts publish as `new`, and episode cards deep-link to `nuvio://play` **with explicit
+season/episode coordinates** (amended 2026-11-30 after the live row review: the title-page
+degrade for unstarted episodes read to users as "broken") — the link names the exact episode, so
+the player starts it directly instead of falling through stored progress to the series' newest
+session. Cards without coordinates (season-level release alerts) stay on `nuvio://meta`. Spec §5
+amended to one-card-per-series **per kind**; §7 changelog records the deep-link amendment.
 
 **Stage 2 — `nuvio://play` deep link.** **Done (2026-11-30):** `AppDeepLink.Play` + parser +
 `buildPlayDeepLinkUrl` in `AppUrlBridge.kt` (additive). App.kt resolves a link to the matching
@@ -168,6 +171,33 @@ tests; `NavigationActionRatchetTest` untouched.
 aggregate-row feature — valuable, but it is a consumer and deserves its own design once real feeds
 exist to test against), `origin` deep-link enrichment for Plex/Jellyfin, `/sessions.json`
 now-playing, mDNS cross-machine auth.
+
+### Roadmap notes from the reference consumer's Waydroid work (2026-11-30)
+
+The Bigscreen shell runs the row in a Waydroid Android TV container on the same machine, which
+surfaced three routes for putting a *second* producer's cards (the upstream Android Nuvio app,
+`com.nuvio.livetv`) into the same home rows. None change spec v1; they are recorded here because
+the decision spans repos:
+
+- **Route B — the Android app pushes its doc (recorded, not implemented here).** The container can
+  reach the host over its NAT gateway, so the Android Nuvio could POST its watch-next doc straight
+  to a consumer-side receive endpoint: no root, no package ACL problem, and the consumer needs no
+  new fetch logic. It belongs to the **upstream Android app**, not this desktop repo — the
+  producer change is "publish to a configured HTTP endpoint", which is a fourth transport
+  direction (push) the pull-model spec deliberately does not require; if it ships, it does so as a
+  consumer-side convenience over the same schema, dated in spec §7's changelog, not a version
+  bump.
+- **The zero-privilege pull variant — the Android app serves its doc.** The spec's §1.2 remote-URL
+  transport inverted: the app runs a tiny HTTP server on a container port and the host consumer
+  fetches `http://<container-ip>:<port>` over the `waydroid0` bridge. Same privilege story as B,
+  but the consumer (not the producer) must cope with the container's address changing across
+  boots, which is exactly the discovery problem §1.3's mDNS announcement exists for — so a
+  container-side announcement would pair with it.
+- **Routes A/C (privileged bridge APK, host-side root DB reader)** need `waydroid shell` root or
+  per-poll sudo, `adb root` is blocked upstream (Waydroid issue #1015), the container `tv.db` is
+  uid-locked host-side, and this Android 16 image's `adb cmd content` binder path is broken. A
+  generic bridge that maps `watch_next_programs` to spec v1 remains interesting for *every*
+  Android TV app at once, but it is a separate project, not a Nuvio feature.
 
 ## Why this stays mergeable with upstream
 

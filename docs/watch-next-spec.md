@@ -129,7 +129,7 @@ recommended. Unknown fields are non-fatal (§4).
 | `artwork` | object | `poster` (2:3 portrait), `thumb` (16:9 landscape still), `background` (16:9 backdrop). Absent artwork is normal; consumers need a fallback tile. | Android `PosterArtUri` + aspect; Stremio `poster` |
 | `positionMs`, `durationMs` | integers | Resume point and total runtime, **milliseconds**. Progress bar = position/duration. `positionMs ≥ durationMs` (completed) SHOULD not be published; consumers must tolerate it (treat as fully watched or skip, never crash). Absent position with present duration = unstarted/`next`. | Plex `viewOffset`; Fire TV (ms); Kodi is seconds, Jellyfin ticks — consumers convert |
 | `lastEngagementAtMs` | integer | When the user last engaged. Consumers sort rows by this, descending. | Android `LastEngagementTimeUtcMillis` |
-| `deepLink` | string | **The selection action**: opening this URI must reach the content, playing at `positionMs` where the scheme supports a time hint. Any scheme is conformant — `nuvio://…`, `plex://…`, or an `https://` web-player URL. No registration is implied beyond what the target platform already provides. | Android `INTENT_URI` (replayed on selection) |
+| `deepLink` | string | **The selection action**: opening this URI must reach the content, playing at `positionMs` where the scheme supports a time hint. Any scheme is conformant — `nuvio://…`, `plex://…`, or an `https://` web-player URL. No registration is implied beyond what the target platform already provides. For an unstarted episode (`next`/`new`, no `positionMs`) a `nuvio://play` link carries explicit `season`/`episode` coordinates so the target plays that episode directly instead of degrading to the title page (§7 changelog, 2026-11-30). | Android `INTENT_URI` (replayed on selection) |
 | `genres` | array of strings | Genre labels for non-episode cards; producers cap at ~3 in practice, consumers choose what to show. Additive optional field. | streaming-row tile labelling |
 | `releaseYear` | integer | Release year for non-episode cards. Additive optional field. | streaming-row tile labelling |
 | `provider` | object | Human-readable origin of the card (`name`; optional `url`, `id`). Display-only hint. | — |
@@ -193,6 +193,15 @@ degrades gracefully with empty/absent feeds.
   fixtures; consumer builds against the published fixtures without needing a runnable Nuvio).
 
 ### Change log
+
+- 2026-11-30 — §3 amended: producers of `next`/`new` episode cards SHOULD emit a `nuvio://play`
+  deep link carrying explicit `season`/`episode` coordinates (plus the optional `title` display
+  hint), so the target starts the unstarted episode directly. Rationale from the live row review:
+  an unstarted episode has no stored progress, and a coordinate-less link degraded to the title
+  page — which read to users as "broken". The params are producer-scheme-specific (the spec never
+  parses deep links, §6); `nuvio://meta` remains conformant for cards without playable
+  coordinates, and links without coordinates keep the old stored-progress-or-degrade behaviour.
+  No field changes; no version bump.
 
 - 2026-11-30 — §5 amended: "one card per series" is now per **kind**, not per feed — consumers
   render kinds as separate rows (a series' `next` card belongs in the Next-Up row even while the

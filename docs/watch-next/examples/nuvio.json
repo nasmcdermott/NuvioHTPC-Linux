@@ -55,7 +55,7 @@
       },
       "durationMs": 3300000,
       "lastEngagementAtMs": 1795980609000,
-      "deepLink": "nuvio://meta?type=series&id=tt1520181"
+      "deepLink": "nuvio://play?type=series&id=tt1520181&season=3&episode=1&title=Survivors"
     },
     {
       "id": "nuvio:tt0111166",

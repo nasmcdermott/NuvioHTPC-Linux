@@ -170,7 +170,7 @@ class WatchNextFeedPolicyTest {
     }
 
     @Test
-    fun `next cards carry next-up linkage and a meta deep link`() = kotlinx.coroutines.runBlocking {
+    fun `next cards carry next-up linkage and an unstarted-episode play deep link`() = kotlinx.coroutines.runBlocking {
         val document = buildWatchNextDocument(
             entries = emptyList(),
             updatedAtMs = 1L,
@@ -187,8 +187,51 @@ class WatchNextFeedPolicyTest {
         assertEquals("episode", card.type)
         assertEquals("tt1375666", card.series?.id)
         assertEquals(29, card.episode?.season)
-        assertEquals("nuvio://meta?type=series&id=tt1375666", card.deepLink)
+        // The link names the exact unstarted episode: coordinates in the URL mean the player
+        // starts it directly instead of degrading to the title page (spec §7, 2026-11-30).
+        assertEquals(
+            "nuvio://play?type=series&id=tt1375666&video=sp-s29e07&season=29&episode=7&title=City%20Endings",
+            card.deepLink,
+        )
         assertEquals("nuvio:tt1375666:S29E07", card.id)
+    }
+
+    @Test
+    fun `next cards without episode coordinates keep the meta deep link`() = kotlinx.coroutines.runBlocking {
+        val document = buildWatchNextDocument(
+            entries = emptyList(),
+            updatedAtMs = 1L,
+            nextUp = listOf(
+                CachedNextUpItem(
+                    contentId = "tt1375666", contentType = "series", name = "South Park",
+                    videoId = "sp-season-30",
+                    hasAired = true, isReleaseAlert = true, isNewSeasonRelease = true,
+                    lastWatched = 50L, sortTimestamp = 50L,
+                ),
+            ),
+        )
+        val card = document.cards.single()
+        assertEquals("new", card.kind)
+        assertEquals("series", card.type)
+        assertEquals("nuvio://meta?type=series&id=tt1375666", card.deepLink)
+    }
+
+    @Test
+    fun `movie next cards deep link straight to playback`() = kotlinx.coroutines.runBlocking {
+        val document = buildWatchNextDocument(
+            entries = emptyList(),
+            updatedAtMs = 1L,
+            nextUp = listOf(
+                CachedNextUpItem(
+                    contentId = "tt0111166", contentType = "movie", name = "The Shawshank Redemption",
+                    videoId = "tt0111166", hasAired = true, lastWatched = 50L, sortTimestamp = 50L,
+                ),
+            ),
+        )
+        val card = document.cards.single()
+        assertEquals("next", card.kind)
+        assertEquals("movie", card.type)
+        assertEquals("nuvio://play?type=movie&id=tt0111166&video=tt0111166&title=The%20Shawshank%20Redemption", card.deepLink)
     }
 
     @Test
