@@ -97,6 +97,13 @@ internal object WatchNextFeedPublisher {
      * and caches, so a title the user just opened is already there). Titles with nothing to
      * contribute are negative-cached so a movie without genres doesn't cost a fetch every cycle.
      * Only touched on the publisher's single collector thread.
+     *
+     * Cache reads are free (amended 2026-11-30 after the consumer's subtitle finding): the
+     * lightweight disk cache the app already warms — thousands of entries loaded at startup —
+     * answers first at no budget cost, so a movie the user has ever opened enriches on the first
+     * publish instead of waiting for cycles. The budget gates network fetches only; a warm record
+     * that carries no genres/year falls through to the same budgeted fetch as a miss (never
+     * negative-cached on the cache read, so a later fetch can still fill it).
      */
     private val titleMetaByKey = HashMap<String, WatchNextTitleMeta>()
     private val emptyTitleMetaKeys = HashSet<String>()
@@ -106,6 +113,18 @@ internal object WatchNextFeedPublisher {
         val key = "$parentMetaType:$parentMetaId"
         titleMetaByKey[key]?.let { return it }
         if (key in emptyTitleMetaKeys) return null
+        runCatching {
+            MetaDetailsRepository.cachedLightweightMetaForFeed(type = parentMetaType, id = parentMetaId)
+        }.getOrNull()?.let { cached ->
+            val cachedTitleMeta = WatchNextTitleMeta(
+                genres = cached.genres,
+                releaseYear = cached.releaseInfo?.let(RELEASE_YEAR::find)?.value?.toIntOrNull(),
+            )
+            if (!cachedTitleMeta.isEmpty) {
+                titleMetaByKey[key] = cachedTitleMeta
+                return cachedTitleMeta
+            }
+        }
         if (fetchBudget <= 0) return null
         fetchBudget--
         val meta = runCatching {

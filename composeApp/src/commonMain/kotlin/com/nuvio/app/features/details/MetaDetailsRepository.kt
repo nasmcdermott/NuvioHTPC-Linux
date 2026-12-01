@@ -904,6 +904,22 @@ object MetaDetailsRepository {
         return meta.copy(background = seasonBackdrop)
     }
 
+    /**
+     * fork:watch-next-feed — what the warm lightweight disk cache already holds for a title, with
+     * no network cost: the Watch-Next feed's publish-time enrichment (genres, release year) reads
+     * this first, and only a miss falls through to a budgeted fetch, so a title the user has ever
+     * opened enriches on the first publish instead of waiting for enrichment cycles. Same request
+     * key and settings fingerprint the lightweight path files it under, so a hit is exactly the
+     * record the hero would show; the cache answers null when the Metadata Cache setting is Off.
+     */
+    suspend fun cachedLightweightMetaForFeed(type: String, id: String): MetaDetails? {
+        val lookupId = resolveMetaLookupId(itemId = id, itemType = type)
+        return LightweightMetaDiskCache.get(
+            requestKey = "$type:$lookupId:addon",
+            context = lightweightDiskContext(),
+        )?.meta
+    }
+
     private suspend fun fetchLightweightMetaInternal(type: String, id: String, preferTmdbImages: Boolean): MetaDetails? {
         // Resolved id, same reasoning as fetch() — see plan §23.3. Two aliases of one title were
         // each paying for their own lightweight fetch of the identical addon URL.
