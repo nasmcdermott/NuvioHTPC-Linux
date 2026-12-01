@@ -164,6 +164,10 @@
           "maximum": 2999,
           "description": "Release year for non-episode cards. Additive optional field (v1, no version bump)."
         },
+        "summary": {
+          "type": "string",
+          "description": "Short synopsis for hero display; absent is normal."
+        },
         "provider": {
           "type": "object",
           "properties": {

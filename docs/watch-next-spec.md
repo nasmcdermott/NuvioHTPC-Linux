@@ -133,6 +133,7 @@ recommended. Unknown fields are non-fatal (§4).
 | `deepLink` | string | **The selection action**: opening this URI must reach the content, playing at `positionMs` where the scheme supports a time hint. Any scheme is conformant — `nuvio://…`, `plex://…`, or an `https://` web-player URL. No registration is implied beyond what the target platform already provides. For an unstarted episode (`next`/`new`, no `positionMs`) a `nuvio://play` link carries explicit `season`/`episode` coordinates so the target plays that episode directly instead of degrading to the title page (§7 changelog, 2026-11-30). | Android `INTENT_URI` (replayed on selection) |
 | `genres` | array of strings | Genre labels for non-episode cards; producers cap at ~3 in practice, consumers choose what to show. Additive optional field. | streaming-row tile labelling |
 | `releaseYear` | integer | Release year for non-episode cards. Additive optional field. | streaming-row tile labelling |
+| `summary` | string | Short synopsis for a hero that displays one (Android's short description, Stremio's `description`). Producers keep it short; absent is normal. Additive optional field. | Android `SHORT_DESCRIPTION`; Stremio `description` |
 | `provider` | object | Human-readable origin of the card (`name`; optional `url`, `id`). Display-only hint. | — |
 | `expiresAtMs` | integer | After this, the card is stale even if the feed stopped updating. Producers SHOULD set it for time-sensitive cards; consumers SHOULD prune expired cards. | Fire TV event timestamp; Stremio `cacheMaxAge` |
 
@@ -195,11 +196,12 @@ degrades gracefully with empty/absent feeds.
 
 ### Change log
 
-- 2026-12-01 — §3 amended: added optional `artwork.logo` (transparent wordmark) to the card, for
-  consumers whose home screen shows the media logo in a hero, the way the reference producer's own
-  hero does. The producer sources it from the same caches it already holds (the Continue Watching
-  enrichment and the warm lightweight meta cache), so it costs nothing new. Additive on the
-  open schema with §4 leniency — no version bump, no consumer change; older consumers ignore it.
+- 2026-12-01 — §3 amended: added optional `artwork.logo` (transparent wordmark) and optional
+  `summary` (short synopsis) to the card, for consumers whose home screen shows a hero with the
+  media logo and a synopsis line, the way the reference producer's own hero does. The producer
+  sources both from the same caches it already holds (the Continue Watching enrichment and the
+  warm lightweight meta cache), so they cost nothing new. Additive on the open schema with §4
+  leniency — no version bump, no consumer change; older consumers ignore both fields.
 
 - 2026-11-30 — §3 amended: producers of `next`/`new` episode cards SHOULD emit a `nuvio://play`
   deep link carrying explicit `season`/`episode` coordinates (plus the optional `title` display

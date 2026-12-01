@@ -170,7 +170,32 @@ class WatchNextFeedPolicyTest {
     }
 
     @Test
-    fun `next cards carry the cached hero logo in their artwork`() = kotlinx.coroutines.runBlocking {
+    fun `next cards carry the cached hero logo and summary`() = kotlinx.coroutines.runBlocking {
+        val document = buildWatchNextDocument(
+            entries = emptyList(),
+            updatedAtMs = 1L,
+            nextUp = listOf(
+                CachedNextUpItem(
+                    contentId = "tt0111166", contentType = "movie", name = "The Shawshank Redemption",
+                    videoId = "tt0111166",
+                    poster = "poster-url", backdrop = "backdrop-url",
+                    hasAired = true, lastWatched = 50L, sortTimestamp = 50L,
+                ),
+            ),
+            nextMetaFor = { _, _ -> WatchNextTitleMeta(logo = "cached-logo", summary = "cached summary") },
+        )
+        val card = document.cards.single()
+        // spec §3 artwork.logo and summary (amended 2026-12-01): the consumer's hero shows the
+        // wordmark and synopsis the way the reference producer's own hero does; blanking either
+        // breaks the row's hero display.
+        assertEquals("cached-logo", card.artwork?.logo)
+        assertEquals("poster-url", card.artwork?.poster)
+        assertEquals("backdrop-url", card.artwork?.background)
+        assertEquals("cached summary", card.summary)
+    }
+
+    @Test
+    fun `episode next cards skip hero enrichment`() = kotlinx.coroutines.runBlocking {
         val document = buildWatchNextDocument(
             entries = emptyList(),
             updatedAtMs = 1L,
@@ -178,17 +203,15 @@ class WatchNextFeedPolicyTest {
                 CachedNextUpItem(
                     contentId = "tt1375666", contentType = "series", name = "South Park",
                     videoId = "sp-s29e07", season = 29, episode = 7, episodeTitle = "City Endings",
-                    poster = "poster-url", backdrop = "backdrop-url", logo = "logo-url",
+                    logo = "snapshot-logo",
                     hasAired = true, lastWatched = 50L, sortTimestamp = 50L,
                 ),
             ),
+            nextMetaFor = { _, _ -> WatchNextTitleMeta(summary = "should not enrich episodes") },
         )
-        val artwork = document.cards.single().artwork
-        // spec §3 artwork.logo (amended 2026-12-01): the consumer's hero shows the wordmark the
-        // way the reference producer's own hero does; blanking it breaks the row's hero display.
-        assertEquals("logo-url", artwork?.logo)
-        assertEquals("poster-url", artwork?.poster)
-        assertEquals("backdrop-url", artwork?.background)
+        val card = document.cards.single()
+        assertEquals("snapshot-logo", card.artwork?.logo)
+        assertNull(card.summary)
     }
 
     @Test
@@ -343,9 +366,12 @@ class WatchNextFeedPolicyTest {
         // spec §3 artwork.logo (amended 2026-12-01): a hero shows the wordmark; dropping it from
         // the entry or refusing the enrichment fallback breaks the consumer's hero display.
         assertEquals("entry-logo-url", entryLogo.artwork?.logo)
-        val enrichedLogo = listOf(entry(videoId = "movie-2")).toWatchNextCards(
-            metaFor = { _, _ -> WatchNextTitleMeta(genres = listOf("Drama"), logo = "enriched-logo-url") },
+        val enriched = listOf(entry(videoId = "movie-2")).toWatchNextCards(
+            metaFor = { _, _ ->
+                WatchNextTitleMeta(genres = listOf("Drama"), logo = "enriched-logo-url", summary = "enriched summary")
+            },
         ).single()
-        assertEquals("enriched-logo-url", enrichedLogo.artwork?.logo)
+        assertEquals("enriched-logo-url", enriched.artwork?.logo)
+        assertEquals("enriched summary", enriched.summary)
     }
 }

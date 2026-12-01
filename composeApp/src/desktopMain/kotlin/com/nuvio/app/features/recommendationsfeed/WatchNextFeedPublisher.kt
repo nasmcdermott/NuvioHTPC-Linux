@@ -77,6 +77,9 @@ internal object WatchNextFeedPublisher {
                 updatedAtMs = Instant.now().toEpochMilli(),
                 metaFor = ::lookupTitleMeta,
                 nextUp = nextUp,
+                // The next cards' hero enrichment (logo/summary) reads the warm cache only —
+                // never the network budget, so the Next-Up row costs nothing extra to publish.
+                nextMetaFor = ::peekCachedTitleMeta,
             )
             val encoded = WatchNextFeedJson.encodeToString(document)
             // The HTTP transport (spec §1.2) serves the latest document even when it matches what
@@ -116,15 +119,7 @@ internal object WatchNextFeedPublisher {
         runCatching {
             MetaDetailsRepository.cachedLightweightMetaForFeed(type = parentMetaType, id = parentMetaId)
         }.getOrNull()?.let { cached ->
-            val cachedTitleMeta = WatchNextTitleMeta(
-                genres = cached.genres,
-                releaseYear = cached.releaseInfo?.let(RELEASE_YEAR::find)?.value?.toIntOrNull(),
-                logo = cached.logo,
-            )
-            if (!cachedTitleMeta.isEmpty) {
-                titleMetaByKey[key] = cachedTitleMeta
-                return cachedTitleMeta
-            }
+            cachedTitleMeta(key, cached)?.let { return it }
         }
         if (fetchBudget <= 0) return null
         fetchBudget--
@@ -139,6 +134,7 @@ internal object WatchNextFeedPublisher {
             genres = meta.genres,
             releaseYear = meta.releaseInfo?.let(RELEASE_YEAR::find)?.value?.toIntOrNull(),
             logo = meta.logo,
+            summary = meta.description?.trim()?.takeIf { it.isNotBlank() },
         )
         return if (titleMeta.isEmpty) {
             emptyTitleMetaKeys.add(key)
@@ -147,6 +143,28 @@ internal object WatchNextFeedPublisher {
             titleMetaByKey[key] = titleMeta
             titleMeta
         }
+    }
+
+    /** The enrichment a free warm-cache read contributes; network fetches stay under the budget. */
+    private suspend fun peekCachedTitleMeta(parentMetaType: String, parentMetaId: String): WatchNextTitleMeta? {
+        val key = "$parentMetaType:$parentMetaId"
+        titleMetaByKey[key]?.let { return it }
+        if (key in emptyTitleMetaKeys) return null
+        return runCatching {
+            MetaDetailsRepository.cachedLightweightMetaForFeed(type = parentMetaType, id = parentMetaId)
+        }.getOrNull()?.let { cached -> cachedTitleMeta(key, cached) }
+    }
+
+    private fun cachedTitleMeta(key: String, cached: com.nuvio.app.features.details.MetaDetails): WatchNextTitleMeta? {
+        val titleMeta = WatchNextTitleMeta(
+            genres = cached.genres,
+            releaseYear = cached.releaseInfo?.let(RELEASE_YEAR::find)?.value?.toIntOrNull(),
+            logo = cached.logo,
+            summary = cached.description?.trim()?.takeIf { it.isNotBlank() },
+        )
+        if (titleMeta.isEmpty) return null
+        titleMetaByKey[key] = titleMeta
+        return titleMeta
     }
 
     /** `releaseInfo` is free text — bare year for some addons, a range or date for others. */

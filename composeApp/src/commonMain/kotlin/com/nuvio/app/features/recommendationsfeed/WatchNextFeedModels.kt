@@ -64,6 +64,11 @@ data class WatchNextCard(
     @SerialName("genres") val genres: List<String>? = null,
     @SerialName("releaseYear") val releaseYear: Int? = null,
     /**
+     * Short synopsis the consumer's hero may show (spec §3, additive optional — Android's short
+     * description, Stremio's description). Absent is normal; the consumer falls back to nothing.
+     */
+    @SerialName("summary") val summary: String? = null,
+    /**
      * The selection action: opening this URI must reach the content (spec §3). Any scheme is
      * conformant; Nuvio emits its own nuvio:// links.
      */

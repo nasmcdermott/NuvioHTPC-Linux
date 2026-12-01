@@ -34,13 +34,14 @@ internal const val WatchNextFeedCardCap = 20
 /** Genre labels attached to a card — the streaming rows show at most a few. */
 internal const val WatchNextFeedGenreCap = 3
 
-/** The enrichment a producer attaches to non-episode cards (genres, release year, logo). */
+/** The enrichment a producer attaches to non-episode cards (genres, release year, logo, summary). */
 data class WatchNextTitleMeta(
     val genres: List<String> = emptyList(),
     val releaseYear: Int? = null,
     val logo: String? = null,
+    val summary: String? = null,
 ) {
-    val isEmpty: Boolean get() = genres.isEmpty() && releaseYear == null && logo == null
+    val isEmpty: Boolean get() = genres.isEmpty() && releaseYear == null && logo == null && summary == null
 }
 
 /**
@@ -55,13 +56,26 @@ data class WatchNextTitleMeta(
  * Cards without episode coordinates (a season-level release alert with no seed episode) stay on
  * `nuvio://meta`, which fronts the series page.
  */
-internal fun List<CachedNextUpItem>.toWatchNextNextCards(): List<WatchNextCard> =
+internal suspend fun List<CachedNextUpItem>.toWatchNextNextCards(
+    /** Optional free-read enrichment for the hero's logo/summary; the cache costs no budget. */
+    metaFor: suspend (parentMetaType: String, parentMetaId: String) -> WatchNextTitleMeta? = { _, _ -> null },
+): List<WatchNextCard> =
     filter { it.hasAired }
         .sortedByDescending { it.sortTimestamp }
         .take(WatchNextFeedCardCap)
-        .map { it.toWatchNextNextCard() }
+        .map { it.toWatchNextNextCard(metaFor) }
 
-private fun CachedNextUpItem.toWatchNextNextCard(): WatchNextCard = WatchNextCard(
+private suspend fun CachedNextUpItem.toWatchNextNextCard(
+    metaFor: suspend (parentMetaType: String, parentMetaId: String) -> WatchNextTitleMeta?,
+): WatchNextCard {
+    // Episodes keep the season/episode line and skip enrichment (spec §3); non-episode next cards
+    // may still carry a logo/summary for the hero.
+    val titleMeta = if (contentType.equals("series", true) && season != null && episode != null) {
+        null
+    } else {
+        runCatching { metaFor(contentType, contentId) }.getOrNull()
+    }
+    return WatchNextCard(
     id = nextFeedCardId(),
     kind = if (isReleaseAlert || isNewSeasonRelease) WatchNextCardKind.NEW else WatchNextCardKind.NEXT,
     type = if (contentType.equals("series", true) && season != null && episode != null) {
@@ -87,8 +101,9 @@ private fun CachedNextUpItem.toWatchNextNextCard(): WatchNextCard = WatchNextCar
         poster = poster,
         thumb = episodeThumbnail ?: backdrop,
         background = backdrop,
-        logo = logo,
+        logo = logo ?: titleMeta?.logo,
     ),
+    summary = titleMeta?.summary,
     // Unstarted by definition: no position, unknown runtime until the title is opened.
     durationMs = null,
     lastEngagementAtMs = lastWatched.takeIf { it > 0L },
@@ -106,7 +121,8 @@ private fun CachedNextUpItem.toWatchNextNextCard(): WatchNextCard = WatchNextCar
     } else {
         buildMetaDeepLinkUrl(type = contentType, id = contentId)
     },
-)
+    )
+}
 
 private fun CachedNextUpItem.nextFeedCardId(): String {
     val suffix = if (season != null && episode != null) {
@@ -133,9 +149,11 @@ internal suspend fun buildWatchNextDocument(
     updatedAtMs: Long,
     metaFor: suspend (parentMetaType: String, parentMetaId: String) -> WatchNextTitleMeta? = { _, _ -> null },
     nextUp: List<CachedNextUpItem> = emptyList(),
+    /** The next cards' own enrichment; the publisher passes a cache-only free reader. */
+    nextMetaFor: suspend (parentMetaType: String, parentMetaId: String) -> WatchNextTitleMeta? = { _, _ -> null },
 ): WatchNextFeedDocument = WatchNextFeedDocument(
     updatedAtMs = updatedAtMs,
-    cards = nextUp.toWatchNextNextCards() + entries.toWatchNextCards(metaFor),
+    cards = nextUp.toWatchNextNextCards(nextMetaFor) + entries.toWatchNextCards(metaFor),
 )
 
 internal suspend fun List<WatchProgressEntry>.toWatchNextCards(
@@ -220,6 +238,7 @@ internal suspend fun WatchProgressEntry.toWatchNextCard(
             // title enrichment's (the warm lightweight cache keeps the hero's wordmark, free).
             logo = logo?.takeIf { it.isNotBlank() } ?: titleMeta?.logo,
         ),
+        summary = titleMeta?.summary,
         positionMs = lastPositionMs.coerceAtLeast(0L).takeIf { it > 0L },
         durationMs = durationMs.takeIf { it > 0L },
         lastEngagementAtMs = lastUpdatedEpochMs.takeIf { it > 0L },
