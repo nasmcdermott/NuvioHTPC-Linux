@@ -16,16 +16,15 @@
 
 [![Nuvio TV Mode Demo](https://img.youtube.com/vi/txiM8_y2aD8/maxresdefault.jpg)](https://youtu.be/txiM8_y2aD8)
 
-This fork is unaffiliated with the Nuvio team. Don't worry about the commit disparity, Nuvio's team makes many small commits while I bundle everything into a single release commit for simplicity as this is mostly a solo focused project. 
+This fork is unaffiliated with the Nuvio team, iamSlokker & UmbraProjects. Don't worry about the commit disparity, Nuvio's team makes many small commits while I bundle everything into a single release commit for simplicity as this is mostly a solo focused project. 
 
-Built off [Slokker's Linux fork](https://github.com/iamSlokker/NuvioDesktop-Linux) of [UmbraProject's NuvioHTPC](https://github.com/UmbraProjects/NuvioDesktop) version of [Nuvio Desktop](https://github.com/NuvioMedia/NuvioDesktop). It supports appimage, flatpack, debian and RPM. It's based on the nightly releases of this project. Sports page inspired by [homelessbrian's NuvioPlusIPTV](https://github.com/homelessbrian/NuvioPlusIPTV) Android TV fork and utilizes [their nuvio-data](https://github.com/homelessbrian/nuvio-data) SportsDB work to include 55 leagues in Linux. 
-
+Built off [Slokker's Linux fork](https://github.com/iamSlokker/NuvioDesktop-Linux) of [UmbraProject's NuvioHTPC](https://github.com/UmbraProjects/NuvioDesktop) version of [Nuvio Desktop](https://github.com/NuvioMedia/NuvioDesktop). It supports appimage, flatpack, debian and RPM. It's based on the nightly releases of this project. Sports page inspired by [homelessbrian's NuvioPlusIPTV](https://github.com/homelessbrian/NuvioPlusIPTV) Android TV fork and utilizes [their nuvio-data](https://github.com/homelessbrian/nuvio-data) SportsDB work to include 55 leagues in Linux. Additionally includes a VPN bind feature that uses homelessbrian's version for inspiration.
 Linux development status and redistribution gates are documented in the
 [final readiness report](docs/FINAL-READINESS-REPORT.md). See
 [Linux support and recovery](docs/linux-support-and-recovery.md) for actual
 X11/XWayland, hardware, package and service boundaries. The inherited feature
 overview below includes Windows-specific features; it is not a Linux parity or
-native HDR guarantee. DEB, Flatpak and AppImage development artifacts exist, but
+native HDR guarantee. DEB, RPM, Flatpak and AppImage development artifacts exist, but
 redistribution remains blocked by the documented source/rights/availability review.
 
 # Home Theatre features
@@ -33,7 +32,8 @@ redistribution remains blocked by the documented source/rights/availability revi
 * A brand new sports page with 55 leagues, live scores, play by plays, tables, and live IPTV/Nuvio addon integration.
 * QR login added
 * Tweaked hero UI, player UI
-* Mouse, keyboard or controller friendly TV Mode with full-screen navigation, adaptive hero, row-jump navigation, cast and award information. This applies across all panels, not just home.
+* VPN binding
+* Mouse, keyboard, remote or controller friendly TV Mode with full-screen navigation, adaptive hero, row-jump navigation, cast and award information. This applies across all panels, not just home.
 * Comprehensive controller and keyboard navigation support
 * Game Mode for browsing and launching your game library alongside your media.
 * IPTV from your own provider (Xtream Codes, Stalker portal or M3U) with a programme guide, favourites and an in-player channel switcher, based on Slokker's GoatTV (used with Permission).
@@ -201,7 +201,7 @@ This concludes the forks readme, anything beyond this point is from the official
 
 ## Upstream - About
 
-Nuvio Desktop is a media client for browsing metadata, managing collections and watch progress, downloading media, and playing streams from user-installed extensions or user-provided sources.
+Nuvio HTPC is a media client for browsing metadata, managing collections and watch progress, downloading media, and playing streams from user-installed extensions or user-provided sources.
 
 ## Upstream - Installation
 
@@ -211,7 +211,7 @@ Release packages are provided for supported desktop platforms:
 
 - Windows: MSI installer
 - macOS: DMG installer
-- Linux: DEB package, when available
+- Linux: DEB & RPM packages, when available
 
 ## Upstream - Development
 
