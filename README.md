@@ -99,6 +99,7 @@ The design of Nuvio HTPC is partly inspired by Nuvio TV and Stremio Kai.
 * Deigue, for pull requests and testing.
 * Slokker, for GoatTV (Live TV), translations, pull requests and the [Linux port](https://github.com/iamSlokker/NuvioDesktop-Linux).
 * Spyder, for many pull requests, mostly the Music tab, and YouTube features. 
+* This would not be possible without the help of DeepAI Code's free Deepseek/GLM models.
 
 ## Custom Hero Discovery Config & Badges
 
