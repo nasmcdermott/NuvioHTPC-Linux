@@ -494,6 +494,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -2681,6 +2682,10 @@ private fun MainAppContent(
     // but `openContinueWatching` is declared later in this scope, so the collector hands the entry
     // here and the effect beside it plays it.
     var pendingPlayEntry by remember { mutableStateOf<WatchProgressEntry?>(null) }
+    // fork:watch-next-feed — a play link whose episode has no stored progress yet (a §3 `next`
+    // card): the coordinates travel in the link, but the launch path lives below this scope, so
+    // the collector hands the link here and the effect beside the entry consumer starts it.
+    var pendingPlayLink by remember { mutableStateOf<AppDeepLink.Play?>(null) }
     // Session-scoped (survives tab switches, unlike Home-local state): the TV-Mode dismissal of the
     // continue-watching resume hero. Reset only when playback starts or the session ends.
     var continueWatchingHeroDismissed by remember { mutableStateOf(false) }
@@ -2827,7 +2832,14 @@ private fun MainAppContent(
                         // short wait for the still-loading progress store beats a dead link.
                         val entry = resolvePlayDeepLinkEntry(deepLink)
                         if (entry != null && entry.isResumable) {
+                            // Consumed by the effect beside openContinueWatching below — it can
+                            // see the play path, this collector cannot.
                             pendingPlayEntry = entry
+                        } else if (deepLink.startsUnstartedContent()) {
+                            // fork:watch-next-feed — explicit coordinates in the link (a §3 `next`
+                            // card) name an episode that has never played: start it directly rather
+                            // than falling back to the title page, which read to users as "broken".
+                            pendingPlayLink = deepLink
                         } else {
                             navController.navigate(DetailRoute(type = deepLink.type, id = deepLink.id)) {
                                 launchSingleTop = true
@@ -3678,6 +3690,46 @@ private fun MainAppContent(
                     forceReuseLastLink = forceReuseLastLink,
                 )
             }
+        }
+
+        // fork:watch-next-feed — plays a resolved `nuvio://play` entry (spec docs/watch-next-spec.md).
+        // The deep-link collector resolves the entry asynchronously and hands it here, because this
+        // effect sits below openContinueWatching's declaration and can call it: the entry then goes
+        // through the exact same path a Continue Watching card uses, so stream resolution, provider
+        // hints and the download preference all behave identically to an in-app selection.
+        LaunchedEffect(pendingPlayEntry) {
+            val entry = pendingPlayEntry ?: return@LaunchedEffect
+            pendingPlayEntry = null
+            openContinueWatching(entry.toContinueWatchingItem(), false, false)
+        }
+
+        // fork:watch-next-feed — starts the unstarted content a `nuvio://play` link names with
+        // explicit coordinates (a §3 `next` card's episode, or a movie). Same launcher an in-app
+        // Continue Watching or Next-Up selection uses, so stream resolution and provider behaviour
+        // are identical; artwork arrives through the ordinary opening prefetch behind playback.
+        LaunchedEffect(pendingPlayLink) {
+            val link = pendingPlayLink ?: return@LaunchedEffect
+            pendingPlayLink = null
+            val isSeries = link.type.equals("series", ignoreCase = true)
+            launchPlaybackWithDownloadPreference(
+                type = if (isSeries) "series" else link.type,
+                videoId = link.videoId ?: link.id,
+                parentMetaId = link.id,
+                parentMetaType = link.type,
+                title = link.title ?: link.id,
+                logo = null,
+                poster = null,
+                background = null,
+                seasonNumber = if (isSeries) link.seasonNumber else null,
+                episodeNumber = if (isSeries) link.episodeNumber else null,
+                episodeTitle = if (isSeries) link.title else null,
+                episodeThumbnail = null,
+                pauseDescription = null,
+                resumePositionMs = null,
+                resumeProgressFraction = null,
+                useAlternateBehavior = false,
+                startFromBeginning = false,
+            )
         }
 
         val onContinueWatchingClick: (ContinueWatchingItem) -> Unit = { item ->
@@ -9492,9 +9544,32 @@ internal fun barSearchScopeFor(tab: AppScreenTab): BarSearchScope = when (tab) {
 }
 
 /**
+ * fork:watch-next-feed — true when a `nuvio://play` link carries enough information to start
+ * content that has no stored progress: a series link with explicit season/episode coordinates, or
+ * a movie link (the movie itself is the playable video, so `video` falling back to `id` resolves).
+ * Anything else stays on the stored-progress-or-degrade path.
+ */
+private fun AppDeepLink.Play.startsUnstartedContent(): Boolean =
+    (type.equals("series", ignoreCase = true) && seasonNumber != null && episodeNumber != null) ||
+        type.equals("movie", ignoreCase = true)
+
+private const val PLAY_LINK_EARLY_WAIT_MS = 3_000L
+
+// The outer bound while the app is still launching. Home-ready normally falls well inside this;
+// the cap only guards a pathological startup so a dead link can never hang the resolve forever.
+private const val PLAY_LINK_STARTUP_WAIT_MS = 30_000L
+
+/**
  * Resolves a `nuvio://play` link against the stored progress: the hinted `video` first, then the
  * hinted `provider`, then the most recent session for the title. Null when nothing matches — the
  * deep-link collector degrades to opening the title page.
+ *
+ * fork:watch-next-feed — a row-launched cold start picks a card while the app is still loading:
+ * the progress store's decode is a heavy parallel warm step and a slow drive stretches it, so a
+ * short fixed window expired before the entries existed (proven live against the Bigscreen row).
+ * The wait is therefore two-phase: resolve the moment a matching entry lands, and only give up
+ * once the launch gate falls — home-ready, by which point the store has settled and the title
+ * page degrade costs nothing the user could have had sooner.
  */
 private suspend fun resolvePlayDeepLinkEntry(deepLink: AppDeepLink.Play): WatchProgressEntry? {
     WatchProgressRepository.ensureLoaded()
@@ -9502,9 +9577,21 @@ private suspend fun resolvePlayDeepLinkEntry(deepLink: AppDeepLink.Play): WatchP
         entry.parentMetaId.equals(deepLink.id, ignoreCase = true) &&
             entry.parentMetaType.equals(deepLink.type, ignoreCase = true)
     }
-    val state = withTimeoutOrNull(3_000L) {
+    val earlyState = withTimeoutOrNull(PLAY_LINK_EARLY_WAIT_MS) {
         WatchProgressRepository.uiState.first { state -> state.entries.any(linkMatches) }
-    } ?: WatchProgressRepository.uiState.value
+    }
+    if (earlyState == null) {
+        // Home-ready is a one-shot per process: on a warm start it has already fired and this
+        // returns at once, leaving the early window as the only wait.
+        withTimeoutOrNull(PLAY_LINK_STARTUP_WAIT_MS) {
+            suspendCancellableCoroutine { continuation ->
+                com.nuvio.app.core.build.StartupReadySignal.onHomeReady {
+                    if (continuation.isActive) continuation.resume(Unit) {}
+                }
+            }
+        }
+    }
+    val state = earlyState ?: WatchProgressRepository.uiState.value
     val matches = state.entries.filter(linkMatches)
     if (matches.isEmpty()) return null
     val byVideo = deepLink.videoId
