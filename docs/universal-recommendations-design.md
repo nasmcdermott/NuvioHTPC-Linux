@@ -177,7 +177,9 @@ now-playing, mDNS cross-machine auth.
 The Bigscreen shell runs the row in a Waydroid Android TV container on the same machine, which
 surfaced three routes for putting a *second* producer's cards (the upstream Android Nuvio app,
 `com.nuvio.livetv`) into the same home rows. None change spec v1; they are recorded here because
-the decision spans repos:
+the decision spans repos. Finalized on the consumer side 2026-11-30 (their
+`docs/waydroid-leanback-bridge.md`, commit d89b582, which carries the TvProvider column → spec v1
+mapping): route A is the decided generic path, route B the Nuvio fast path, sequenced B first.
 
 - **Route B — the Android app pushes its doc (recorded, not implemented here).** The container can
   reach the host over its NAT gateway, so the Android Nuvio could POST its watch-next doc straight
@@ -195,9 +197,13 @@ the decision spans repos:
   container-side announcement would pair with it.
 - **Routes A/C (privileged bridge APK, host-side root DB reader)** need `waydroid shell` root or
   per-poll sudo, `adb root` is blocked upstream (Waydroid issue #1015), the container `tv.db` is
-  uid-locked host-side, and this Android 16 image's `adb cmd content` binder path is broken. A
-  generic bridge that maps `watch_next_programs` to spec v1 remains interesting for *every*
-  Android TV app at once, but it is a separate project, not a Nuvio feature.
+  uid-locked host-side, and this Android 16 image's `adb cmd content` binder path is broken. Route
+  A — a privileged bridge APK shipped as priv-app via system overlay, reading every app's
+  `watch_next_programs`, mapping to spec v1 (provider slug `waydroid`, card ids
+  `waydroid:<package>:<id>`), POSTing to the Bigscreen HTTP endpoint over the container→host NAT
+  with a launch-relay endpoint for deep links — is now the consumer's decided generic path, owned
+  and built on their side; the one-time sudo overlay wizard is theirs too. Unknown fields stay
+  non-fatal per spec §4. Nothing is needed from this repo.
 
 ## Why this stays mergeable with upstream
 
