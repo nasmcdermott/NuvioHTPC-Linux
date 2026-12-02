@@ -127,7 +127,7 @@ recommended. Unknown fields are non-fatal (§4).
 | `title` | string | Display title. For episodes, the episode title; `series.title` carries the show name. | Android `Title` |
 | `ids` | object | Provider-prefixed portable ids (`imdb`, `tmdb`, `tvdb`, producer-defined keys allowed). The cross-feed dedup key. | Plex `Guid` `imdb://tt…` |
 | `series`, `episode` | objects | Up-next linkage. Consumers should show at most one card per `series.id` per feed (§5). | Android's one-episode-per-series rule |
-| `artwork` | object | `poster` (2:3 portrait), `thumb` (16:9 landscape still), `background` (16:9 backdrop), `logo` (transparent wordmark for a hero that displays media logos — absent is normal; the card's title text is the fallback). Absent artwork is normal; consumers need a fallback tile. | Android `PosterArtUri` + aspect; Stremio `poster`; Nuvio/Jellyfin clear-art `logo` |
+| `artwork` | object | `poster` (2:3 portrait), `thumb` (16:9 landscape still), `background` (16:9 backdrop), `logo` (transparent wordmark for a hero that displays media logos — for `episode` cards this SHOULD be the **series'** title treatment, since the hero shows the show over the still; absent is normal; the card's title text is the fallback). Absent artwork is normal; consumers need a fallback tile. | Android `PosterArtUri` + aspect; Stremio `poster`; Nuvio/Jellyfin clear-art `logo` |
 | `positionMs`, `durationMs` | integers | Resume point and total runtime, **milliseconds**. Progress bar = position/duration. `positionMs ≥ durationMs` (completed) SHOULD not be published; consumers must tolerate it (treat as fully watched or skip, never crash). Absent position with present duration = unstarted/`next`. | Plex `viewOffset`; Fire TV (ms); Kodi is seconds, Jellyfin ticks — consumers convert |
 | `lastEngagementAtMs` | integer | When the user last engaged. Consumers sort rows by this, descending. | Android `LastEngagementTimeUtcMillis` |
 | `deepLink` | string | **The selection action**: opening this URI must reach the content, playing at `positionMs` where the scheme supports a time hint. Any scheme is conformant — `nuvio://…`, `plex://…`, or an `https://` web-player URL. No registration is implied beyond what the target platform already provides. For an unstarted episode (`next`/`new`, no `positionMs`) a `nuvio://play` link carries explicit `season`/`episode` coordinates so the target plays that episode directly instead of degrading to the title page (§7 changelog, 2026-11-30). | Android `INTENT_URI` (replayed on selection) |
@@ -195,6 +195,12 @@ degrades gracefully with empty/absent feeds.
   fixtures; consumer builds against the published fixtures without needing a runnable Nuvio).
 
 ### Change log
+
+- 2026-12-01 — §3 amended: `artwork.logo` for `episode` cards is the **series'** title treatment
+  (the hero shows the show's wordmark over the episode still), sourced by the reference producer
+  from the same TMDB images endpoint its own hero uses (`movie|tv/{id}/images`,
+  `include_image_language=en,null`, best logo by language en → neutral → any), with the warm meta
+  cache answering free first. Episode cards still carry no `genres`/`releaseYear`/`summary`.
 
 - 2026-12-01 — §3 amended: `provider` gained optional `icon` (icon-theme name or https URL) so a
   consumer's source badge resolves without guessing from `provider.name`, which is blank on cards

@@ -78,10 +78,17 @@ private suspend fun CachedNextUpItem.toWatchNextNextCard(
 ): WatchNextCard {
     // Episodes keep the season/episode line and skip enrichment (spec §3); non-episode next cards
     // may still carry a logo/summary for the hero.
-    val titleMeta = if (contentType.equals("series", true) && season != null && episode != null) {
+    val isEpisode = contentType.equals("series", true) && season != null && episode != null
+    val titleMeta = if (isEpisode) {
         null
     } else {
         runCatching { metaFor(contentType, contentId) }.getOrNull()
+    }
+    // Episode cards still carry the hero's wordmark — the series' logo (spec §3, 2026-12-01).
+    val seriesLogo = if (isEpisode) {
+        runCatching { metaFor("series", contentId) }.getOrNull()?.logo
+    } else {
+        null
     }
     return WatchNextCard(
     id = nextFeedCardId(),
@@ -109,7 +116,7 @@ private suspend fun CachedNextUpItem.toWatchNextNextCard(
         poster = poster,
         thumb = episodeThumbnail ?: backdrop,
         background = backdrop,
-        logo = logo ?: titleMeta?.logo,
+        logo = logo ?: titleMeta?.logo ?: seriesLogo,
     ),
     summary = titleMeta?.summary,
     // Unstarted by definition: no position, unknown runtime until the title is opened.
@@ -217,6 +224,15 @@ internal suspend fun WatchProgressEntry.toWatchNextCard(
     } else {
         metaFor(parentMetaType, parentMetaId)
     }
+    // Episode cards still carry the hero's wordmark — the SERIES' logo (spec §3, 2026-12-01):
+    // the hero shows the show's title treatment over the still, and the lookup rides the same
+    // enrichment the series' own card would use. Only the logo is taken; genres/year/summary
+    // stay off episodes.
+    val seriesLogo = if (cardType == WatchNextCardType.EPISODE) {
+        metaFor(parentMetaType, parentMetaId)?.logo
+    } else {
+        null
+    }
     return WatchNextCard(
         id = feedCardId(),
         kind = WatchNextCardKind.CONTINUE,
@@ -244,8 +260,9 @@ internal suspend fun WatchProgressEntry.toWatchNextCard(
             thumb = episodeThumbnail ?: background,
             background = background,
             // The entry's logo when the Continue Watching enrichment carried one; otherwise the
-            // title enrichment's (the warm lightweight cache keeps the hero's wordmark, free).
-            logo = logo?.takeIf { it.isNotBlank() } ?: titleMeta?.logo,
+            // title enrichment's (the warm lightweight cache keeps the hero's wordmark, free);
+            // episode cards take the series' logo from the series' own enrichment.
+            logo = logo?.takeIf { it.isNotBlank() } ?: titleMeta?.logo ?: seriesLogo,
         ),
         summary = titleMeta?.summary,
         positionMs = lastPositionMs.coerceAtLeast(0L).takeIf { it > 0L },

@@ -116,39 +116,64 @@ internal object WatchNextFeedPublisher {
         val key = "$parentMetaType:$parentMetaId"
         titleMetaByKey[key]?.let { return it }
         if (key in emptyTitleMetaKeys) return null
-        runCatching {
+        val fromCache = runCatching {
             MetaDetailsRepository.cachedLightweightMetaForFeed(type = parentMetaType, id = parentMetaId)
-        }.getOrNull()?.let { cached ->
-            cachedTitleMeta(key, cached)?.let { return it }
-        }
+        }.getOrNull()?.let { cached -> cachedTitleMeta(key, cached) }
+        if (fromCache != null && fromCache.logo != null) return fromCache
         // The first publish races the addon load: no enabled addon claims meta yet, so a fetch
         // here would answer null without ever reaching the network — and remembering that miss
         // poisoned every later cycle (live 2026-12-01: hours of publishes, zero enrichment, no
         // fetch ever logged). Not ready is a retry, not a miss: no budget, no negative cache.
-        if (!MetaDetailsRepository.hasMetaManifestsFor(parentMetaType, parentMetaId)) return null
-        if (fetchBudget <= 0) return null
+        if (!MetaDetailsRepository.hasMetaManifestsFor(parentMetaType, parentMetaId)) return fromCache
+        if (fetchBudget <= 0) return fromCache
         fetchBudget--
-        val meta = runCatching {
-            MetaDetailsRepository.fetch(type = parentMetaType, id = parentMetaId, enrichTmdb = true, background = true)
-        }.getOrNull()
-        if (meta == null) {
-            emptyTitleMetaKeys.add(key)
-            return null
+        if (fromCache == null) {
+            val meta = runCatching {
+                MetaDetailsRepository.fetch(type = parentMetaType, id = parentMetaId, enrichTmdb = true, background = true)
+            }.getOrNull()
+            if (meta != null) {
+                val titleMeta = WatchNextTitleMeta(
+                    genres = meta.genres,
+                    releaseYear = meta.releaseInfo?.let(RELEASE_YEAR::find)?.value?.toIntOrNull(),
+                    logo = meta.logo,
+                    summary = meta.description?.trim()?.takeIf { it.isNotBlank() },
+                )
+                if (!titleMeta.isEmpty) {
+                    // The row's hero shows the wordmark, so a full meta without one gets the
+                    // TMDB images endpoint's pick (the same source the app's own hero uses;
+                    // the service caches per item) before the title is remembered complete.
+                    val merged = if (titleMeta.logo == null) {
+                        titleMeta.copy(logo = heroLogo(parentMetaType, parentMetaId))
+                    } else {
+                        titleMeta
+                    }
+                    if (!merged.isEmpty) {
+                        titleMetaByKey[key] = merged
+                        return merged
+                    }
+                }
+                emptyTitleMetaKeys.add(key)
+                return null
+            }
         }
-        val titleMeta = WatchNextTitleMeta(
-            genres = meta.genres,
-            releaseYear = meta.releaseInfo?.let(RELEASE_YEAR::find)?.value?.toIntOrNull(),
-            logo = meta.logo,
-            summary = meta.description?.trim()?.takeIf { it.isNotBlank() },
-        )
-        return if (titleMeta.isEmpty) {
-            emptyTitleMetaKeys.add(key)
-            null
-        } else {
-            titleMetaByKey[key] = titleMeta
-            titleMeta
+        // The cache had something without a wordmark (or the fetch failed): fill just the logo
+        // from the hero service; the cached genres/year/summary stand.
+        val heroLogo = heroLogo(parentMetaType, parentMetaId)
+        if (fromCache != null) {
+            val merged = if (heroLogo == null) fromCache else fromCache.copy(logo = heroLogo)
+            titleMetaByKey[key] = merged
+            return merged
         }
+        emptyTitleMetaKeys.add(key)
+        return null
     }
+
+    /** The TMDB images endpoint's logo pick — null without a TMDB key or a resolvable id; the
+     *  service caches per item, so a repeat title costs nothing. */
+    private suspend fun heroLogo(parentMetaType: String, parentMetaId: String): String? =
+        runCatching {
+            com.nuvio.app.features.tmdb.TmdbHeroImageService.fetch(type = parentMetaType, id = parentMetaId)?.logo
+        }.getOrNull()?.takeIf { it.isNotBlank() }
 
     /** The enrichment a free warm-cache read contributes; network fetches stay under the budget. */
     private suspend fun peekCachedTitleMeta(parentMetaType: String, parentMetaId: String): WatchNextTitleMeta? {

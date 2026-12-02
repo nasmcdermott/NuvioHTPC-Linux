@@ -143,17 +143,25 @@ class WatchNextFeedPolicyTest {
     }
 
     @Test
-    fun `episode cards are not enriched - their label is the season and episode`() = kotlinx.coroutines.runBlocking {
-        var enrichmentCalls = 0
+    fun `episode cards are not labelled - their label is the season and episode`() = kotlinx.coroutines.runBlocking {
+        // The series-logo lookup (spec §3, 2026-12-01) consults the enrichment for the SERIES the
+        // episode belongs to — the same cached/budgeted lookup the series' own card uses — but
+        // only the logo may reach the card: genres/year/summary would break the S/E subtitle.
+        var lookedUpKeys = mutableListOf<String>()
         val card = listOf(
             entry(
                 videoId = "v", parentMetaId = "tt0944947", parentType = "series",
                 seasonNumber = 2, episodeNumber = 5,
             ),
-        ).toWatchNextCards { _, _ -> enrichmentCalls++; WatchNextTitleMeta(genres = listOf("Drama")) }.single()
-        assertEquals(0, enrichmentCalls)
+        ).toWatchNextCards { type, id ->
+            lookedUpKeys.add("$type:$id")
+            WatchNextTitleMeta(genres = listOf("Drama"), logo = "series-logo")
+        }.single()
+        assertEquals(listOf("series:tt0944947"), lookedUpKeys)
+        assertEquals("series-logo", card.artwork?.logo)
         assertNull(card.genres)
         assertNull(card.releaseYear)
+        assertNull(card.summary)
     }
 
     @Test
@@ -373,6 +381,51 @@ class WatchNextFeedPolicyTest {
         ).single()
         assertEquals("enriched-logo-url", enriched.artwork?.logo)
         assertEquals("enriched summary", enriched.summary)
+    }
+
+    @Test
+    fun `episode cards carry the series logo but none of the title labelling`() = kotlinx.coroutines.runBlocking {
+        val card = listOf(
+            entry(
+                videoId = "tt1520181:2:5",
+                parentMetaId = "tt1520181",
+                parentType = "series",
+                seasonNumber = 2,
+                episodeNumber = 5,
+                episodeTitle = "The Red Dragon and the Gold",
+            ),
+        ).toWatchNextCards(
+            // The lookup rides the series' own enrichment; the mapper must take ONLY the logo —
+            // genres/year/summary on an episode card break the consumer's S/E subtitle rule.
+            metaFor = { _, _ ->
+                WatchNextTitleMeta(genres = listOf("Drama"), releaseYear = 2022, logo = "series-logo", summary = "series summary")
+            },
+        ).single()
+        // spec §3 artwork.logo (2026-12-01): an episode card's logo is the series' title treatment.
+        assertEquals("series-logo", card.artwork?.logo)
+        assertNull(card.genres)
+        assertNull(card.releaseYear)
+        assertNull(card.summary)
+    }
+
+    @Test
+    fun `next episode cards carry the series logo from the free reader`() = kotlinx.coroutines.runBlocking {
+        val card = buildWatchNextDocument(
+            entries = emptyList(),
+            updatedAtMs = 1L,
+            nextUp = listOf(
+                CachedNextUpItem(
+                    contentId = "tt1375666", contentType = "series", name = "South Park",
+                    videoId = "sp-s29e07", season = 29, episode = 7, episodeTitle = "City Endings",
+                    hasAired = true, lastWatched = 50L, sortTimestamp = 50L,
+                ),
+            ),
+            nextMetaFor = { type, id ->
+                if (type == "series" && id == "tt1375666") WatchNextTitleMeta(logo = "series-logo") else null
+            },
+        ).cards.single()
+        assertEquals("series-logo", card.artwork?.logo)
+        assertNull(card.summary)
     }
 
     @Test
