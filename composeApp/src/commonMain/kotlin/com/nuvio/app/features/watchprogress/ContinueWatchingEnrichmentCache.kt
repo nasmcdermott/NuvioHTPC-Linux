@@ -52,6 +52,29 @@ data class CachedInProgressItem(
     val progressPercent: Float? = null,
 )
 
+/** The row aggregate's per-entry capture, shared by the two savers: HomeScreen's row-effects
+ *  save (the authority for nextUp resolution and the UI's own filters) and the point-of-truth
+ *  refresher that persists on every progress commit (quit-from-player, deep-link playback and
+ *  crashes never render Home). */
+internal fun WatchProgressEntry.toCachedInProgressItem() = CachedInProgressItem(
+    contentId = parentMetaId,
+    contentType = contentType,
+    name = title,
+    poster = poster,
+    backdrop = background,
+    logo = logo,
+    videoId = videoId,
+    season = seasonNumber,
+    episode = episodeNumber,
+    episodeTitle = episodeTitle,
+    episodeThumbnail = episodeThumbnail,
+    pauseDescription = pauseDescription,
+    position = lastPositionMs,
+    duration = durationMs,
+    lastWatched = lastUpdatedEpochMs,
+    progressPercent = progressPercent,
+)
+
 @Serializable
 private data class CachedEnrichmentPayload(
     val nextUp: List<CachedNextUpItem> = emptyList(),
@@ -125,7 +148,7 @@ internal object ContinueWatchingEnrichmentCache {
         nextUp: List<CachedNextUpItem>,
         inProgress: List<CachedInProgressItem>,
         force: Boolean = false,
-    ) {
+    ) = synchronized(saveLock) {
         val payload = CachedEnrichmentPayload(nextUp = nextUp, inProgress = inProgress)
         val payloadHash = payload.hashCode()
         if (!force && lastPayloadHash == payloadHash) {
@@ -142,6 +165,10 @@ internal object ContinueWatchingEnrichmentCache {
         snapshotVersionFlow.value += 1
     }
 
+    // HomeScreen saves from the UI thread, the point-of-truth refresher from its own background
+    // thread; the hash check and write must not interleave.
+    private val saveLock = Any()
+
     private val snapshotVersionFlow = MutableStateFlow(0L)
 
     /** Bumped on every actually-changed snapshot save. The Watch-Next feed publisher collects
@@ -149,7 +176,7 @@ internal object ContinueWatchingEnrichmentCache {
      *  aggregate the row renders instead of re-deriving one from raw progress entries. */
     val snapshotVersion: StateFlow<Long> = snapshotVersionFlow.asStateFlow()
 
-    fun clearAll() {
+    fun clearAll() = synchronized(saveLock) {
         NextUpNoCardCache.clear()
         ContinueWatchingEnrichmentStorage.removePayload(ProfileScopedKey.of(storageKey))
         ContinueWatchingEnrichmentStorage.removePayload(ProfileScopedKey.of(artworkRefreshAtKey))

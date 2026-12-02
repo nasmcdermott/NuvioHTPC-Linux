@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.features.watchprogress.NextUpNoCardCache
+import com.nuvio.app.features.watchprogress.toCachedInProgressItem
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -6760,26 +6761,9 @@ private fun saveContinueWatchingSnapshots(
             isNewSeasonRelease = item.isNewSeasonRelease,
         )
     }
-    val inProgressCache = visibleContinueWatchingEntries.map { entry ->
-        CachedInProgressItem(
-            contentId = entry.parentMetaId,
-            contentType = entry.contentType,
-            name = entry.title,
-            poster = entry.poster,
-            backdrop = entry.background,
-            logo = entry.logo,
-            videoId = entry.videoId,
-            season = entry.seasonNumber,
-            episode = entry.episodeNumber,
-            episodeTitle = entry.episodeTitle,
-            episodeThumbnail = entry.episodeThumbnail,
-            pauseDescription = entry.pauseDescription,
-            position = entry.lastPositionMs,
-            duration = entry.durationMs,
-            lastWatched = entry.lastUpdatedEpochMs,
-            progressPercent = entry.progressPercent,
-        )
-    }
+    val inProgressCache = visibleContinueWatchingEntries.map(
+        WatchProgressEntry::toCachedInProgressItem,
+    )
     ContinueWatchingEnrichmentCache.saveSnapshots(
         nextUp = nextUpCache,
         inProgress = inProgressCache,

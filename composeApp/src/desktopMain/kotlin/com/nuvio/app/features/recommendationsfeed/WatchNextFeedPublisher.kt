@@ -9,7 +9,11 @@ import com.nuvio.app.features.recommendationsfeed.toWatchNextNextCards
 import com.nuvio.app.features.watchprogress.CachedInProgressItem
 import com.nuvio.app.features.watchprogress.CachedNextUpItem
 import com.nuvio.app.features.watchprogress.ContinueWatchingEnrichmentCache
+import com.nuvio.app.features.watchprogress.ContinueWatchingSnapshotRefresher
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
+import com.nuvio.app.features.watchprogress.WatchProgressRepository
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Path
@@ -45,6 +49,7 @@ internal object WatchNextFeedPublisher {
     fun startInBackground(directory: Path = WatchNextFeedFile.defaultDirectory()) {
         if (started) return
         started = true
+        ContinueWatchingSnapshotRefresher.installExitFlush()
         thread(isDaemon = true, name = "watch-next-feed") {
             runBlocking {
                 try {
@@ -55,8 +60,21 @@ internal object WatchNextFeedPublisher {
                     // from the row the user actually sees. The StateFlow's initial emission also
                     // publishes the last persisted rows on cold start, before Home has saved
                     // anything this session.
-                    ContinueWatchingEnrichmentCache.snapshotVersion.collect {
-                        publishRow(directory)
+                    coroutineScope {
+                        // The point-of-truth saver: every progress commit recomputes the row's
+                        // in-progress aggregate and persists it (hash-gated), so quit-from-player,
+                        // deep-link straight-to-playback and crashes never leave the persisted
+                        // row stale — and the commit republishes through the version bump below.
+                        launch {
+                            WatchProgressRepository.uiState.collect { state ->
+                                ContinueWatchingSnapshotRefresher.refreshFromProgressState(state.entries)
+                            }
+                        }
+                        launch {
+                            ContinueWatchingEnrichmentCache.snapshotVersion.collect {
+                                publishRow(directory)
+                            }
+                        }
                     }
                 } catch (failure: Exception) {
                     log.e(failure) { "Watch-Next feed collector stopped" }
