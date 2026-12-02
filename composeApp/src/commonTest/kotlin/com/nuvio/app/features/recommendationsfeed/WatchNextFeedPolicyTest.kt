@@ -15,18 +15,24 @@ import kotlin.test.assertTrue
 class WatchNextFeedPolicyTest {
 
     @Test
-    fun `two minute rule - an entry under two minutes of playback is not a card`() = kotlinx.coroutines.runBlocking {
-        val cards = listOf(entry(videoId = "v", lastPositionMs = 119_999L, progressPercent = null)).toWatchNextCards()
-        assertTrue(cards.isEmpty())
-    }
-
-    @Test
-    fun `two minute rule - percent progress stands in when no position exists`() = kotlinx.coroutines.runBlocking {
+    fun `barely-started progress stays a card - the row aggregate is mirrored, not re-filtered`() = kotlinx.coroutines.runBlocking {
+        // spec §5 (2026-12-02): the producer MAY keep a minimum-engagement floor, but the
+        // reference default mirrors its own continue row, which keeps barely-started progress.
+        // Live: a 66-second episode (1.97% of 3367s) sat in Nuvio's row while the feed had no
+        // card for the series — the old 120s/2% floor dropped it by a hair and shifted every
+        // card below it.
         val cards = listOf(
-            entry(videoId = "movie-1", lastPositionMs = 0L, progressPercent = 2f),
-            entry(videoId = "movie-2", lastPositionMs = 0L, progressPercent = 1.9f),
+            entry(
+                videoId = "d-girl", lastPositionMs = 66_000L, durationMs = 3_367_000L,
+                lastUpdatedEpochMs = 20L,
+            ),
+            entry(videoId = "no-position", lastPositionMs = 0L, progressPercent = 1.9f, lastUpdatedEpochMs = 10L),
+            entry(videoId = "under-two-minutes", lastPositionMs = 119_999L, progressPercent = null, lastUpdatedEpochMs = 5L),
         ).toWatchNextCards()
-        assertEquals(listOf("nuvio:movie-1"), cards.map { it.id })
+        assertEquals(
+            listOf("nuvio:d-girl", "nuvio:no-position", "nuvio:under-two-minutes"),
+            cards.map { it.id },
+        )
     }
 
     @Test
@@ -39,7 +45,11 @@ class WatchNextFeedPolicyTest {
     }
 
     @Test
-    fun `one episode per series - the newest session of a show wins`() = kotlinx.coroutines.runBlocking {
+    fun `cards mirror the row aggregate one to one - same entries, same order`() = kotlinx.coroutines.runBlocking {
+        // spec §5 (2026-12-02): the row's machinery already collapsed per series and ordered the
+        // aggregate; the producer re-collapsing (keeping the max) re-decided what the row shows —
+        // live: a finished series' older still-incomplete episode stood in for its next-up seed.
+        // The policy now passes the aggregate through unchanged.
         val cards = listOf(
             entry(
                 videoId = "s1:e3", parentMetaId = "tt1", seasonNumber = 1, episodeNumber = 3,
@@ -54,17 +64,17 @@ class WatchNextFeedPolicyTest {
                 lastUpdatedEpochMs = 150L,
             ),
         ).toWatchNextCards()
-        assertEquals(listOf("nuvio:tt1:S01E05", "nuvio:tt2:S02E01"), cards.map { it.id })
+        assertEquals(listOf("nuvio:tt1:S01E03", "nuvio:tt1:S01E05", "nuvio:tt2:S02E01"), cards.map { it.id })
     }
 
     @Test
-    fun `row order is last engagement, newest first`() = kotlinx.coroutines.runBlocking {
+    fun `row order is preserved as given`() = kotlinx.coroutines.runBlocking {
         val cards = listOf(
             entry(videoId = "a", lastUpdatedEpochMs = 100L),
             entry(videoId = "b", lastUpdatedEpochMs = 300L),
             entry(videoId = "c", lastUpdatedEpochMs = 200L),
         ).toWatchNextCards()
-        assertEquals(listOf("nuvio:b", "nuvio:c", "nuvio:a"), cards.map { it.id })
+        assertEquals(listOf("nuvio:a", "nuvio:b", "nuvio:c"), cards.map { it.id })
     }
 
     @Test
@@ -327,13 +337,16 @@ class WatchNextFeedPolicyTest {
     }
 
     @Test
-    fun `card cap keeps the newest when the library has more`() = kotlinx.coroutines.runBlocking {
+    fun `card cap keeps the head of the row aggregate`() = kotlinx.coroutines.runBlocking {
+        // The aggregate arrives row-ordered (newest first); the cap truncates the tail, keeping
+        // the row's head — it no longer re-sorts (spec §5, 2026-12-02).
         val entries = (1..30).map { index ->
             entry(videoId = "m$index", parentMetaId = "tt$index", lastUpdatedEpochMs = index.toLong())
         }
         val cards = entries.toWatchNextCards()
         assertEquals(WatchNextFeedCardCap, cards.size)
-        assertEquals("nuvio:tt30", cards.first().id)
+        assertEquals("nuvio:tt1", cards.first().id)
+        assertEquals("nuvio:tt20", cards.last().id)
     }
 
     private fun entry(

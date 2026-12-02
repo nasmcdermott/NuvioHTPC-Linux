@@ -139,7 +139,15 @@ internal object ContinueWatchingEnrichmentCache {
         ContinueWatchingEnrichmentStorage.savePayload(key, encoded)
         lastPayloadHash = payloadHash
         warmed = key to payload
+        snapshotVersionFlow.value += 1
     }
+
+    private val snapshotVersionFlow = MutableStateFlow(0L)
+
+    /** Bumped on every actually-changed snapshot save. The Watch-Next feed publisher collects
+     *  this so its publishes follow exactly the saves the Home row performs — consuming the same
+     *  aggregate the row renders instead of re-deriving one from raw progress entries. */
+    val snapshotVersion: StateFlow<Long> = snapshotVersionFlow.asStateFlow()
 
     fun clearAll() {
         NextUpNoCardCache.clear()

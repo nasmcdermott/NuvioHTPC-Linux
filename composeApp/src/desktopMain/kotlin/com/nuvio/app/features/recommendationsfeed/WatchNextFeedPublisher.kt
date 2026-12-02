@@ -6,11 +6,10 @@ import com.nuvio.app.core.storage.ProfileScopedKey
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.recommendationsfeed.WatchNextTitleMeta
 import com.nuvio.app.features.recommendationsfeed.toWatchNextNextCards
+import com.nuvio.app.features.watchprogress.CachedInProgressItem
 import com.nuvio.app.features.watchprogress.CachedNextUpItem
 import com.nuvio.app.features.watchprogress.ContinueWatchingEnrichmentCache
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
-import com.nuvio.app.features.watchprogress.WatchProgressRepository
-import com.nuvio.app.features.watchprogress.continueWatchingEntries
 import kotlinx.serialization.encodeToString
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Path
@@ -49,8 +48,15 @@ internal object WatchNextFeedPublisher {
         thread(isDaemon = true, name = "watch-next-feed") {
             runBlocking {
                 try {
-                    WatchProgressRepository.uiState.collect { state ->
-                        publish(state.entries, directory)
+                    // spec §5 (2026-12-02): the publisher consumes the SAME aggregate the Home
+                    // row renders — the row's own snapshot cache (visibleContinueWatchingEntries
+                    // + the row's nextUp, saved by HomeScreen's row effects) — not a
+                    // re-derivation from raw progress entries with its own gates, which diverged
+                    // from the row the user actually sees. The StateFlow's initial emission also
+                    // publishes the last persisted rows on cold start, before Home has saved
+                    // anything this session.
+                    ContinueWatchingEnrichmentCache.snapshotVersion.collect {
+                        publishRow(directory)
                     }
                 } catch (failure: Exception) {
                     log.e(failure) { "Watch-Next feed collector stopped" }
@@ -63,17 +69,49 @@ internal object WatchNextFeedPublisher {
      *  rest filled in on later republishes as the cache warms. */
     private const val MetaFetchBudgetPerCycle = 3
 
-    internal suspend fun publish(entries: List<WatchProgressEntry>, directory: Path) {
+    internal suspend fun publishRow(directory: Path) {
+        val (nextUp, inProgress) = ContinueWatchingEnrichmentCache.getSnapshots()
+        publish(
+            entries = inProgress.map { it.toProgressEntry() },
+            nextUp = nextUp,
+            directory = directory,
+        )
+    }
+
+    /** The row aggregate's snapshot IS a progress entry for card purposes: same fields the row
+     *  rendered. It never carries the stream provider (the consumer badge resolves from the
+     *  producer icon, spec §3) and carries no completion flag — the row already dropped
+     *  completed entries before saving. */
+    private fun CachedInProgressItem.toProgressEntry() = WatchProgressEntry(
+        contentType = contentType,
+        parentMetaId = contentId,
+        parentMetaType = contentType,
+        videoId = videoId,
+        title = name,
+        logo = logo,
+        poster = poster,
+        background = backdrop,
+        seasonNumber = season,
+        episodeNumber = episode,
+        episodeTitle = episodeTitle,
+        episodeThumbnail = episodeThumbnail,
+        lastPositionMs = position,
+        durationMs = duration,
+        lastUpdatedEpochMs = lastWatched,
+        progressPercent = progressPercent,
+    )
+
+    internal suspend fun publish(
+        entries: List<WatchProgressEntry>,
+        nextUp: List<CachedNextUpItem>,
+        directory: Path,
+    ) {
         runCatching {
             fetchBudget = MetaFetchBudgetPerCycle
-            // Next-Up cards come from the same enrichment cache the Home row reads (spec §3):
-            // `next`/`new` kinds, already one-per-series. The consumer's kind-split row populates
-            // from them unchanged.
-            val nextUp = runCatching {
-                ContinueWatchingEnrichmentCache.getNextUpSnapshot()
-            }.getOrDefault(emptyList())
+            // The entries ARE the row aggregate (snapshot order); the policy no longer
+            // re-aggregates (spec §5, 2026-12-02).
             val document = buildWatchNextDocument(
-                entries = entries.continueWatchingEntries(),
+                entries = entries,
                 updatedAtMs = Instant.now().toEpochMilli(),
                 metaFor = ::lookupTitleMeta,
                 nextUp = nextUp,

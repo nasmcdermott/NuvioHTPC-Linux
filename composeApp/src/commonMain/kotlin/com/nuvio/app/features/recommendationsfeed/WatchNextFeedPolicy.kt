@@ -22,12 +22,6 @@ import kotlinx.serialization.json.Json
  * implementation of the same decision, so it is deferred rather than copied.
  */
 
-/** Android TV's engagement floor: under two minutes of playback, an episode is not a card (§5). */
-internal const val WatchNextFeedMinEngagementMs = 120_000L
-
-/** Percent floor for sources that record progress without a position (e.g. tracker playback). */
-internal const val WatchNextFeedMinEngagementPercent = 2f
-
 /** Row cap — a feed is a row, not the whole library. */
 internal const val WatchNextFeedCardCap = 20
 
@@ -183,12 +177,17 @@ internal suspend fun buildWatchNextDocument(
 internal suspend fun List<WatchProgressEntry>.toWatchNextCards(
     metaFor: suspend (parentMetaType: String, parentMetaId: String) -> WatchNextTitleMeta? = { _, _ -> null },
 ): List<WatchNextCard> {
-    val eligible = filter { it.isFeedEligible() }
-    val onePerSeries = eligible
-        .groupBy { it.feedSeriesKey() }
-        .flatMap { (_, group) -> listOf(group.maxBy { it.lastUpdatedEpochMs }) }
-    return onePerSeries
-        .sortedByDescending { it.lastUpdatedEpochMs }
+    // spec §5 (2026-12-02): the cards mirror the producer's own continue row's aggregate 1:1 —
+    // the same entries in the same order. The row's machinery already decided what belongs
+    // (barely-started progress stays, a completed series' newest state is its next-up seed, the
+    // day cap applied); re-filtering that aggregate here diverged from the row the user actually
+    // sees — live: a 66-second episode (1.97%) sat in Nuvio's row while the feed had no card for
+    // the series, and a finished series' older still-incomplete episode stood in for its next-up
+    // seed. A producer MAY still apply its own minimum-engagement policy (§5), but the reference
+    // default mirrors the row. Only structure is checked: live events and types Nuvio serves as
+    // title content have no conformant card, and completed items are re-checked because the
+    // policy may be handed raw entries (tests).
+    return filter { it.isFeedEligible() }
         .take(WatchNextFeedCardCap)
         .map { it.toWatchNextCard(metaFor) }
 }
@@ -199,21 +198,15 @@ private fun WatchProgressEntry.isFeedEligible(): Boolean {
     // has no conformant `type` and no resumable content (spec §3).
     if (!parentMetaType.isFeedTitleType()) return false
     if (parentMetaType.equals("series", true) && !isEpisode) return false
-    // Completed items leave the row (§5); `continueWatchingEntries` already dropped them for the
-    // Home row, this re-check keeps the policy true even when handed raw entries in tests.
+    // Completed items leave the row (§5); the row aggregate already dropped them, this re-check
+    // keeps the policy true even when handed raw entries in tests.
     if (isEffectivelyCompleted) return false
-    val engagedMs = lastPositionMs.coerceAtLeast(0L)
-    val engagedPercent = normalizedProgressPercent ?: 0f
-    if (engagedMs < WatchNextFeedMinEngagementMs && engagedPercent < WatchNextFeedMinEngagementPercent) return false
     if (title.isBlank() || parentMetaId.isBlank()) return false
     return true
 }
 
 private fun String.isFeedTitleType(): Boolean =
     equals("movie", true) || equals("series", true)
-
-private fun WatchProgressEntry.feedSeriesKey(): String =
-    if (parentMetaType.equals("series", true) && isEpisode) "series:$parentMetaId" else "title:$parentMetaId"
 
 internal suspend fun WatchProgressEntry.toWatchNextCard(
     metaFor: suspend (parentMetaType: String, parentMetaId: String) -> WatchNextTitleMeta? = { _, _ -> null },

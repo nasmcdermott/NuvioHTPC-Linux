@@ -160,6 +160,13 @@ everywhere:
 - Only publish titles the user actually engaged with inside the producer (the 2-minute engagement
   floor: below ~2 minutes of playback, or 1 minute after an introduction completes, an episode is
   not a "continue" card).
+  - **Amended 2026-12-02** — the engagement floor is a producer MAY, not a MUST. The strongest
+    signal a producer has is the row it already renders for the user, and a feed that re-filters
+    that row by its own rules diverges from what the user sees (the live case: a 66-second episode
+    sat in the producer's row while the feed had no card for the series). The reference producer
+    publishes its own continue row's aggregate 1:1 — same entries, same order — and applies no
+    additional floor. Consumers already render what they are given; the row the user compares
+    against is the producer's own UI.
 - At most one card per series **per kind** in a feed: the most recent `continue`, else the `next`
   episode. (Amended from "per feed" when consumers began rendering kinds as separate rows — the
   rule's purpose is that a row never shows two episodes of one show, and a series being watched is
@@ -195,6 +202,11 @@ degrades gracefully with empty/absent feeds.
   fixtures; consumer builds against the published fixtures without needing a runnable Nuvio).
 
 ### Change log
+
+- 2026-12-02 — §5 amended: the 2-minute engagement floor is a producer MAY; the reference producer
+  publishes its own continue row's aggregate 1:1 (same entries, same order — barely-started
+  progress stays, a completed series' newest state is its next-up seed, the day cap applied)
+  instead of re-filtering it, so feed cards match the producer's own UI by construction.
 
 - 2026-12-01 — §3 amended: `artwork.logo` for `episode` cards is the **series'** title treatment
   (the hero shows the show's wordmark over the episode still), sourced by the reference producer
