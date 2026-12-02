@@ -429,6 +429,26 @@ class WatchNextFeedPolicyTest {
     }
 
     @Test
+    fun `next cards order by the snapshot's sort timestamp, not the seed's watched-at stamp`() = kotlinx.coroutines.runBlocking {
+        // spec §3: lastEngagementAtMs is "when the user last engaged" and consumers sort rows by
+        // it. Nuvio's own next-up row orders by the snapshot's sortTimestamp; lastWatched is the
+        // seed episode's watched-at stamp — a sync event stamps several series at once, so rows
+        // sorted by it diverge from the app's own order (live 2026-12-01). The differing stamps
+        // make the mutation (falling back to lastWatched) fail the assertion.
+        val card = buildWatchNextDocument(
+            entries = emptyList(),
+            updatedAtMs = 1L,
+            nextUp = listOf(
+                CachedNextUpItem(
+                    contentId = "tt0111166", contentType = "movie", name = "Shawshank",
+                    videoId = "tt0111166", hasAired = true, lastWatched = 111L, sortTimestamp = 222L,
+                ),
+            ),
+        ).cards.single()
+        assertEquals(222L, card.lastEngagementAtMs)
+    }
+
+    @Test
     fun `every card names its producer with a resolvable provider icon`() = kotlinx.coroutines.runBlocking {
         val continueCard = listOf(entry(videoId = "movie-1")).toWatchNextCards().single()
         // spec §3 provider.icon (2026-12-01): the badge resolves from the icon, not from guessing

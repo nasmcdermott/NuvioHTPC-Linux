@@ -121,7 +121,15 @@ private suspend fun CachedNextUpItem.toWatchNextNextCard(
     summary = titleMeta?.summary,
     // Unstarted by definition: no position, unknown runtime until the title is opened.
     durationMs = null,
-    lastEngagementAtMs = lastWatched.takeIf { it > 0L },
+    // spec §3: "when the user last engaged" — the stamp the consumer sorts rows by. Nuvio's own
+    // next-up machinery orders by sortTimestamp (the seed's lastUpdatedEpochMs), so that is what
+    // a next card carries; lastWatched is the seed episode's watched-at stamp (a sync event can
+    // stamp several series at once), which ordered the row by the wrong event (live 2026-12-01).
+        // spec §3: "when the user last engaged" — the stamp the consumer sorts rows by. Nuvio's own
+    // next-up machinery orders by sortTimestamp (the seed's lastUpdatedEpochMs), so that is what
+    // a next card carries; lastWatched is the seed episode's watched-at stamp (a sync event can
+    // stamp several series at once), which ordered the row by the wrong event (live 2026-12-01).
+    lastEngagementAtMs = sortTimestamp.takeIf { it > 0L } ?: lastWatched.takeIf { it > 0L },
     deepLink = if (contentType.equals("series", true) && season != null && episode != null) {
         buildPlayDeepLinkUrl(
             type = "series",
