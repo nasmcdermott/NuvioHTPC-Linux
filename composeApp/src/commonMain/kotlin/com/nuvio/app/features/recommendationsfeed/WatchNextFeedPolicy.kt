@@ -227,13 +227,17 @@ internal suspend fun WatchProgressEntry.toWatchNextCard(
     }
     // Episode cards still carry the hero's wordmark — the SERIES' logo (spec §3, 2026-12-01):
     // the hero shows the show's title treatment over the still, and the lookup rides the same
-    // enrichment the series' own card would use. Only the logo is taken; genres/year/summary
-    // stay off episodes.
-    val seriesLogo = if (cardType == WatchNextCardType.EPISODE) {
-        metaFor(parentMetaType, parentMetaId)?.logo
+    // enrichment the series' own card would use. Genres/year stay off episodes (the consumers'
+    // S/E subtitle owns that band), but the hero's synopsis line was movies-only because
+    // episodes never carried any text (live 2026-12-02): episodes now take the SERIES
+    // overview as summary — the show's plot is what a hero for one episode of it conveys.
+    val seriesMeta = if (cardType == WatchNextCardType.EPISODE) {
+        metaFor(parentMetaType, parentMetaId)
     } else {
         null
     }
+    val seriesLogo = seriesMeta?.logo
+    val episodeSummary = seriesMeta?.summary?.takeIf { it.isNotBlank() }
     return WatchNextCard(
         id = feedCardId(),
         kind = WatchNextCardKind.CONTINUE,
@@ -265,7 +269,7 @@ internal suspend fun WatchProgressEntry.toWatchNextCard(
             // episode cards take the series' logo from the series' own enrichment.
             logo = logo?.takeIf { it.isNotBlank() } ?: titleMeta?.logo ?: seriesLogo,
         ),
-        summary = titleMeta?.summary,
+        summary = titleMeta?.summary ?: episodeSummary,
         positionMs = lastPositionMs.coerceAtLeast(0L).takeIf { it > 0L },
         durationMs = durationMs.takeIf { it > 0L },
         lastEngagementAtMs = lastUpdatedEpochMs.takeIf { it > 0L },

@@ -221,6 +221,18 @@ internal object WatchNextFeedPublisher {
             emptyTitleMetaKeys.add(key)
             return null
         }
+        // A wordmark-only record (live 2026-12-02: every card logoed, zero summaries — the
+        // running account's warm metadata cache is empty and the first full fetches returned
+        // archive lean records) must not settle the lookup either: cachedTitleMeta's completeness
+        // rule sees nothing of this map, and storing it here meant the summary/genres/year the
+        // hero actually shows were fetched-paying nothing — a re-read forever answers the same
+        // lean record. Only a record that contributes more than a logo is terminal; keep a lean
+        // one out of the store (and don't negative-cache it) so a later cycle's budget retries
+        // the full fetch. The logo still enriches this cycle's publish.
+        val heroUseful = merged.genres.isNotEmpty() || merged.releaseYear != null || merged.summary != null
+        if (!heroUseful) {
+            return merged
+        }
         titleMetaByKey[key] = merged
         return merged
     }

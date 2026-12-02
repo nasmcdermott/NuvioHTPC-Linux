@@ -397,7 +397,7 @@ class WatchNextFeedPolicyTest {
     }
 
     @Test
-    fun `episode cards carry the series logo but none of the title labelling`() = kotlinx.coroutines.runBlocking {
+    fun `episode cards carry the series logo and summary but none of the title labelling`() = kotlinx.coroutines.runBlocking {
         val card = listOf(
             entry(
                 videoId = "tt1520181:2:5",
@@ -408,8 +408,10 @@ class WatchNextFeedPolicyTest {
                 episodeTitle = "The Red Dragon and the Gold",
             ),
         ).toWatchNextCards(
-            // The lookup rides the series' own enrichment; the mapper must take ONLY the logo —
-            // genres/year/summary on an episode card break the consumer's S/E subtitle rule.
+            // The lookup rides the series' own enrichment; the mapper takes the logo AND the
+            // series overview (2026-12-02: the hero's synopsis line was movies-only because
+            // episodes never carried text) — but genres/year stay off, the consumer's S/E
+            // subtitle owns that band.
             metaFor = { _, _ ->
                 WatchNextTitleMeta(genres = listOf("Drama"), releaseYear = 2022, logo = "series-logo", summary = "series summary")
             },
@@ -418,7 +420,7 @@ class WatchNextFeedPolicyTest {
         assertEquals("series-logo", card.artwork?.logo)
         assertNull(card.genres)
         assertNull(card.releaseYear)
-        assertNull(card.summary)
+        assertEquals("series summary", card.summary)
     }
 
     @Test
