@@ -119,7 +119,14 @@ internal object WatchNextFeedPublisher {
         val fromCache = runCatching {
             MetaDetailsRepository.cachedLightweightMetaForFeed(type = parentMetaType, id = parentMetaId)
         }.getOrNull()?.let { cached -> cachedTitleMeta(key, cached) }
-        if (fromCache != null && fromCache.logo != null) return fromCache
+        // The cache answers free, but only a COMPLETE record ends the lookup: the budgeted full
+        // fetch is where genres/year/summary come from, and short-circuiting on a wordmark alone
+        // starved them (live 2026-12-01: every card logoed, zero genres — the consumer caught it).
+        val cacheComplete = fromCache != null &&
+            fromCache.logo != null &&
+            fromCache.genres.isNotEmpty() &&
+            fromCache.releaseYear != null
+        if (cacheComplete) return fromCache
         // The first publish races the addon load: no enabled addon claims meta yet, so a fetch
         // here would answer null without ever reaching the network — and remembering that miss
         // poisoned every later cycle (live 2026-12-01: hours of publishes, zero enrichment, no
@@ -127,45 +134,39 @@ internal object WatchNextFeedPublisher {
         if (!MetaDetailsRepository.hasMetaManifestsFor(parentMetaType, parentMetaId)) return fromCache
         if (fetchBudget <= 0) return fromCache
         fetchBudget--
-        if (fromCache == null) {
-            val meta = runCatching {
-                MetaDetailsRepository.fetch(type = parentMetaType, id = parentMetaId, enrichTmdb = true, background = true)
-            }.getOrNull()
-            if (meta != null) {
-                val titleMeta = WatchNextTitleMeta(
-                    genres = meta.genres,
-                    releaseYear = meta.releaseInfo?.let(RELEASE_YEAR::find)?.value?.toIntOrNull(),
-                    logo = meta.logo,
-                    summary = meta.description?.trim()?.takeIf { it.isNotBlank() },
-                )
-                if (!titleMeta.isEmpty) {
-                    // The row's hero shows the wordmark, so a full meta without one gets the
-                    // TMDB images endpoint's pick (the same source the app's own hero uses;
-                    // the service caches per item) before the title is remembered complete.
-                    val merged = if (titleMeta.logo == null) {
-                        titleMeta.copy(logo = heroLogo(parentMetaType, parentMetaId))
-                    } else {
-                        titleMeta
-                    }
-                    if (!merged.isEmpty) {
-                        titleMetaByKey[key] = merged
-                        return merged
-                    }
-                }
-                emptyTitleMetaKeys.add(key)
-                return null
-            }
+        val fetched = runCatching {
+            MetaDetailsRepository.fetch(type = parentMetaType, id = parentMetaId, enrichTmdb = true, background = true)
+        }.getOrNull()?.let { meta ->
+            WatchNextTitleMeta(
+                genres = meta.genres,
+                releaseYear = meta.releaseInfo?.let(RELEASE_YEAR::find)?.value?.toIntOrNull(),
+                logo = meta.logo,
+                summary = meta.description?.trim()?.takeIf { it.isNotBlank() },
+            )
         }
-        // The cache had something without a wordmark (or the fetch failed): fill just the logo
-        // from the hero service; the cached genres/year/summary stand.
-        val heroLogo = heroLogo(parentMetaType, parentMetaId)
-        if (fromCache != null) {
-            val merged = if (heroLogo == null) fromCache else fromCache.copy(logo = heroLogo)
-            titleMetaByKey[key] = merged
-            return merged
+        // Merge the two reads: the fetch's record wins on what it carried, the cache fills the
+        // gaps (a logo the full pass dropped to a timeout, genres an addon record already had).
+        var merged = when {
+            fetched == null -> fromCache
+            fromCache == null -> fetched
+            else -> WatchNextTitleMeta(
+                genres = fetched.genres.ifEmpty { fromCache.genres },
+                releaseYear = fetched.releaseYear ?: fromCache.releaseYear,
+                logo = fetched.logo ?: fromCache.logo,
+                summary = fetched.summary ?: fromCache.summary,
+            )
         }
-        emptyTitleMetaKeys.add(key)
-        return null
+        // The row's hero shows the wordmark, so a record without one gets the TMDB images
+        // endpoint's pick (the same source the app's own hero uses; the service caches per item).
+        if (merged != null && merged.logo == null) {
+            merged = merged.copy(logo = heroLogo(parentMetaType, parentMetaId))
+        }
+        if (merged == null || merged.isEmpty) {
+            emptyTitleMetaKeys.add(key)
+            return null
+        }
+        titleMetaByKey[key] = merged
+        return merged
     }
 
     /** The TMDB images endpoint's logo pick — null without a TMDB key or a resolvable id; the
