@@ -11,7 +11,7 @@ Three differences follow, and they are why nothing here is named or checked like
 
   * the image ships the JDK runtime and the application JARs, so the package is larger and the
     launcher is the JVM one; it uses the host's WebKitGTK rather than a bundled private engine;
-  * it is built by the host's rpmbuild (a Fedora/Bazzite host already has it) instead of the
+  * it is built by the host's rpmbuild (a Fedora host already has it) instead of the
     digest-pinned builder, so the package is host-versioned in its file listing;
   * the layout, the entry point, the desktop entry and the icon deliberately match the release
     package: /opt/nuvio-desktop, /usr/bin/nuvio-desktop, share/applications and

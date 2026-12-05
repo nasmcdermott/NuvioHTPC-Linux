@@ -7,7 +7,7 @@ It uses the verified 2.50.4 release source, a source-level private-path patch,
 production mode, Bubblewrap and the existing Ubuntu 22.04 packaging builder.
 DEB and Flatpak retain their working distribution/GNOME WebKit arrangements.
 The user reports DEB CI smoke-install success in run 38137016659 and real Flatpak
-playback on Bazzite. The earlier namespace failure below was inside Podman;
+playback on Fedora. The earlier namespace failure below was inside Podman;
 the actual host Bubblewrap test subsequently passed.
 
 The source patch covers process discovery, the injected bundle, locale paths,
@@ -244,7 +244,7 @@ bwrap --ro-bind / / --proc /proc --dev /dev --unshare-all /usr/bin/true
 
 It failed with `bwrap: setting up uid map: Operation not permitted` (exit 1).
 No WebKit process was started. This is evidence about that isolated container,
-not a claim about all Bazzite hosts or GitHub runners. Because WebKit's container
+not a claim about all Fedora hosts or GitHub runners. Because WebKit's container
 probe can disable its sandbox after this failure, launching WebKit there would
 not prove preservation. A suitable isolated namespace-capable acceptance
 environment is needed; do not disable WebKit sandboxing, use debug permissions

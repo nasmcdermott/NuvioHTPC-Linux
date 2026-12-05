@@ -16,7 +16,7 @@ intent, and each row names its guarantee and its residual.
 
 | Aspect | Today (one player) | Designed (N = 2 in v1) | Residual |
 | --- | --- | --- | --- |
-| Video | One X11-embedded player in the one `Window` (`Main.kt:750`) | Main player unchanged; a second libmpv embedded via the same `wid` path into a second `ComposeWindow`'s Canvas, placed/fullscreened on the chosen display through AWT (XWayland translates to per-output xdg fullscreen) | HUD override-redirect windows on a non-primary output are unproven on Bazzite (§7) |
+| Video | One X11-embedded player in the one `Window` (`Main.kt:750`) | Main player unchanged; a second libmpv embedded via the same `wid` path into a second `ComposeWindow`'s Canvas, placed/fullscreened on the chosen display through AWT (XWayland translates to per-output xdg fullscreen) | HUD override-redirect windows on a non-primary output are unproven on Fedora (§7) |
 | Audio | One active stream; MPRIS carries it | **Both audible by default**, per-player volume; the second player does not feed `persistedVolumeFraction` | Passthrough to one sink with a second stream claiming it is untested (§7) |
 | Media keys | Route to the single MPRIS owner | Route to the **most-recently focused** player's MPRIS instance | A pad mapping always targets the focused window; that is the intended control surface |
 | Player arbitration | `LinuxPlayerOwnership`: HERO < MUSIC < PLAYER, one active (`LinuxPlayerOwnership.kt`) | HERO and MUSIC keep yielding; **PLAYER-priority owners may coexist as peers**. A third PLAYER request still evicts the oldest peer — arbitration stays a bounded queue, not unbounded | Eviction order between peers is a policy choice (oldest-first) |
@@ -168,7 +168,7 @@ stays per-player (HUD plumbing, handles); the additions:
   HUD state by canvas XID; wall mode just points that keying at the focused cell.
 - **Budget gates (checked at wall entry, not per frame):** two streams with shader stacks
   already worries §7; a wall requires Anime4K/SVP **off** for grid cells, low-vram presets
-  respected, and four decode slots confirmed below the hardware's throughput (a Bazzite
+  respected, and four decode slots confirmed below the hardware's throughput (a Fedora
   measurement task, not an assumption). Failing the gate says so in the grid's own HUD note
   ("second screen off · shaders off for wall mode") instead of stuttering.
 - **Scope guard:** the wall is four *player-shaped cells*, not a browsing surface — no per-cell
@@ -199,13 +199,13 @@ diff to the reservation block, so the upstream merge stays reviewable.
 
 ## 7. Residual risks (honest list)
 
-- **No two-stream measurements exist on Bazzite hardware with this fork's presets.** Shader
+- **No two-stream measurements exist on Fedora hardware with this fork's presets.** Shader
   stacks (Anime4K/SVP) multiply GPU memory per player, and VapourSynth's process-global state
   means SVP on two players at once must be tested before it is allowed (likely: second-screen
   player refuses SVP in v1 with a one-line note, not a crash).
 - **KWin/XWayland edge cases:** HUD override-redirect windows on a non-primary output;
   fullscreen of a window that just moved outputs; focus-stealing when both windows play. Needs
-  a live Bazzite run (Stage 1's exit criterion).
+  a live Fedora run (Stage 1's exit criterion).
 - **N WebKitGTK HUDs:** one WebProcess per view is the design, but N of them is unmeasured; the
   fork already carries a Bubblewrap sandbox workaround (`controls_overlay.cpp:456-459`).
 - **Audio policy is a product decision we made for you (both audible, per-player volume,

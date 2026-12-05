@@ -199,14 +199,14 @@ Each stage ships its mutation-verified offscreen Compose test and a green
 
 ## 6. What we don't know yet
 
-- **Two concurrent streams on Bazzite hardware with this fork's presets** (low-vram path,
+- **Two concurrent streams on Fedora hardware with this fork's presets** (low-vram path,
   buffer presets, Anime4K/SVP shader stacks): no measurements exist. Shader stacks per player
   multiply GPU memory; VapourSynth's process-global state means SVP on two players at once
   must be tested before being allowed.
 - **KWin/XWayland edge cases**: HUD override-redirect windows on a non-primary output;
   fullscreen of the *second* window (XWayland's output resolution for a window that just moved,
   `xwl_window_get_output` order of preference); focus-stealing rules when both windows play.
-  These need a live run on Bazzite.
+  These need a live run on Fedora.
 - **N WebKitGTK HUDs**: memory and stability of N WebProcesses (likely fine — one per view —
   but unmeasured; the fork already works around Bubblewrap sandbox failures
   `controls_overlay.cpp:456-459`).

@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------------------------
 // Development RPM, Linux x86_64. Packs the jpackage app image into one installable .rpm with the
-// host's own rpmbuild, so a Fedora/Bazzite box builds it in a minute instead of the release
+// host's own rpmbuild, so a Fedora box builds it in a minute instead of the release
 // pipeline's hours: no GraalVM native image, no private media runtime, no WebKit build.
 // tools/linux/packaging/dev_rpm.py states exactly what that costs, and the artifact is named -dev
 // because of it. The release RPM is a different, verified artifact:

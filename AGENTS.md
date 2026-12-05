@@ -38,10 +38,10 @@ Initial supported architecture:
 
 Primary development/test system:
 
-- Bazzite
+- Fedora
 - Wayland desktop
 
-Linux support should not be unnecessarily Bazzite-specific.
+Linux support should not be unnecessarily Fedora-specific.
 
 ## Player
 
@@ -121,7 +121,7 @@ Work in small, verifiable stages.
 3. Implement the minimum Linux native player bridge.
 4. Verify actual playback.
 5. Add player functionality incrementally.
-6. Test application behavior on Bazzite/Wayland.
+6. Test application behavior on Fedora/Wayland.
 7. Only after the application is working, add packaging.
 
 Do not start Flatpak/AppImage/RPM work before the application itself works correctly from source.

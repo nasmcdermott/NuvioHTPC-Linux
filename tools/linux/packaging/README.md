@@ -62,7 +62,7 @@ optional service defaults described below remain unavailable.
 Gradle build-cache reuse is disabled. A git-file source snapshot prevents
 accidentally packaging the developer checkout, personal data or native caches.
 
-For a Fedora/Bazzite workstation that only needs an installable RPM to test, neither the release
+For a Fedora workstation that only needs an installable RPM to test, neither the release
 pipeline nor Podman is required: `./gradlew :composeApp:packageDevRpm` packs the jpackage app image
 `createReleaseDistributable` already built into
 `composeApp/build/rpm-linux/nuvio-desktop-<version>-dev-x86_64.rpm` with the host's own rpmbuild, in
@@ -310,7 +310,7 @@ Compilation alone is not runtime or sandbox acceptance.
 
 [WEBKIT-RELOCATION.md](WEBKIT-RELOCATION.md) records the exact root cause,
 implementation and acceptance boundary. The previous UID-map failure occurred
-inside Podman; the user subsequently verified Bubblewrap on the actual Bazzite
+inside Podman; the user subsequently verified Bubblewrap on the actual Fedora
 host. Build containers are not used as evidence of WebProcess sandbox acceptance.
 
 Local AppImage acceptance now includes an actual 258,505,208-byte artifact,
@@ -509,7 +509,7 @@ mandatory all-four-format gate still fails if any format or required
 verification fails. `--format all`
 also continues independent exports and returns failure if any format fails.
 The user confirmed DEB build/audit/smoke-install on Ubuntu 22.04 in Actions run
-**38137016659**, and Flatpak real playback on Bazzite. The custom-engine attempt
+**38137016659**, and Flatpak real playback on Fedora. The custom-engine attempt
 in run **38188755529** timed out after four hours. The
 [dedicated manual WebKit workflow and verified builder bootstrap](webkit/README.md#independent-manual-ci-and-builder-bootstrap)
 separate engine retries from application/media/DEB/RPM/Flatpak builds. Compiler
@@ -551,7 +551,7 @@ documentation, never a developer machine.
 
 Desktop custom-server configuration is preserved. `AuthRepository.initialize`
 starts the Supabase session collector even on initial startup. The owner has
-since accepted official login/account switching within the tested Bazzite flows;
+since accepted official login/account switching within the tested Fedora flows;
 correct constants or anonymous local sign-in alone would not establish that.
 Broader account/session/provider acceptance remains separate. Optional service
 configuration and redistribution approval remain explicit decisions.
@@ -598,7 +598,7 @@ requires those bytes in the shipped executable (DEB, Flatpak readback, AppImage)
 [snapshot integration notes](../../../docs/linux-umbra-snapshot-integration.md)
 for the accepted engine provenance and remaining desktop acceptance.
 
-User-reported DEB smoke installation and Bazzite Flatpak playback are accepted
+User-reported DEB smoke installation and Fedora Flatpak playback are accepted
 within those tested boundaries. Broader DEB desktop/playback/uninstall, AppImage
 executable launch/playback/library portability and the remaining device/session
 integrations still require acceptance.

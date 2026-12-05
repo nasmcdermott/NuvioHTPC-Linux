@@ -5,7 +5,7 @@ import java.io.File
 
 private val LinuxCaBundles = listOf(
     "/etc/ssl/certs/ca-certificates.crt", // Debian, Ubuntu, Arch, the Flatpak runtime
-    "/etc/pki/tls/certs/ca-bundle.crt", // Fedora, Bazzite
+    "/etc/pki/tls/certs/ca-bundle.crt", // Fedora, Fedora
     "/etc/ssl/ca-bundle.pem", // openSUSE
     "/etc/ssl/cert.pem", // Alpine, others
 )

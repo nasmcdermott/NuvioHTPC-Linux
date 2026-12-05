@@ -7,7 +7,7 @@ This explicitly authorized pin follows the initial `6f155d26` snapshot integrate
 in `e2812f68`. Later upstream commits are outside this integration's scope and
 require a separate decision. The previous integration and its verified packages
 remain available as a reference; their GUI acceptance is not assumed.
-The Linux reference is the Bazzite-accepted cloud/player correction
+The Linux reference is the Fedora-accepted cloud/player correction
 `a5568593562ba18dac4b7d7efe294081801ae74e`, followed by the inherited workflow
 guard `d9bfcdad8f5e99d2ef4345c435ae32434aecd096`. The tested correction remains
 available on `fix/linux-cloud-player-2026-10-12` and the local rollback reference

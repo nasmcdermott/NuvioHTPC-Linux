@@ -19,7 +19,7 @@ The toolkit class check deliberately limits this development spike to OpenJDK's
 X11 toolkit; other/native Wayland AWT implementations require a later path.
 
 Vulkan avoids the Homebrew Mesa EGL path that rendered the main player through
-llvmpipe on the Bazzite/NVIDIA development system. No automatic renderer fallback
+llvmpipe on the Fedora/NVIDIA development system. No automatic renderer fallback
 is added: video-output initialization occurs during media loading, and the current
 error path does not reliably distinguish renderer failure from source failure.
 Retrying there would change player ownership and teardown. Other GPU/runtime
@@ -363,7 +363,7 @@ the same features through its own native entry points: window chrome and fullscr
 and the HDR session (`hdr_wayland_session.cpp`). Packaging lives in `tools/linux/packaging`.
 
 Physical keyboard focus and transparent compositing over real video need manual
-testing under the Bazzite/XWayland compositor, including after resize/DPI changes.
+testing under the Fedora/XWayland compositor, including after resize/DPI changes.
 
 ## Build and run from the repository root
 
@@ -417,7 +417,7 @@ message forwarding, resize/movement, repeated disposal, overlay recreation and
 Canvas destruction before native disposal. It does not test the full
 controls page, mouse/physical keyboard input, alpha compositing or real video.
 
-## Manual acceptance on Bazzite GNOME/Wayland
+## Manual acceptance on Fedora GNOME/Wayland
 
 1. Build the bridge, then launch Nuvio with the commands above in the same session.
 2. Open a movie/show and select a stream. Verify moving video stays inside the Nuvio

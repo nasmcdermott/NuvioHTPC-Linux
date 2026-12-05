@@ -331,7 +331,7 @@ guards must remain intact.
 
 GNOME 48 introduced system HDR controls; GNOME 50 documents version 2 of the
 Wayland color-management protocol. These are compositor capabilities, not proof
-that the installed Bazzite session, GPU, connector or Nuvio has negotiated them.
+that the installed Fedora session, GPU, connector or Nuvio has negotiated them.
 Do not use the desktop name/version as the sole runtime capability test.
 [GNOME 48](https://release.gnome.org/48/),
 [GNOME 50](https://release.gnome.org/50/).
@@ -430,7 +430,7 @@ A production proposal must resolve all of these before implementation approval:
    decoder patches and fallback; include >=1.41 protocol generation and exact
    library/build/source provenance. *Done in the media recipe (2026-10-14,
    local build only); packaged artifacts still need a CI rebuild.*
-3. **Prove actual presentation on authorized Bazzite GNOME/NVIDIA/HDR hardware.**
+3. **Prove actual presentation on authorized Fedora GNOME/NVIDIA/HDR hardware.**
    Query the created surface's available/selected formats and preferred feedback;
    establish compositor/monitor HDR evidence. Abort the feature if this fails.
 4. **Only then implement the adapter and shared-controller integration.** Bound

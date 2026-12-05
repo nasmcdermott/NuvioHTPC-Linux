@@ -11,7 +11,7 @@ separate; this plan authorizes no new artifact distribution.
 
 ## Evidence already available
 
-- Owner-reported Bazzite acceptance covers the final login SVG in AppImage and
+- Owner-reported Fedora acceptance covers the final login SVG in AppImage and
   Flatpak, account switching and selected playback/navigation behavior. It is
   not complete application, driver or desktop-environment acceptance.
 - Linux headless updater tests exercise actual full HTTP download, SHA256
@@ -26,7 +26,7 @@ separate; this plan authorizes no new artifact distribution.
   the GUI Backup → Import → Restart interaction or atomic rollback of every store
   after a mid-import disk failure.
 
-## Disposable Bazzite session
+## Disposable Fedora session
 
 Only run this section when live acceptance is explicitly scheduled. Use an
 already verified, owner-authorized AppImage. Do not substitute the installed
@@ -65,7 +65,7 @@ is not sufficient evidence of sandbox data isolation. Never upgrade, uninstall,
 override or run this test against the owner's installed
 `com.nuvio.media.desktop` or `~/.var/app/com.nuvio.media.desktop`.
 
-Record Bazzite release, GNOME/Mutter, XWayland and NVIDIA driver versions,
+Record Fedora release, GNOME/Mutter, XWayland and NVIDIA driver versions,
 GPU/display model, session type and scaling. AMD/Intel or other desktops remain
 unaccepted unless tested separately. The current player needs X11/XWayland; HDR
 decoding and SDR tone mapping do not prove native HDR display output.

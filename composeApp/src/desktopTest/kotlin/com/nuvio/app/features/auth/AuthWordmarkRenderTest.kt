@@ -115,7 +115,7 @@ class AuthWordmarkRenderTest {
         }
     }
 
-    @Test fun bazzite1080pHasAn88PixelIconInsteadOfTheUndersized48PixelImage() {
+    @Test fun Fedora1080pHasAn88PixelIconInsteadOfTheUndersized48PixelImage() {
         val before = render(1920, 1f, DesktopHostOs.LINUX, legacy = true)
         val after = render(1920, 1f, DesktopHostOs.LINUX)
         assertEquals(48f, before.bounds.height)

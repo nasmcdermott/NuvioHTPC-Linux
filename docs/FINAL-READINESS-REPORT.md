@@ -25,7 +25,7 @@ see the end of this section); no release has been created or published.
   Flatpak export and verification, AppImage with the accepted HUD-corrected WebKit
   engine run 38327066209, corresponding third-party source, checksums.
 - The current `linux` head `32e42f5d0` adds only test-fixture changes (#24) on top.
-- Owner acceptance on Bazzite/Wayland of this build: installation and normal use
+- Owner acceptance on Fedora/Wayland of this build: installation and normal use
   reported working. One UI issue was found in shared upstream code (the docked home
   hero source list does not close when another poster is hovered in TV mode); it is
   byte-identical to Umbra `b54972abf` and left for upstream.
@@ -157,7 +157,7 @@ The status describes the evidence boundary, not a blanket guarantee.
 | --- | --- | --- |
 | Core Linux application | READY FOR REVIEW | Existing integrated development baseline; selected owner acceptance preserved. No claim of complete desktop/provider QA. |
 | Umbra feature integration | READY FOR REVIEW | Authorized history already merged; no new snapshot. Shared Calendar, filters, catalog grouping, hero framing, Ambient Adaptive, defaults, profile input, artwork prewarming and subtitle sync remain present. |
-| Video playback | READY FOR REVIEW | Accepted NVIDIA/Bazzite paths preserved; no media/player changes in this mission. AMD/Intel, receivers and other display/session combinations remain unaccepted. |
+| Video playback | READY FOR REVIEW | Accepted NVIDIA/Fedora paths preserved; no media/player changes in this mission. AMD/Intel, receivers and other display/session combinations remain unaccepted. |
 | Automatic subtitles | IMPLEMENTED / NOT MANUALLY ACCEPTED | Existing local HTTP/repository tests and integrated feature; full real-provider/player matrix is not established by this mission. |
 | HDR10 output | BLOCKED | Current mpv has `HAVE_WAYLAND=0`; X11 Canvas/GTK HUD lack native HDR negotiation. Separate surface/HUD architecture and authorized hardware/build acceptance required. Optional. |
 | Account/profile storage | READY FOR REVIEW | Account switching has owner acceptance; isolated account/settings tests pass. Backup → Import → Restart GUI remains pending by prior owner choice. |
@@ -400,7 +400,7 @@ from the temporary audit worktree; this private retention is not public delivery
 ## Final engineering verdict
 
 NuvioDesktop-Linux is **technically usable for continued protected development**
-with the established Bazzite acceptance boundary. The engineering mission closed
+with the established Fedora acceptance boundary. The engineering mission closed
 concrete defects and substantial source-retention gaps without destabilizing that
 baseline. It did not turn partial physical acceptance into complete QA.
 

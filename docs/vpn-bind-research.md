@@ -288,7 +288,7 @@ SOCKS and HTTP with credentials.
 - DNS is the classic leak: route resolution through the proxy/relay (SOCKS with remote
   resolution, libtorrent `proxy_hostnames`) or the namespace approach; never trust a mode toggle
   alone (fork rule: intent ≠ tunnel).
-- `SO_BINDTODEVICE` for unprivileged sockets needs **Linux ≥ 5.7** (§2.1) — fine for Bazzite, but
+- `SO_BINDTODEVICE` for unprivileged sockets needs **Linux ≥ 5.7** (§2.1) — fine for Fedora, but
   document it.
 - mpv proxy behavior should be validated live on the target FFmpeg build (manual/source
   discrepancy in §2.4), especially for HTTPS-through-CONNECT and the new curl backend.

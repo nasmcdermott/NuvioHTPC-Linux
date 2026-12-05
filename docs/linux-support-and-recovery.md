@@ -7,7 +7,7 @@ boundaries. Do not infer support from a dependency merely compiling.
 
 ## Desktop and media support
 
-Linux x86_64 is the initial target. Bazzite GNOME/Wayland with NVIDIA is the main
+Linux x86_64 is the initial target. Fedora (KDE Plasma) Wayland with NVIDIA is the main
 tested desktop; the integrated player uses **XWayland/X11**, an AWT Canvas,
 libmpv `gpu-next`, Vulkan and `x11vk`. Native Wayland embedding is not implemented.
 A usable host Vulkan/graphics stack and X11/XWayland are required even when

@@ -38,7 +38,7 @@ the namespace wrapper as the packaging-level follow-up.
 ## 2. Profile discovery — distro-agnostic, zero new dependencies
 
 NetworkManager is the common denominator on Debian, Ubuntu, Fedora, Arch and the immutable
-variants (Bazzite ships NM; it is the standard on all of them). Discovery is **read-only, CLI via
+variants (Fedora ships NM; it is the standard on all of them). Discovery is **read-only, CLI via
 `nmcli -t`** (stable terse format, no D-Bus library dependency, works under any desktop):
 
 1. `nmcli -t -f NAME,UUID,TYPE,DEVICE connection show` → all profiles; VPN-interesting types:

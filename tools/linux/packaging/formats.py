@@ -54,7 +54,7 @@ DEB_DEPENDS = ('libc6 (>= 2.35), libstdc++6 (>= 12), libgcc-s1, libatomic1, '
 
 # RPM resolves the ELF/SONAME requirements automatically from the packaged
 # libraries. Only non-ELF dependencies are named here: Fedora-family names, as
-# the RPM format is aimed at Fedora/Bazzite. The Vulkan ICD is recommended, not
+# the RPM format is aimed at Fedora. The Vulkan ICD is recommended, not
 # required, so a system-provided driver remains usable.
 RPM_REQUIRES = ['ca-certificates', 'xdg-utils', 'hicolor-icon-theme']
 
