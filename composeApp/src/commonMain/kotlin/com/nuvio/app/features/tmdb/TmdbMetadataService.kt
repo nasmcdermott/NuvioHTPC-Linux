@@ -2590,25 +2590,32 @@ private fun List<TmdbImage>.selectBestLocalizedImagePath(normalizedLanguage: Str
     if (isEmpty()) return null
     val langCode = normalizedLanguage.substringBefore("-")
 
-    // AIOMetadata algorithm: single O(N) pass across language tiers, vote_average tiebreaker.
-    // Tier order: target lang → English → null/xx (language-neutral) → any other lang
-    var bestTarget: TmdbImage? = null
-    var bestEn: TmdbImage? = null
-    var bestNull: TmdbImage? = null
-    var bestAny: TmdbImage? = null
-
-    for (img in this) {
+    // AIOMetadata algorithm: language tiers, vote_average tiebreaker.
+    // Tier order: target lang -> English -> null/xx (language-neutral) -> any other lang
+    // fork:logo-weight - within a tier, a wide logo beats a stacked one (see preferWideLogo).
+    val tiers = groupBy { img ->
         val lang = img.iso6391
-        val score = img.voteAverage ?: 0.0
         when {
-            lang == langCode -> if (bestTarget == null || score > (bestTarget!!.voteAverage ?: 0.0)) bestTarget = img
-            lang == "en" -> if (bestEn == null || score > (bestEn!!.voteAverage ?: 0.0)) bestEn = img
-            lang == null || lang == "xx" -> if (bestNull == null || score > (bestNull!!.voteAverage ?: 0.0)) bestNull = img
-            else -> if (bestAny == null || score > (bestAny!!.voteAverage ?: 0.0)) bestAny = img
+            lang == langCode -> 0
+            lang == "en" -> 1
+            lang == null || lang == "xx" -> 2
+            else -> 3
         }
     }
-    return (bestTarget ?: bestEn ?: bestNull ?: bestAny)?.filePath
+    val tier = tiers.keys.minOrNull() ?: return null
+    return preferWideLogo(tiers.getValue(tier), aspect = { it.aspectRatio ?: 0.0 }, score = { it.voteAverage ?: 0.0 })?.filePath
 }
+
+/** fork:logo-weight - a logo at least this wide (width / height) is a one-line one. */
+internal const val WIDE_LOGO_ASPECT = 2.0
+
+/**
+ * fork:logo-weight - the best-voted of [logos] that is wide ([WIDE_LOGO_ASPECT] or more), or the best-voted
+ * of all when none is. A stacked logo (Night of the Living Dead's four lines) sits badly beside the one-line
+ * logos the hero is laid out for, so a title that also has a one-line logo in the same language shows that.
+ */
+internal fun <T> preferWideLogo(logos: List<T>, aspect: (T) -> Double, score: (T) -> Double): T? =
+    logos.filter { aspect(it) >= WIDE_LOGO_ASPECT }.maxByOrNull(score) ?: logos.maxByOrNull(score)
 
 private val defaultLanguageRegions = mapOf(
     "pt" to "PT",
@@ -2884,6 +2891,7 @@ private data class TmdbImage(
     @SerialName("iso_639_1") val iso6391: String? = null,
     @SerialName("iso_3166_1") val iso31661: String? = null,
     @SerialName("vote_average") val voteAverage: Double? = null,
+    @SerialName("aspect_ratio") val aspectRatio: Double? = null,
 )
 
 @Serializable

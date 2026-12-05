@@ -3189,6 +3189,7 @@
     <string name="library_other">Overig</string>
     <string name="library_source_cloud">Cloud</string>
     <string name="library_source_saved">Opgeslagen</string>
+    <string name="library_history_title">Geschiedenis</string>
     <string name="library_title">Bibliotheek</string>
     <string name="library_trakt_empty_message">Verbind Trakt en sla titels op in je kijklijst of persoonlijke lijsten.</string>
     <string name="library_trakt_empty_title">Je Trakt-bibliotheek is leeg</string>
@@ -3837,8 +3838,12 @@
     <string name="settings_hero_backdrop_crossfade_off">Uit</string>
     <string name="settings_home_tv_full_backdrop">Volledige achtergrond</string>
     <string name="settings_home_tv_full_backdrop_description">De achtergrond vult het hele scherm in plaats van boven de posters weg te vagen.</string>
+    <string name="settings_home_adaptive_full_backdrop_description">De achtergrond vult het hele venster en de rijen liggen op de afbeelding in plaats van eronder.</string>
     <string name="settings_home_tv_ambient_background">Sfeerachtergrond</string>
     <string name="settings_home_tv_ambient_background_description">Kleurt het scherm met een vervaagde waas van de achtergrond in plaats van zwart.</string>
+    <string name="settings_home_tv_two_rows">Twee rijen</string>
+    <string name="settings_home_tv_two_rows_description">Toont de volgende rij onder de geselecteerde en schuift titel, details en cast omhoog.</string>
+    <string name="settings_home_tv_two_rows_needs_landscape">Vereist liggende kaarten (Instellingen &gt; Indeling &gt; Liggende posters).</string>
     <string name="settings_home_row_jump_dots">Rijsprongstippen</string>
     <string name="settings_home_row_jump_dots_description">Klikbare stippen om snel te navigeren.</string>
     <string name="settings_home_search_trailers">Trailers in Zoeken</string>
@@ -4034,6 +4039,7 @@
     <string name="setup_wizard_scale_subtitle">Maak tekst en knoppen prettig leesbaar vanaf waar je zit. Dit paneel groeit en krimpt mee.</string>
     <string name="setup_wizard_scale_description">Alles in Nuvio, inclusief menu's en tekst.</string>
     <string name="setup_wizard_scale_shortcut">Met Ctrl + plus en Ctrl + min wijzig je dit op elk moment.</string>
+    <string name="setup_wizard_vrr_hint">Zet dit aan als je scherm VRR (G-Sync of FreeSync) gebruikt. De interface kan dan soepeler lopen en stopt met flikkeren op OLED- en VA-panelen.</string>
     <string name="setup_wizard_panels_title">Panelen</string>
     <string name="setup_wizard_panels_subtitle">Nuvio kan meer dan films en series. Kies wat in de navigatie verschijnt; Home, Zoeken en Bibliotheek zijn er altijd.</string>
     <string name="setup_wizard_panels_tonight">Helpt iets te kiezen om vanavond te kijken, met een paar snelle vragen of een muntworp.</string>
@@ -4998,6 +5004,7 @@
     <string name="library_pvr_no_sources_met_the_score_threshold">Geen bronnen haalden de scoredrempel</string>
     <string name="library_pvr_source_exceeds_the_configured_size_limit">Bron overschrijdt de ingestelde groottelimiet</string>
     <string name="library_pvr_debrid_resolve_failed">Debrid-oplossing mislukt</string>
+    <string name="library_pvr_usenet_open_failed">Usenet-release kon niet worden geopend</string>
     <string name="library_pvr_no_downloadable_source">Geen downloadbare bron</string>
     <string name="library_pvr_no_untried_downloadable_sources_remain">Er zijn geen onbeproefde downloadbare bronnen meer</string>
     <string name="library_pvr_nuvio_closed_before_this_download_started">Nuvio werd gesloten voordat deze download begon</string>

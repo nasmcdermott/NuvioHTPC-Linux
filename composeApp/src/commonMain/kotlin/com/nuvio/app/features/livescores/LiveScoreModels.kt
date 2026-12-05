@@ -73,6 +73,8 @@ data class LiveMatch(
     /** Fight nights: the headline, and the result line once there is one. */
     val headline: String? = null,
     val result: String? = null,
+    /** fork:live-tv-sports-hub - who shows it, as ESPN lists it ("ESPN", "Peacock", "TNT Sports"); empty when unknown. */
+    val broadcasts: List<String> = emptyList(),
 )
 
 /** What the overlay shows. [favourite] decides the big flash and the chime. */

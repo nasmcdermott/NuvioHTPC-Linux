@@ -4675,7 +4675,10 @@ private fun MainAppContent(
                             hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                             selectedPosterAnchor = PosterZoomAnchorHolder.consume()
                             selectedPosterMenuPosition = ContextMenuInvocation.consume()
-                            selectedPosterActionTarget = if (target is CatalogTarget.Library) {
+                            // History lists watched titles, not saved ones: its cards get the ordinary menu.
+                            selectedPosterActionTarget = if (target is CatalogTarget.Library &&
+                                target.sectionType != com.nuvio.app.features.library.LIBRARY_HISTORY_SECTION_TYPE
+                            ) {
                                 PosterActionTarget(
                                     preview = meta,
                                     libraryItem = meta.toLibraryItem(savedAtEpochMs = 0L),

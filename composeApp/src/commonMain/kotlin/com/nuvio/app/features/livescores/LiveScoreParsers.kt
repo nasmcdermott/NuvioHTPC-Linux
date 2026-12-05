@@ -116,7 +116,15 @@ private fun espnMatch(
         },
         startEpochMs = startIso?.let(::isoToEpochMs),
         incidents = incidents,
+        broadcasts = espnBroadcasts(competition),
     )
+}
+
+/** fork:live-tv-sports-hub - the broadcasters ESPN lists for a match: `broadcasts[].names` and `geoBroadcasts[].media.shortName`. */
+internal fun espnBroadcasts(competition: JsonObject): List<String> {
+    val listed = competition["broadcasts"].arr().orEmpty().flatMap { b -> b.obj()?.get("names").arr().orEmpty().mapNotNull { it.str() } }
+    val geo = competition["geoBroadcasts"].arr().orEmpty().mapNotNull { g -> g.obj()?.get("media").obj()?.get("shortName").str() }
+    return (listed + geo).distinctBy { it.lowercase() }
 }
 
 private fun espnTeam(competitor: JsonObject, sport: LiveSport): LiveTeam? {

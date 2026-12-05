@@ -3188,6 +3188,7 @@
     <string name="library_other">其他</string>
     <string name="library_source_cloud">雲端</string>
     <string name="library_source_saved">已儲存</string>
+    <string name="library_history_title">觀看紀錄</string>
     <string name="library_title">媒體庫</string>
     <string name="library_trakt_empty_message">連接 Trakt 並將標題儲存至你的願望清單或個人清單。</string>
     <string name="library_trakt_empty_title">你的 Trakt 媒體庫是空的</string>
@@ -3831,8 +3832,12 @@
     <string name="settings_hero_backdrop_crossfade_off">關閉</string>
     <string name="settings_home_tv_full_backdrop">全螢幕背景圖</string>
     <string name="settings_home_tv_full_backdrop_description">背景圖佔滿整個畫面，而不是在海報上方淡出。</string>
+    <string name="settings_home_adaptive_full_backdrop_description">背景填滿整個視窗，各列直接疊在畫面上，而不是位於其下方。</string>
     <string name="settings_home_tv_ambient_background">氛圍背景</string>
     <string name="settings_home_tv_ambient_background_description">以模糊的背景圖色彩為畫面著色，取代純黑色。</string>
+    <string name="settings_home_tv_two_rows">兩列</string>
+    <string name="settings_home_tv_two_rows_description">在所選列下方顯示下一列，並將標題、詳情與演員上移。</string>
+    <string name="settings_home_tv_two_rows_needs_landscape">需要橫向卡片（設定 &gt; 版面配置 &gt; 橫向海報）。</string>
     <string name="settings_home_row_jump_dots">列跳轉圓點</string>
     <string name="settings_home_row_jump_dots_description">可點擊的圓點，用於快速導覽。</string>
     <string name="settings_home_search_trailers">搜尋中的預告片</string>
@@ -4028,6 +4033,7 @@
     <string name="setup_wizard_scale_subtitle">讓文字與按鈕在你的座位上也能舒適閱讀。此面板也會隨之放大或縮小。</string>
     <string name="setup_wizard_scale_description">Nuvio 中的所有內容，包括選單與文字。</string>
     <string name="setup_wizard_scale_shortcut">隨時可按 Ctrl + 加號與 Ctrl + 減號調整。</string>
+    <string name="setup_wizard_vrr_hint">如果顯示器使用 VRR（G-Sync 或 FreeSync），請開啟此項。它能讓介面更流暢，並減少 OLED 與 VA 面板上的閃爍。</string>
     <string name="setup_wizard_panels_title">面板</string>
     <string name="setup_wizard_panels_subtitle">Nuvio 的功能不只有電影與影集。選擇要在導覽中顯示的項目；首頁、搜尋與媒體庫一律會顯示。</string>
     <string name="setup_wizard_panels_tonight">透過幾個快速問題或擲硬幣，幫你決定今晚看什麼。</string>
@@ -4992,6 +4998,7 @@
     <string name="library_pvr_no_sources_met_the_score_threshold">沒有來源達到分數門檻</string>
     <string name="library_pvr_source_exceeds_the_configured_size_limit">來源超過所設定的大小上限</string>
     <string name="library_pvr_debrid_resolve_failed">Debrid 解析失敗</string>
+    <string name="library_pvr_usenet_open_failed">無法開啟 Usenet 發行版本</string>
     <string name="library_pvr_no_downloadable_source">沒有可下載的來源</string>
     <string name="library_pvr_no_untried_downloadable_sources_remain">沒有尚未嘗試的可下載來源</string>
     <string name="library_pvr_nuvio_closed_before_this_download_started">此下載開始前 Nuvio 已關閉</string>

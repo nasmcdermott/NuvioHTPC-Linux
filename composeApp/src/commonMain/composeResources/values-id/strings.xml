@@ -3078,6 +3078,7 @@
   <string name="library_other">Lainnya</string>
   <string name="library_source_cloud">Cloud</string>
   <string name="library_source_saved">Tersimpan</string>
+  <string name="library_history_title">Riwayat</string>
   <string name="library_title">Pustaka</string>
   <string name="library_trakt_empty_message">Hubungkan Trakt dan simpan judul ke daftar tonton atau daftar pribadi Anda.</string>
   <string name="library_trakt_empty_title">Pustaka Trakt Anda kosong</string>
@@ -3715,8 +3716,12 @@
   <string name="settings_hero_backdrop_crossfade_off">Nonaktif</string>
   <string name="settings_home_tv_full_backdrop">Latar belakang penuh</string>
   <string name="settings_home_tv_full_backdrop_description">Latar belakang menjadi layar penuh, bukan memudar di atas poster.</string>
+  <string name="settings_home_adaptive_full_backdrop_description">Latar memenuhi seluruh jendela dan baris berada di atas gambar, bukan di bawahnya.</string>
   <string name="settings_home_tv_ambient_background">Latar belakang ambient</string>
   <string name="settings_home_tv_ambient_background_description">Memberi rona pada layar dengan wash buram dari latar belakang, bukan warna hitam.</string>
+    <string name="settings_home_tv_two_rows">Dua baris</string>
+    <string name="settings_home_tv_two_rows_description">Menampilkan baris berikutnya di bawah baris yang dipilih dan menggeser judul, detail, dan pemeran ke atas.</string>
+    <string name="settings_home_tv_two_rows_needs_landscape">Memerlukan kartu lanskap (Pengaturan &gt; Tata Letak &gt; Poster Lanskap).</string>
   <string name="settings_home_row_jump_dots">Titik lompat baris</string>
   <string name="settings_home_row_jump_dots_description">Titik yang dapat diklik untuk navigasi cepat.</string>
   <string name="settings_home_search_trailers">Trailer di Pencarian</string>
@@ -3912,6 +3917,7 @@
   <string name="setup_wizard_scale_subtitle">Buat teks dan tombol nyaman dibaca dari tempat Anda duduk. Panel ini ikut membesar dan mengecil.</string>
   <string name="setup_wizard_scale_description">Semua di Nuvio, termasuk menu dan teks.</string>
   <string name="setup_wizard_scale_shortcut">Ctrl + plus dan Ctrl + minus mengubahnya kapan saja.</string>
+  <string name="setup_wizard_vrr_hint">Aktifkan jika layar Anda memakai VRR (G-Sync atau FreeSync). Antarmuka bisa jadi lebih mulus dan berhenti berkedip pada panel OLED dan VA.</string>
   <string name="setup_wizard_panels_title">Panel</string>
   <string name="setup_wizard_panels_subtitle">Nuvio lebih dari sekadar film dan serial. Pilih yang tampil di navigasi; Beranda, Cari, dan Pustaka selalu ada.</string>
   <string name="setup_wizard_panels_tonight">Membantu memilih tontonan malam ini, dengan beberapa pertanyaan cepat atau lempar koin.</string>
@@ -4871,6 +4877,7 @@
   <string name="library_pvr_no_sources_met_the_score_threshold">Tidak ada sumber yang memenuhi ambang skor</string>
   <string name="library_pvr_source_exceeds_the_configured_size_limit">Sumber melebihi batas ukuran yang dikonfigurasi</string>
   <string name="library_pvr_debrid_resolve_failed">Pemrosesan debrid gagal</string>
+  <string name="library_pvr_usenet_open_failed">Rilis Usenet tidak dapat dibuka</string>
   <string name="library_pvr_no_downloadable_source">Tidak ada sumber yang dapat diunduh</string>
   <string name="library_pvr_no_untried_downloadable_sources_remain">Tidak ada sumber yang dapat diunduh dan belum dicoba</string>
   <string name="library_pvr_nuvio_closed_before_this_download_started">Nuvio ditutup sebelum unduhan ini dimulai</string>

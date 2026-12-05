@@ -21,6 +21,9 @@ import (
 type OpenRequest struct {
 	// Present for ownership-aware clients. Empty retains no previous session.
 	KeepSessionID *string `json:"keepSessionId,omitempty"`
+	// Download sessions the app is still reading to disk: never abandoned by an open, and not
+	// counted against the playback limit.
+	KeepSessionIDs []string `json:"keepSessionIds,omitempty"`
 	CacheScope    string  `json:"cacheScope,omitempty"`
 	// The scope entries were written under before, adopted on a miss so an update re-downloads nothing.
 	LegacyCacheScope string            `json:"legacyCacheScope,omitempty"`
@@ -197,15 +200,25 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request) {
 	// retained session continues playing; all other capabilities are abandoned.
 	var abandoned []*Session
 	s.mu.Lock()
+	retained := make(map[string]bool, len(req.KeepSessionIDs))
+	for _, id := range req.KeepSessionIDs {
+		retained[id] = true
+	}
 	if req.KeepSessionID != nil {
 		for id, session := range s.sessions {
-			if id != *req.KeepSessionID {
+			if id != *req.KeepSessionID && !retained[id] {
 				delete(s.sessions, id)
 				abandoned = append(abandoned, session)
 			}
 		}
 	}
-	busy := len(s.sessions) >= 2
+	downloads := 0
+	for id := range retained {
+		if s.sessions[id] != nil {
+			downloads++
+		}
+	}
+	busy := len(s.sessions)-downloads >= 2
 	s.mu.Unlock()
 	for _, session := range abandoned {
 		session.Close()

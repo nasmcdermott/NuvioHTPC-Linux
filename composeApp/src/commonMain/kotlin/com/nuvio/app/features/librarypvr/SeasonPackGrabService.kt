@@ -112,6 +112,47 @@ internal object SeasonPackGrabService {
         }
     }
 
+    /**
+     * The season's episodes from one Usenet pack. Its NZB already holds every episode, so nothing
+     * is searched: each episode is queued with the same release, and the Usenet engine picks that
+     * episode's file from it when the download starts (by its SxxEyy name; an episode the pack
+     * does not have fails on its own row rather than taking another file).
+     */
+    suspend fun usenetPack(
+        stream: StreamItem,
+        folder: LocalFolder,
+        season: Int?,
+        currentEpisode: Int?,
+        target: Target,
+    ): SeasonPackInspectResult {
+        val requestedSeason = season ?: return SeasonPackInspectResult.InvalidLink
+        if (!stream.needsUsenetPreparation) return SeasonPackInspectResult.InvalidLink
+        val meta = MetaDetailsRepository.fetch(target.contentType, target.contentId)
+            ?: return SeasonPackInspectResult.Failed(null)
+        val rows = meta.videos
+            .filter { it.season == requestedSeason && it.episode != null }
+            .distinctBy { it.season to it.episode }
+            .sortedBy { it.episode }
+            .filterNot { episodeAlreadyPresent(target.contentId, folder, requestedSeason, it.episode!!) }
+            .map { video -> SeasonPackEpisode(video = video, stream = stream.forPackEpisode(currentEpisode, video.episode!!)) }
+        return if (rows.isEmpty()) SeasonPackInspectResult.NoVideoFiles else SeasonPackInspectResult.Success(SeasonPackSession(rows))
+    }
+
+    /**
+     * The pack row for another of its episodes. A row searched by other numbering than the
+     * episode's own (an anime entry) carries that numbering for the clicked episode; the others
+     * sit the same distance from it.
+     */
+    internal fun StreamItem.forPackEpisode(currentEpisode: Int?, episode: Int): StreamItem {
+        val searchedSeason = usenetSeason
+        val searchedEpisode = usenetEpisode
+        return if (searchedSeason != null && searchedEpisode != null && currentEpisode != null) {
+            copy(usenetSeason = searchedSeason, usenetEpisode = searchedEpisode + (episode - currentEpisode))
+        } else {
+            copy(usenetSeason = null, usenetEpisode = null)
+        }
+    }
+
     /** Persists every matched episode immediately, then drains that visible queue in the background. */
     fun enqueue(session: SeasonPackSession, target: Target, folder: LocalFolder): Int {
         if (session.rows.isEmpty()) return 0

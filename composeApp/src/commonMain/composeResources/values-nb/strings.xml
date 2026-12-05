@@ -3079,6 +3079,7 @@
   <string name="library_other">Annet</string>
   <string name="library_source_cloud">Sky</string>
   <string name="library_source_saved">Lagret</string>
+  <string name="library_history_title">Historikk</string>
   <string name="library_title">Bibliotek</string>
   <string name="library_trakt_empty_message">Koble til Trakt og lagre titler til watchlist eller personlige lister.</string>
   <string name="library_trakt_empty_title">Trakt-biblioteket ditt er tomt</string>
@@ -3718,8 +3719,12 @@
   <string name="settings_hero_backdrop_crossfade_off">Av</string>
   <string name="settings_home_tv_full_backdrop">Full bakgrunn</string>
   <string name="settings_home_tv_full_backdrop_description">Bakgrunnen blir fullskjerm i stedet for å tone ut over plakatene.</string>
+  <string name="settings_home_adaptive_full_backdrop_description">Bakgrunnen fyller hele vinduet, og radene ligger oppå bildet i stedet for under det.</string>
   <string name="settings_home_tv_ambient_background">Omgivelsesbakgrunn</string>
   <string name="settings_home_tv_ambient_background_description">Tonet skjermen med en uskarp fargetone fra bakgrunnen i stedet for svart.</string>
+    <string name="settings_home_tv_two_rows">To rader</string>
+    <string name="settings_home_tv_two_rows_description">Viser neste rad under den valgte og flytter tittel, detaljer og rollebesetning opp.</string>
+    <string name="settings_home_tv_two_rows_needs_landscape">Krever liggende kort (Innstillinger &gt; Utseende &gt; Landskapsplakater).</string>
   <string name="settings_home_row_jump_dots">Radhoppeprikker</string>
   <string name="settings_home_row_jump_dots_description">Klikkbare prikker for rask navigering.</string>
   <string name="settings_home_search_trailers">Trailere i Søk</string>
@@ -3915,6 +3920,7 @@
   <string name="setup_wizard_scale_subtitle">Gjør tekst og knapper behagelige å lese fra der du sitter. Dette panelet vokser og krymper med dem.</string>
   <string name="setup_wizard_scale_description">Alt i Nuvio, også menyer og tekst.</string>
   <string name="setup_wizard_scale_shortcut">Ctrl + pluss og Ctrl + minus endrer den når som helst.</string>
+  <string name="setup_wizard_vrr_hint">Slå på hvis skjermen bruker VRR (G-Sync eller FreeSync). Grensesnittet kan bli jevnere og slutte å flimre på OLED- og VA-paneler.</string>
   <string name="setup_wizard_panels_title">Paneler</string>
   <string name="setup_wizard_panels_subtitle">Nuvio gjør mer enn filmer og serier. Velg hva som vises i navigasjonen; Hjem, Søk og Bibliotek er alltid der.</string>
   <string name="setup_wizard_panels_tonight">Hjelper deg å velge noe å se i kveld, med noen raske spørsmål eller et myntkast.</string>
@@ -4874,6 +4880,7 @@
   <string name="library_pvr_no_sources_met_the_score_threshold">Ingen kilder nådde poenggrensen</string>
   <string name="library_pvr_source_exceeds_the_configured_size_limit">Kilden overskrider den konfigurerte størrelsesgrensen</string>
   <string name="library_pvr_debrid_resolve_failed">Løsing av debrid-lenke mislyktes</string>
+  <string name="library_pvr_usenet_open_failed">Kunne ikke åpne Usenet-utgivelsen</string>
   <string name="library_pvr_no_downloadable_source">Ingen nedlastbar kilde</string>
   <string name="library_pvr_no_untried_downloadable_sources_remain">Ingen ikke-prøvde nedlastbare kilder igjen</string>
   <string name="library_pvr_nuvio_closed_before_this_download_started">Nuvio ble lukket før denne nedlastingen startet</string>

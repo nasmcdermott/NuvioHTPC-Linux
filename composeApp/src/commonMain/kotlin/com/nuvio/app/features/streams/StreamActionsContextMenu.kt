@@ -7,6 +7,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 internal data class StreamRowActions(
     val onCopyUrl: (StreamItem) -> Unit,
     val onDownload: ((StreamItem) -> Unit)?,
+    /**
+     * Whether a Usenet row can be downloaded: only into a library folder, so only when one exists.
+     * Other rows fall back to the browser without one.
+     */
+    val canDownloadUsenet: Boolean = false,
     val onOpenInBrowser: ((StreamItem) -> Unit)? = null,
     val onOpenExternal: (StreamItem) -> Unit,
     /** Sends the stream to a TV or player on the network; null where casting is unavailable. */

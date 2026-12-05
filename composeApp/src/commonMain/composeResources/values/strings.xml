@@ -1164,7 +1164,6 @@
     <string name="settings_drive_restore_confirm_body">This replaces the selected settings with the backup. Your current settings are saved first where the format allows it.</string>
     <string name="settings_drive_restore_live">Live TV settings</string>
     <string name="settings_drive_restore_app">App settings (restart to apply)</string>
-||||||| 97a092f5c
     <string name="settings_appearance_browse_background">Page background</string>
     <string name="settings_appearance_browse_background_description">Background style for Home, Discover, Library, Search, catalogs, Settings, Live TV, Music and the calendar. While Ambient Background is on for Adaptive or TV Mode, Home, Discover, Library and Search use it instead.</string>
     <string name="settings_appearance_browse_background_match">Match background</string>
@@ -3260,6 +3259,7 @@
     <string name="library_other">Other</string>
     <string name="library_source_cloud">Cloud</string>
     <string name="library_source_saved">Saved</string>
+    <string name="library_history_title">History</string>
     <string name="library_title">Library</string>
     <string name="library_trakt_empty_message">Connect Trakt and save titles to your watchlist or personal lists.</string>
     <string name="library_trakt_empty_title">Your Trakt library is empty</string>
@@ -3939,8 +3939,12 @@
     <string name="settings_hero_backdrop_crossfade_off">Off</string>
     <string name="settings_home_tv_full_backdrop">Full backdrop</string>
     <string name="settings_home_tv_full_backdrop_description">Backdrop becomes full screen rather than fading above posters.</string>
+    <string name="settings_home_adaptive_full_backdrop_description">Backdrop fills the whole window and the rows sit on the picture instead of below it.</string>
     <string name="settings_home_tv_ambient_background">Ambient background</string>
     <string name="settings_home_tv_ambient_background_description">Tints the screen with a blurred wash of the backdrop instead of black.</string>
+    <string name="settings_home_tv_two_rows">Two rows</string>
+    <string name="settings_home_tv_two_rows_description">Shows the next row under the focused one and moves the title, details and cast up to make room.</string>
+    <string name="settings_home_tv_two_rows_needs_landscape">Needs landscape posters (Settings &gt; Layout &gt; Landscape Posters).</string>
     <string name="settings_home_row_jump_dots">Row jump dots</string>
     <string name="settings_home_row_jump_dots_description">Clickable dots for quick navigation.</string>
     <string name="settings_home_search_trailers">Trailers in Search</string>
@@ -4142,6 +4146,7 @@
     <string name="setup_wizard_scale_subtitle">Make text and buttons comfortable to read from where you sit. This panel grows and shrinks with it.</string>
     <string name="setup_wizard_scale_description">Everything in Nuvio, menus and text included.</string>
     <string name="setup_wizard_scale_shortcut">Ctrl + plus and Ctrl + minus change it at any time.</string>
+    <string name="setup_wizard_vrr_hint">Turn on if your display uses VRR (G-Sync or FreeSync). It can make the interface smoother and stop it flickering on OLED and VA panels.</string>
     <string name="setup_wizard_panels_title">Panels</string>
     <string name="setup_wizard_panels_subtitle">Nuvio does more than films and series. Pick what shows in the navigation; Home, Search and Library are always there.</string>
     <string name="setup_wizard_panels_tonight">Helps pick something to watch tonight, with a few quick questions or a coin toss.</string>
@@ -5120,6 +5125,7 @@
     <string name="library_pvr_no_sources_met_the_score_threshold">No sources met the score threshold</string>
     <string name="library_pvr_source_exceeds_the_configured_size_limit">Source exceeds the configured size limit</string>
     <string name="library_pvr_debrid_resolve_failed">Debrid resolve failed</string>
+    <string name="library_pvr_usenet_open_failed">Usenet release could not be opened</string>
     <string name="library_pvr_no_downloadable_source">No downloadable source</string>
     <string name="library_pvr_no_untried_downloadable_sources_remain">No untried downloadable sources remain</string>
     <string name="library_pvr_nuvio_closed_before_this_download_started">Nuvio closed before this download started</string>

@@ -148,24 +148,11 @@ internal fun LazyListScope.iptvSettingsContent(
                     modifier = Modifier.settingsScrollAnchor(SettingsScrollAnchor.searchKey("iptv-in-navigation")),
                     onCheckedChange = IptvRepository::setTabEnabled,
                 )
-                // fork:live-tv-on-now
-                SettingsGroupDivider(isTablet = isTablet)
-                SettingsSwitchRow(
-                    title = "On Now",
-                    description = "Live TV opens on what is on: live sport with the score (from Live scores below), " +
-                        "films with how far in they are, and the channels you usually watch at this hour. Copies of " +
-                        "one channel (FHD, HD, SD, backup) become one row that moves to the next copy when one fails, " +
-                        "and a programme can be started from its beginning where the provider keeps catch-up.",
-                    checked = settings.onNow,
-                    isTablet = isTablet,
-                    modifier = Modifier.settingsScrollAnchor(SettingsScrollAnchor.searchKey("iptv-on-now")),
-                    onCheckedChange = IptvRepository::setOnNow,
-                )
                 // fork:live-tv-decide
                 SettingsGroupDivider(isTablet = isTablet)
                 SettingsSwitchRow(
                     title = "Decide for me",
-                    description = "Needs On Now. Four short views that offer little and end: Three things (a safe one, one " +
+                    description = "Four short stages that offer little and end: Three things (a safe one, one " +
                         "starting soon, a wildcard, and one reshuffle a night), I have N minutes (only what fits, 15 to 90), " +
                         "Earlier today (what your provider kept, ready to play from the start) and Following (programmes and " +
                         "teams you follow, found on whichever channel has them).",
@@ -173,21 +160,6 @@ internal fun LazyListScope.iptvSettingsContent(
                     isTablet = isTablet,
                     modifier = Modifier.settingsScrollAnchor(SettingsScrollAnchor.searchKey("iptv-decide")),
                     onCheckedChange = IptvRepository::setDecide,
-                )
-                // fork:live-tv-stage
-                SettingsGroupDivider(isTablet = isTablet)
-                SettingsSwitchRow(
-                    title = "Stage",
-                    description = "Live TV opens on the front door: one pick (OK plays it), your favourite channels and the " +
-                        "scores of the teams you follow. Behind it, full-screen stages, one decision each: Three things, Starting soon, " +
-                        "I have N minutes, Tonight's running order, Earlier today, Following, Just ask and Your 40. " +
-                        "Left and right on the strip at the top change stage; All channels opens the classic list. " +
-                        "The picks learn from what you watch to the end, put new episodes above repeats and prefer " +
-                        "programmes with a picture and a description.",
-                    checked = settings.stage,
-                    isTablet = isTablet,
-                    modifier = Modifier.settingsScrollAnchor(SettingsScrollAnchor.searchKey("iptv-stage")),
-                    onCheckedChange = IptvRepository::setStage,
                 )
                 // fork:live-tv-polish - the home country for the picks.
                 SettingsGroupDivider(isTablet = isTablet)
@@ -218,7 +190,7 @@ internal fun LazyListScope.iptvSettingsContent(
                 SettingsGroupDivider(isTablet = isTablet)
                 SettingsSwitchRow(
                     title = "From the start, on demand",
-                    description = "On the stages, On Now and the channel list (Your 40 and the guide too): picking a film or episode " +
+                    description = "On the stages and the channel list (Your 40 and the guide too): picking a film or episode " +
                         "that started a few minutes ago asks first: join live, or " +
                         "play it from the beginning through your add-ons (your TorBox cache and the like), found by its title " +
                         "on TMDB. Episodes need the guide's series and episode numbers; without them the series' page opens to " +
@@ -246,7 +218,7 @@ internal fun LazyListScope.iptvSettingsContent(
                 SettingsGroupDivider(isTablet = isTablet)
                 SettingsSwitchRow(
                     title = "Running order and Just ask",
-                    description = "Needs On Now. Tonight's running order: one proposed evening from your lineup (or usual channels), " +
+                    description = "Tonight's running order: one proposed evening from your lineup (or usual channels), " +
                         "ending before the bedtime set under What to watch; approve it once and Nuvio changes channel at each " +
                         "start, any key takes over, nothing starts after the last. Just ask: type a line in the search box " +
                         "(\"something funny, half an hour\") and get one answer, with Not that for the next.",
@@ -320,7 +292,7 @@ internal fun LazyListScope.iptvSettingsContent(
                 SettingsGroupDivider(isTablet = isTablet)
                 SettingsSwitchRow(
                     title = "Starting soon",
-                    description = "Needs On Now. Adds a departure board to Live TV: only programmes that have not started, " +
+                    description = "Adds a departure board to Live TV: only programmes that have not started, " +
                         "leaving within 15, 30 and 60 minutes, with a countdown (on the channels of Your 40 when that is on). " +
                         "Open one to be reminded when it starts, or to have Nuvio switch to the channel by itself.",
                     checked = settings.departure,

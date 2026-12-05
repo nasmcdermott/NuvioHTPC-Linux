@@ -5,6 +5,8 @@ import com.nuvio.app.features.streams.StreamAddonData
 import com.nuvio.app.features.streams.StreamAddonTorrentData
 import com.nuvio.app.features.streams.StreamItem
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -102,4 +104,21 @@ class SeasonPackGrabServiceTest {
         addonId = "addon:aio",
         streamData = data,
     )
+
+    @Test
+    fun `a usenet pack row keeps its own numbering unless it was searched by another`() {
+        val plain = StreamItem(name = "Usenet", addonName = "Built-in Usenet", addonId = "usenet:built-in", nzbUrl = "https://indexer/nzb/1")
+        with(SeasonPackGrabService) {
+            val other = plain.forPackEpisode(currentEpisode = 3, episode = 7)
+            assertNull(other.usenetSeason)
+            assertNull(other.usenetEpisode)
+            assertEquals("https://indexer/nzb/1", other.nzbUrl)
+
+            // An anime entry whose S2 the indexers number as S1E13 onwards.
+            val searched = plain.copy(usenetSeason = 1, usenetEpisode = 15)
+            val shifted = searched.forPackEpisode(currentEpisode = 3, episode = 7)
+            assertEquals(1, shifted.usenetSeason)
+            assertEquals(19, shifted.usenetEpisode)
+        }
+    }
 }

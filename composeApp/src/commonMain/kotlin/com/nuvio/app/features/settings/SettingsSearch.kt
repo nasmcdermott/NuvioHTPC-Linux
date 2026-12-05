@@ -643,25 +643,11 @@ private fun settingsSearchEntries(
             "A Live TV button in the sidebar and top bar.",
             "General",
         ),
-        // fork:live-tv-on-now
-        PlaybackSearchRow(
-            "iptv-on-now",
-            "On Now",
-            "Live TV opens on what is on: sport with scores, films, your usual channels. Merges copies of a channel and adds Start over.",
-            "General",
-        ),
         // fork:live-tv-decide
         PlaybackSearchRow(
             "iptv-decide",
             "Decide for me",
             "Three things, I have 25 minutes, Earlier today and Following: Live TV views that offer very little.",
-            "General",
-        ),
-        // fork:live-tv-stage
-        PlaybackSearchRow(
-            "iptv-stage",
-            "Live TV stage",
-            "Live TV as full-screen stages: Three things, Starting soon, I have N minutes, Tonight, Earlier today, Following, Just ask, Your 40.",
             "General",
         ),
         // fork:live-tv-polish
@@ -2478,6 +2464,7 @@ private fun settingsSearchEntries(
         PlaybackSearchRow("home-adaptive-hero-position", resolve(Res.string.settings_home_backdrop_vertical_position), resolve(Res.string.settings_search_manually_tune_how_adaptive_hero_backdrops), anchor = SettingsScrollAnchor.AdaptiveHeroPosition),
         PlaybackSearchRow("home-adaptive-hero-height", resolve(Res.string.settings_home_hero_height), resolve(Res.string.settings_home_hero_height_description), anchor = SettingsScrollAnchor.AdaptiveHeroHeight),
         PlaybackSearchRow("home-adaptive-ambient-background", resolve(Res.string.settings_home_adaptive_ambient_background), resolve(Res.string.settings_home_adaptive_ambient_background_description)),
+        PlaybackSearchRow("home-adaptive-full-backdrop", resolve(Res.string.settings_home_tv_full_backdrop), resolve(Res.string.settings_home_adaptive_full_backdrop_description)),
         PlaybackSearchRow("home-smooth-scrolling", resolve(Res.string.settings_home_wheel_scrolling), resolve(Res.string.settings_home_wheel_snap_description)),
         PlaybackSearchRow("home-hover-preview", resolve(Res.string.settings_home_hover_preview), resolve(Res.string.settings_home_hover_preview_description)),
         PlaybackSearchRow("home-catalog-see-more", resolve(Res.string.settings_home_see_more_arrows), resolve(Res.string.settings_home_see_more_arrows_description)),
@@ -2487,6 +2474,7 @@ private fun settingsSearchEntries(
         PlaybackSearchRow("hero-backdrop-crossfade", resolve(Res.string.settings_hero_backdrop_crossfade), resolve(Res.string.settings_search_how_long_the_hero_backdrop_takes)),
         PlaybackSearchRow("home-tv-row-transition", resolve(Res.string.settings_home_tv_row_transition), resolve(Res.string.settings_search_cut_cross_fade_or_cross_fade)),
         PlaybackSearchRow("home-tv-full-backdrop", resolve(Res.string.settings_home_tv_full_backdrop), resolve(Res.string.settings_search_extend_the_tv_mode_backdrop_to)),
+        PlaybackSearchRow("home-tv-two-rows", resolve(Res.string.settings_home_tv_two_rows), resolve(Res.string.settings_home_tv_two_rows_description)),
         PlaybackSearchRow("home-tv-row-dots", resolve(Res.string.settings_home_row_jump_dots), resolve(Res.string.settings_search_click_a_dot_beside_the_tv)),
         PlaybackSearchRow("home-tv-row-dots-anchor", resolve(Res.string.settings_home_row_jump_dot_position), resolve(Res.string.settings_search_put_the_tv_mode_jump_dots)),
         PlaybackSearchRow("home-hero-sources", resolve(Res.string.settings_homescreen_section_hero_sources)),

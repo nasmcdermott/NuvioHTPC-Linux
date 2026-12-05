@@ -3078,6 +3078,7 @@
   <string name="library_other">Diğer</string>
   <string name="library_source_cloud">Bulut</string>
   <string name="library_source_saved">Kaydedildi</string>
+  <string name="library_history_title">Geçmiş</string>
   <string name="library_title">Kitaplık</string>
   <string name="library_trakt_empty_message">Trakt'ı bağla ve içerikleri izleme listene ya da kişisel listelerine kaydet.</string>
   <string name="library_trakt_empty_title">Trakt kitaplığın boş</string>
@@ -3717,8 +3718,12 @@
   <string name="settings_hero_backdrop_crossfade_off">Kapalı</string>
   <string name="settings_home_tv_full_backdrop">Tam arka plan</string>
   <string name="settings_home_tv_full_backdrop_description">Arka plan, posterlerin üstünde solmak yerine tam ekran olur.</string>
+  <string name="settings_home_adaptive_full_backdrop_description">Arka plan tüm pencereyi doldurur ve satırlar resmin altında değil üzerinde durur.</string>
   <string name="settings_home_tv_ambient_background">Ortam arka planı</string>
   <string name="settings_home_tv_ambient_background_description">Ekranı siyah yerine arka planın bulanık bir renk yıkamasıyla renklendirir.</string>
+    <string name="settings_home_tv_two_rows">İki sıra</string>
+    <string name="settings_home_tv_two_rows_description">Seçili sıranın altında sonraki sırayı gösterir; başlığı, ayrıntıları ve oyuncuları yukarı taşır.</string>
+    <string name="settings_home_tv_two_rows_needs_landscape">Yatay kartlar gerekir (Ayarlar &gt; Görünüm &gt; Raf posterleri için yatay mod).</string>
   <string name="settings_home_row_jump_dots">Satır atlama noktaları</string>
   <string name="settings_home_row_jump_dots_description">Hızlı gezinme için tıklanabilir noktalar.</string>
   <string name="settings_home_search_trailers">Aramada fragmanlar</string>
@@ -3914,6 +3919,7 @@
   <string name="setup_wizard_scale_subtitle">Metinleri ve düğmeleri oturduğunuz yerden rahatça okunur hale getirin. Bu panel de onlarla birlikte büyüyüp küçülür.</string>
   <string name="setup_wizard_scale_description">Menüler ve metinler dahil Nuvio’daki her şey.</string>
   <string name="setup_wizard_scale_shortcut">Ctrl + artı ve Ctrl + eksi bunu istediğiniz an değiştirir.</string>
+  <string name="setup_wizard_vrr_hint">Ekranınız VRR (G-Sync veya FreeSync) kullanıyorsa açın. Arayüz daha akıcı olabilir ve OLED ile VA panellerde titremeyi bırakabilir.</string>
   <string name="setup_wizard_panels_title">Paneller</string>
   <string name="setup_wizard_panels_subtitle">Nuvio filmlerden ve dizilerden fazlasını sunar. Gezinmede neyin görüneceğini seçin; Ana Sayfa, Ara ve Kitaplık her zaman oradadır.</string>
   <string name="setup_wizard_panels_tonight">Birkaç hızlı soru ya da yazı tura ile bu akşam ne izleyeceğinizi seçmenize yardım eder.</string>
@@ -4873,6 +4879,7 @@
   <string name="library_pvr_no_sources_met_the_score_threshold">Hiçbir kaynak puan eşiğini karşılamadı</string>
   <string name="library_pvr_source_exceeds_the_configured_size_limit">Kaynak ayarlanan boyut sınırını aşıyor</string>
   <string name="library_pvr_debrid_resolve_failed">Debrid çözümlemesi başarısız</string>
+  <string name="library_pvr_usenet_open_failed">Usenet sürümü açılamadı</string>
   <string name="library_pvr_no_downloadable_source">İndirilebilir kaynak yok</string>
   <string name="library_pvr_no_untried_downloadable_sources_remain">Denenmemiş indirilebilir kaynak kalmadı</string>
   <string name="library_pvr_nuvio_closed_before_this_download_started">Nuvio bu indirme başlamadan önce kapandı</string>

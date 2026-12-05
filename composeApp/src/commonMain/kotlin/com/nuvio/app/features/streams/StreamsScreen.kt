@@ -145,6 +145,7 @@ import com.nuvio.app.features.locallibrary.LocalFolderType
 import com.nuvio.app.features.metadata.isAnimeNativeId
 import com.nuvio.app.features.metadata.nativeAnimeEntryEpisode
 import com.nuvio.app.features.locallibrary.LocalLibraryRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import com.nuvio.app.features.player.PlaybackStartTrace
 import com.nuvio.app.features.player.PlayerSettingsRepository
@@ -604,13 +605,24 @@ fun StreamsScreen(
         downloadScope.launch {
             NuvioToastController.show(getString(Res.string.streams_download_season_inspecting))
             val message = when (
-                val result = SeasonPackGrabService.inspect(
-                    stream = stream,
-                    folder = folder,
-                    season = librarySeasonNumber,
-                    currentEpisode = libraryEpisodeNumber,
-                    target = libraryTarget,
-                )
+                // A Usenet pack holds the whole season in one NZB: no per-episode search.
+                val result = if (stream.needsUsenetPreparation) {
+                    SeasonPackGrabService.usenetPack(
+                        stream = stream,
+                        folder = folder,
+                        season = librarySeasonNumber,
+                        currentEpisode = libraryEpisodeNumber,
+                        target = libraryTarget,
+                    )
+                } else {
+                    SeasonPackGrabService.inspect(
+                        stream = stream,
+                        folder = folder,
+                        season = librarySeasonNumber,
+                        currentEpisode = libraryEpisodeNumber,
+                        target = libraryTarget,
+                    )
+                }
             ) {
                 is SeasonPackInspectResult.Success -> {
                     val queued = SeasonPackGrabService.enqueue(
@@ -699,6 +711,25 @@ fun StreamsScreen(
     }
 
     fun startSingleLibraryDownload(stream: StreamItem, folder: LocalFolder) {
+        if (stream.needsUsenetPreparation) {
+            // Opened in a download session of its own, as the library downloader does, so a
+            // release that cannot open says so now rather than as a failed row later.
+            downloadScope.launch {
+                val opened = try {
+                    com.nuvio.app.features.usenet.UsenetEngine.openForDownload(stream, seasonNumber, episodeNumber)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    NuvioToastController.show(
+                        e.message?.takeIf { it.isNotBlank() }
+                            ?: getString(Res.string.library_pvr_usenet_open_failed),
+                    )
+                    return@launch
+                }
+                startSingleLibraryDownload(opened, folder)
+            }
+            return
+        }
         resolvePlayableStreamThen(
             stream = stream,
             season = seasonNumber,
@@ -729,7 +760,10 @@ fun StreamsScreen(
                     contentId = parentMetaId,
                     videoId = videoId.takeIf { isEpisode },
                 ),
-            ) ?: return@resolvePlayableStreamThen
+            ) ?: run {
+                com.nuvio.app.features.usenet.UsenetEngine.releaseDownload(playable.playableDirectUrl)
+                return@resolvePlayableStreamThen
+            }
             SeasonPackGrabService.prepareLibraryMatch(folder, libraryTarget)
             val result = DownloadsRepository.enqueueFromStream(
                 contentType = type,
@@ -752,6 +786,7 @@ fun StreamsScreen(
                 isAutomaticDownload = true,
                 preserveExistingFileUntilSuccess = true,
             )
+            if (!result.isSuccess) com.nuvio.app.features.usenet.UsenetEngine.releaseDownload(playable.playableDirectUrl)
             NuvioToastController.show(result.toastMessage())
         }
     }
@@ -984,6 +1019,9 @@ fun StreamsScreen(
             onDownload = { stream ->
                 routeDownload(stream, LibraryDownloadMode.Single)
             },
+            // A Usenet release only downloads into a library folder: its engine link is not one a
+            // browser could be handed.
+            canDownloadUsenet = AppFeaturePolicy.downloadsEnabled && downloadFolderCandidates.isNotEmpty(),
             onOpenInBrowser = if (AppFeaturePolicy.downloadsEnabled) {
                 { stream ->
                     resolvePlayableStreamThen(

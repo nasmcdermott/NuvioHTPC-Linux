@@ -261,13 +261,11 @@ fun IptvScreen(
         }
     }
 
-    // fork:live-tv-on-now - with On Now on, the tab opens on the wall instead of the channel list.
-    val onNow = settings.onNow
     // fork:live-tv-lineup - with Your 40 on, the tab opens on the numbered lineup.
     val lineupOn = settings.lineupOn
-    // fork:live-tv-polish - with Stage on the old wall sections are left to the stages, so the list starts on Your 40 or All.
-    val home = if (lineupOn) IptvLineupRules.SECTION else if (onNow && !settings.stage) IptvWall.ON_NOW else IptvSection.ALL
-    var section by rememberSaveable(playlist.id, onNow, lineupOn) { mutableStateOf(home) }
+    // fork:live-tv-consolidate - Live TV is the stages and this full channel list; the list starts on Your 40 or All.
+    val home = if (lineupOn) IptvLineupRules.SECTION else IptvSection.ALL
+    var section by rememberSaveable(playlist.id, lineupOn) { mutableStateOf(home) }
     // fork:navbar-search - shared with the app bar's Search, which on this tab filters the channels.
     var filter by IptvTopBarSearch::text
     LaunchedEffect(playlist.id) { if (IptvTopBarSearch.playlistId != playlist.id) IptvTopBarSearch.text = "" ; IptvTopBarSearch.playlistId = playlist.id }
@@ -288,7 +286,7 @@ fun IptvScreen(
     // fork:live-tv-triage - the categories the triage kept; null until the questions have been answered.
     val triage = settings.triage[playlist.id]
     var triageOpen by rememberSaveable(playlist.id) { mutableStateOf(false) }
-    // fork:live-tv-stage - with Stage on, Live TV opens on the stages; "All channels" there comes here, "Stages" goes back.
+    // fork:live-tv-stage - Live TV opens on the stages; "All channels" there comes here, "Stages" goes back.
     var stageOpen by rememberSaveable(playlist.id) { mutableStateOf(true) }
     // fork:live-tv-brakes - the zap card's "Pick something for me" comes back to the stages.
     val stageRequested by IptvStageNav.requested.collectAsStateWithLifecycle()
@@ -296,17 +294,16 @@ fun IptvScreen(
 
     // fork:live-tv-on-now - copies of one channel folded into one row; null with the setting off.
     // fork:live-tv-stage - the stages read merged channels and the lineup too.
-    val stageOn = settings.stage
     // fork:live-tv-front-door - first run: with no triage yet, Live TV opens on its questions (once a session), and
     // the front door follows them.
-    LaunchedEffect(stageOn, triage == null, content != null) {
-        if (stageOn && triage == null && content != null && IptvFirstRun.shouldAsk(playlist.id)) triageOpen = true
+    LaunchedEffect(triage == null, content != null) {
+        if (triage == null && content != null && IptvFirstRun.shouldAsk(playlist.id)) triageOpen = true
     }
 
     // Computing region/language triage and channel merging runs regexes over thousands of IPTV
     // channels; run it off the UI thread (and cache the latest result across tab switches) so
     // opening Live TV never stalls composition or triggers a UI-thread GC storm.
-    val needMerge = onNow || lineupOn || stageOn
+    val needMerge = true
     val cachedDerived = remember(content, triage, needMerge) {
         if (content == null) IptvScreenDerived.EMPTY else IptvScreenDerivedCache.get(content, triage, needMerge)
     }
@@ -337,7 +334,6 @@ fun IptvScreen(
     val mergedByUid = derived?.mergedByUid.orEmpty()
     val alternates = derived?.alternates.orEmpty()
     val mergedPrimaries = derived?.mergedPrimaries.orEmpty()
-    val wallSection = onNow && section in IptvWall.SECTIONS
     // fork:live-tv-lineup - what was thrown out with "Never again", and the lineup as merged channels.
     // fork:live-tv-weed - channels the night checks found dead leave the same way as ones thrown out.
     val playlistNever = settings.never[playlist.id]
@@ -347,24 +343,71 @@ fun IptvScreen(
     }
     val storedLineup = settings.lineup[playlist.id]
     val keyIndex = derived?.keyIndex.orEmpty()
-    val lineupChannels = remember(storedLineup, keyIndex, never, lineupOn, stageOn) {
-        if (!(lineupOn || stageOn) || storedLineup == null) emptyList()
+    val lineupChannels = remember(storedLineup, keyIndex, never) {
+        if (storedLineup == null) emptyList()
         else IptvLineupRules.resolve(storedLineup, keyIndex).filterNot { IptvLineupRules.isNever(it, never) }
     }
-    // The first lineup is built once, from what is watched and starred and then from the triage; after that only the viewer changes it.
-    LaunchedEffect(lineupOn, stageOn, merged, playlist.id, storedLineup == null) {
-        if ((lineupOn || stageOn) && merged != null && storedLineup == null) {
-            IptvRepository.setLineup(
-                playlist.id,
+    // The first lineup is built once: watched & starred first, then the top flagship/guided/multi-copy channels of your
+    // home & triage countries balanced across categories (excluding separator headers, filler, and FAST spam).
+    LaunchedEffect(merged, playlist.id, storedLineup == null) {
+        if (merged != null && storedLineup == null) {
+            val triage = settings.triage[playlist.id]
+            val home = IptvRegions.effectiveHome(settings.homeRegion, triage?.regions)
+            val preferred = IptvRegions.preferredRegions(settings.homeRegion, triage?.regions)
+            val langs = triage?.languages.orEmpty()
+            val categoryNames = content?.categoryNames.orEmpty()
+            val plays = settings.plays.map { it.ref }
+            val favourites = settings.favourites
+            val seeded = withContext(Dispatchers.Default) {
+                val priority: (IptvMergedChannel) -> Int = { ch ->
+                    val name = ch.primary.name
+                    val catName = categoryNames[ch.primary.categoryId].orEmpty()
+                    val region = IptvRegions.channelRegion(ch.primary, categoryRegions)
+                    val lang = IptvLanguages.ofChannel(name, catName, region)
+                    val hasGuide = iptvGuideEntries(playlist, ch).isNotEmpty()
+                    val hasEpgId = !ch.primary.epgId.isNullOrBlank()
+                    val hasLogo = IptvLogos.good(ch.primary.logo) != null
+                    val flagship = IptvLineupRules.flagshipBonus(name, region, preferred)
+                    val copies = (ch.sources.size - 1).coerceIn(0, 6) * 8
+                    val guideScore = when {
+                        hasGuide -> 50
+                        hasEpgId -> 20
+                        else -> 0
+                    }
+                    val logoScore = if (hasLogo) 20 else 0
+                    val regionScore = when {
+                        home != null && region == home -> 40
+                        region != null && region in preferred -> 25
+                        region != null && (home != null || preferred.isNotEmpty()) -> -80
+                        home != null || preferred.isNotEmpty() -> -10
+                        else -> 0
+                    }
+                    val langScore = when {
+                        langs.isEmpty() -> 0
+                        lang in langs && lang != IptvLanguages.OTHER -> 15
+                        lang != IptvLanguages.OTHER && lang !in langs -> -90
+                        else -> 0
+                    }
+                    val fastPenalty = if (IptvLineupRules.isFastAggregatorChannel(name) || IptvLineupRules.isFastAggregatorChannel(catName)) -60 else 0
+                    val fillerPenalty = if (IptvGuideText.fillerChannel(name, catName) != null) -150 else 0
+                    val timeshiftPenalty = if (IptvLineupRules.isTimeshift(name)) -25 else 0
+                    flagship + copies + guideScore + logoScore + regionScore + langScore + fastPenalty + fillerPenalty + timeshiftPenalty
+                }
                 IptvLineupRules.seed(
                     merged = merged,
                     refOf = { IptvRepository.channelRef(playlist.id, it.key) },
-                    plays = settings.plays.map { it.ref },
-                    favourites = settings.favourites,
+                    plays = plays,
+                    favourites = favourites,
                     never = never,
                     keptCategories = keptCategories,
-                ),
-            )
+                    priority = priority,
+                    exclude = { ch -> IptvLineupRules.isSeparatorChannel(ch.primary.name) },
+                    kindOf = { ch -> IptvTriageRules.kindOf(categoryNames[ch.primary.categoryId].orEmpty()) },
+                    categoryCap = 8,
+                    kindCap = 14,
+                )
+            }
+            IptvRepository.setLineup(playlist.id, seeded)
         }
     }
     val wallMerged = remember(merged, never) { merged?.let { IptvLineupRules.visible(it, never) } }
@@ -384,7 +427,7 @@ fun IptvScreen(
         )
         return
     }
-    if (stageOn && stageOpen && content != null && merged != null) {
+    if (stageOpen && content != null && merged != null) {
         IptvStageScreen(
             playlist = playlist,
             content = content,
@@ -401,11 +444,11 @@ fun IptvScreen(
         )
         return
     }
-    // With Stage on, the channel list and the merged channels arrive a moment after the tab opens (from disk, then worked
+    // The channel list and the merged channels arrive a moment after the tab opens (from disk, then worked
     // out off the UI thread). The plain channel page used to show meanwhile and then swap to Stage with no warning (user,
     // Nov 23): wait on Stage's own background instead. A list that failed to load still falls through to the plain page,
     // which says why.
-    if (stageOn && stageOpen && (content == null || merged == null) && !(content == null && state.error != null && !state.loading)) {
+    if (stageOpen && (content == null || merged == null) && !(content == null && state.error != null && !state.loading)) {
         val waitTokens = MaterialTheme.nuvio
         Box(
             modifier = modifier
@@ -418,44 +461,21 @@ fun IptvScreen(
         return
     }
 
-    var askSkips by remember(filter) { mutableIntStateOf(0) } // fork:live-tv-evening - "Not that"
-    val wall = if (onNow) rememberIptvWall(playlist, content, wallMerged, settings, now, guideVersion, keptCategories, filter, askSkips) else null
-    val wallRows = remember(wall, section, filter, wallSection) { if (wallSection) wall?.rows(section, filter).orEmpty() else emptyList() }
 
     val other = stringResource(Res.string.iptv_category_other)
     val favouritesLabel = stringResource(Res.string.iptv_category_favourites)
     val recentLabel = stringResource(Res.string.iptv_category_recent)
     val allLabel = stringResource(Res.string.iptv_category_all)
-    val soonOn = onNow && settings.departure
-    val decideOn = onNow && settings.decide
-    val eveningOn = onNow && settings.evening
-    val sidebarItems = remember(playlists, content, region, categoryRegions, other, favouritesLabel, recentLabel, allLabel, onNow, soonOn, decideOn, eveningOn, stageOn, settings.minutes, settings.follows, lineupOn, lineupChannels, merged, wall, keptCategories) {
+    val soonOn = settings.departure
+    val decideOn = settings.decide
+    val sidebarItems = remember(playlists, content, region, categoryRegions, other, favouritesLabel, recentLabel, allLabel, lineupOn, lineupChannels, merged, keptCategories) {
         buildList {
             if (playlists.size > 1) {
                 playlists.forEach { add(IptvSidebarItem("playlist:${it.id}", it.name.ifBlank { it.id.take(8) }, playlist = it)) }
             }
-            if (stageOn) add(IptvSidebarItem("section:$STAGE_SECTION", "Stages", section = STAGE_SECTION))
+            add(IptvSidebarItem("section:$STAGE_SECTION", "Stages", section = STAGE_SECTION))
             if (lineupOn) {
                 add(IptvSidebarItem("section:${IptvLineupRules.SECTION}", "Your 40", count = lineupChannels.size.takeIf { it > 0 }, section = IptvLineupRules.SECTION))
-            }
-            // fork:live-tv-polish - with Stage on, these are on the stages already; the classic list keeps only channels.
-            if (onNow && !stageOn) {
-                add(IptvSidebarItem("section:${IptvWall.ON_NOW}", "On now", section = IptvWall.ON_NOW))
-                add(IptvSidebarItem("section:${IptvWall.SPORT}", "Sport", count = wall?.sport?.size?.takeIf { it > 0 }, section = IptvWall.SPORT))
-                add(IptvSidebarItem("section:${IptvWall.FILMS}", "Films", count = wall?.films?.size?.takeIf { it > 0 }, section = IptvWall.FILMS))
-                if (decideOn) {
-                    add(IptvSidebarItem("section:${IptvDecide.THREE}", "Three things", section = IptvDecide.THREE))
-                    add(IptvSidebarItem("section:${IptvDecide.MINUTES}", "I have ${settings.minutes} minutes", section = IptvDecide.MINUTES))
-                    add(IptvSidebarItem("section:${IptvDecide.EARLIER}", "Earlier today", section = IptvDecide.EARLIER))
-                    add(IptvSidebarItem("section:${IptvDecide.FOLLOWING}", "Following", count = settings.follows.size.takeIf { it > 0 }, section = IptvDecide.FOLLOWING))
-                }
-                if (eveningOn) {
-                    add(IptvSidebarItem("section:${IptvRunningOrder.SECTION}", "Tonight's running order", section = IptvRunningOrder.SECTION))
-                    add(IptvSidebarItem("section:${IptvAsk.SECTION}", "Just ask", section = IptvAsk.SECTION))
-                }
-                if (soonOn) {
-                    add(IptvSidebarItem("section:${IptvWall.SOON}", "Starting soon", count = wall?.soon?.sumOf { it.programmes.size }?.takeIf { it > 0 }, section = IptvWall.SOON))
-                }
             }
             add(IptvSidebarItem("section:${IptvSection.FAVOURITES}", favouritesLabel, section = IptvSection.FAVOURITES))
             add(IptvSidebarItem("section:${IptvSection.RECENT}", recentLabel, section = IptvSection.RECENT))
@@ -486,19 +506,19 @@ fun IptvScreen(
     if (sidebarItems.none { it.section == section }) section = home
 
     val lineupSection = lineupOn && section == IptvLineupRules.SECTION
-    val channels = remember(content, section, filter, region, categoryRegions, settings.favourites, settings.recents, mergedByUid, wallSection, keptCategories, lineupSection, lineupChannels, never) {
+    val channels = remember(content, section, filter, region, categoryRegions, settings.favourites, settings.recents, mergedByUid, keptCategories, lineupSection, lineupChannels, never) {
         if (lineupSection) {
             val needle = filter.trim()
             return@remember lineupChannels.map { it.primary }.filter { needle.isEmpty() || it.name.contains(needle, ignoreCase = true) }
         }
-        val listed = if (wallSection) emptyList() else content?.let { channelsFor(it, section, filter, settings, region, categoryRegions, keptCategories) }.orEmpty()
+        val listed = content?.let { channelsFor(it, section, filter, settings, region, categoryRegions, keptCategories) }.orEmpty()
         // Each copy stands for its merged channel, listed once.
         val grouped = if (mergedByUid.isEmpty()) listed else listed.map { mergedByUid[it.uid]?.primary ?: it }.distinctBy { it.uid }
         // Channels thrown out with "Never again" stay out of the lists (a search still finds them).
         if (never.isEmpty() || filter.isNotBlank()) grouped else grouped.filterNot { it.key in never }
     }
-    // What the arrows can move into right of the sidebar: channels, or the wall's tiles.
-    val hasContent = if (wallSection) wallRows.isNotEmpty() else channels.isNotEmpty()
+    // What the arrows can move into right of the sidebar.
+    val hasContent = channels.isNotEmpty()
 
     val headerActions = buildList {
         add(IptvHeaderAction.Search)
@@ -521,18 +541,16 @@ fun IptvScreen(
     var moreFocused by remember { mutableStateOf(false) }
     var menuChannel by remember { mutableStateOf<IptvMergedChannel?>(null) }
     var menuIndex by remember { mutableIntStateOf(0) }
-    // fork:live-tv-on-now - the wall's highlight (a row of tiles and a tile in it), and the open programme page.
-    var wallRow by rememberSaveable(playlist.id, section) { mutableIntStateOf(0) }
-    var wallCol by rememberSaveable(playlist.id, section) { mutableIntStateOf(0) }
-    wallRow = wallRow.coerceIn(0, (wallRows.size - 1).coerceAtLeast(0))
-    wallCol = wallCol.coerceIn(0, ((wallRows.getOrNull(wallRow)?.items?.size ?: 1) - 1).coerceAtLeast(0))
-    var detail by remember(playlist.id, onNow) { mutableStateOf<IptvWallDetail?>(null) }
+    // The open programme page.
+    var detail by remember(playlist.id) { mutableStateOf<IptvWallDetail?>(null) }
     var detailIndex by remember { mutableIntStateOf(0) }
-    val detailActions = remember(detail, settings.reminders, soonOn, settings.follows, decideOn, settings.onDemand) {
+    val detailActions = remember(detail, settings.reminders, soonOn, settings.follows, decideOn, settings.onDemand, settings.sportLinks) {
         detail?.let {
             iptvDetailActions(
                 playlist, it, System.currentTimeMillis(), reminders = settings.reminders.takeIf { soonOn }, follows = settings.follows.takeIf { decideOn },
                 onDemand = settings.onDemand,
+                resumeAt = { entry -> IptvRepository.catchupPosition(playlist.id, it.channel.primary.key, entry) },
+                sportLinks = settings.sportLinks,
             )
         }.orEmpty()
     }
@@ -586,10 +604,6 @@ fun IptvScreen(
 
     val sidebarState = rememberLazyListState()
     val channelState = rememberLazyListState()
-    val wallState = rememberLazyListState()
-    LaunchedEffect(keyboardActive, zone, wallRow, wallSection) {
-        if (keyboardActive && zone == IptvZone.Channels && wallSection) wallState.keepVisible(wallRow)
-    }
     LaunchedEffect(keyboardActive, zone, sidebarIndex) {
         if (keyboardActive && zone == IptvZone.Sidebar) sidebarState.keepVisible(sidebarIndex)
     }
@@ -619,7 +633,7 @@ fun IptvScreen(
     }
 
     fun play(channel: IptvChannel): Boolean =
-        IptvPlaybackRequests.play(playlist, channel, zapList = if (wallSection) mergedPrimaries else channels, alternates = alternates)
+        IptvPlaybackRequests.play(playlist, channel, zapList = channels, alternates = alternates)
 
     // fork:live-tv-on-demand - a channel picked in the list (or Your 40, or the guide) whose programme is well under way
     // opens that programme's page first: From the start, on demand, or Watch live.
@@ -645,21 +659,6 @@ fun IptvScreen(
         if (whole != null) IptvRepository.toggleFavourite(playlist.id, whole) else IptvRepository.toggleFavourite(playlist.id, channel.key)
     }
 
-    // fork:live-tv-on-now - a film, or anything that can be started over, opens its page; the rest just plays.
-    fun openOrPlay(channel: IptvMergedChannel, entry: IptvEpgEntry?, film: Boolean, match: com.nuvio.app.features.livescores.LiveMatch?) {
-        val startOver = entry != null && IptvCatchup.available(playlist, channel, entry, System.currentTimeMillis())
-        // fork:live-tv-departure - a programme that has not begun opens its page, which offers the reminder.
-        val notBegun = soonOn && entry != null && entry.startMs > System.currentTimeMillis() + 60_000L
-        // fork:live-tv-on-demand - something well under way opens its page too, which offers it from the start.
-        val demand = settings.onDemand && entry != null && IptvOnDemandRules.worth(entry, System.currentTimeMillis())
-        if (film || startOver || notBegun || demand) {
-            detail = IptvWallDetail(channel, entry, film, match)
-            detailIndex = 0
-        } else {
-            play(channel.primary)
-        }
-    }
-
     fun setReminder(channel: IptvMergedChannel, entry: IptvEpgEntry, autoSwitch: Boolean) {
         IptvRepository.addReminder(
             IptvReminder(
@@ -674,33 +673,21 @@ fun IptvScreen(
         )
     }
 
-    fun activateWall(item: IptvWallItem) {
-        when (item) {
-            is IptvWallItem.Match -> item.programme?.let { openOrPlay(it.channel, it.entry, film = false, match = item.match) }
-            is IptvWallItem.Programme -> openOrPlay(item.programme.channel, item.programme.entry, item.film, match = null)
-            is IptvWallItem.Channel -> play(item.channel.primary)
-            is IptvWallItem.Action -> when {
-                item.id.startsWith("minutes:") -> item.id.removePrefix("minutes:").toIntOrNull()?.let(IptvRepository::setMinutes)
-                item.id == "reshuffle" -> IptvRepository.reshuffleThree(IptvDecide.nightOf(System.currentTimeMillis()))
-                // fork:live-tv-evening - approving the running order sets an auto-switch reminder for every slot.
-                item.id == "order:approve" -> wallRows.flatMap { it.items }.filterIsInstance<IptvWallItem.Programme>().forEach {
-                    setReminder(it.programme.channel, it.programme.entry, autoSwitch = true)
-                }
-                item.id == "order:cancel" -> wallRows.flatMap { it.items }.filterIsInstance<IptvWallItem.Programme>().forEach {
-                    IptvRepository.removeReminder(IptvRunningOrder.reminderId(playlist.id, it.programme))
-                }
-                item.id == "ask:not" -> askSkips++
-                else -> Unit
-            }
-            is IptvWallItem.Note -> Unit
-        }
-    }
+    fun sportLink(scope: IptvSportLinkScope, key: String, channel: IptvChannel, label: String) = IptvSportLink(
+        scope = scope,
+        key = key,
+        ref = IptvRepository.channelRef(playlist.id, channel.key),
+        channelName = channel.name,
+        label = label,
+        at = System.currentTimeMillis(),
+    )
 
     fun runDetailAction(action: IptvDetailAction) {
         val open = detail ?: return
         when (action) {
-            is IptvDetailAction.StartOver -> IptvPlaybackRequests.playCatchup(playlist, open.channel, action.entry, mergedPrimaries, alternates)
-            is IptvDetailAction.Earlier -> IptvPlaybackRequests.playCatchup(playlist, open.channel, action.entry, mergedPrimaries, alternates)
+            is IptvDetailAction.Resume -> IptvPlaybackRequests.playCatchup(playlist, open.channel, action.entry, mergedPrimaries, alternates, resume = true)
+            is IptvDetailAction.StartOver -> IptvPlaybackRequests.playCatchup(playlist, open.channel, action.entry, mergedPrimaries, alternates, resume = false)
+            is IptvDetailAction.Earlier -> IptvPlaybackRequests.playCatchup(playlist, open.channel, action.entry, mergedPrimaries, alternates, resume = true)
             IptvDetailAction.WatchLive -> play(open.channel.primary)
             is IptvDetailAction.Remind -> setReminder(open.channel, action.entry, autoSwitch = false)
             is IptvDetailAction.Switch -> setReminder(open.channel, action.entry, autoSwitch = true)
@@ -711,6 +698,23 @@ fun IptvScreen(
             }
             is IptvDetailAction.Follow -> IptvRepository.follow(action.title)
             is IptvDetailAction.Unfollow -> IptvRepository.unfollow(action.title)
+            is IptvDetailAction.OtherChannel -> {
+                val match = open.match ?: return
+                val other = action.candidate.programme.channel.primary
+                IptvRepository.addSportLink(sportLink(IptvSportLinkScope.Game, match.id, other, IptvSportLinks.matchLabel(match)))
+                play(other)
+            }
+            IptvDetailAction.NotThisChannel -> {
+                val match = open.match ?: return
+                IptvRepository.addSportLink(sportLink(IptvSportLinkScope.NotGame, match.id, open.channel.primary, IptvSportLinks.matchLabel(match)))
+                NuvioToastController.show(message = "${open.channel.primary.name} left out for ${IptvSportLinks.matchLabel(match)}", durationMillis = 3000L)
+                detail = null
+            }
+            is IptvDetailAction.AlwaysForTeam -> {
+                IptvRepository.addSportLink(sportLink(IptvSportLinkScope.Team, IptvSportLinks.teamKey(action.team), open.channel.primary, action.team.name))
+                NuvioToastController.show(message = "${open.channel.primary.name} comes first for ${action.team.shortName} games", durationMillis = 3000L)
+            }
+            is IptvDetailAction.ForgetLink -> IptvRepository.removeSportLink(action.link)
         }
     }
 
@@ -788,11 +792,7 @@ fun IptvScreen(
             }
             IptvZone.Regions -> zone = if (hasContent) IptvZone.Channels else IptvZone.Sidebar
             IptvZone.Sidebar -> sidebarIndex = (sidebarIndex + 1).coerceAtMost(sidebarItems.lastIndex)
-            IptvZone.Channels -> if (wallSection) {
-                wallRow = (wallRow + 1).coerceAtMost(wallRows.lastIndex.coerceAtLeast(0))
-            } else {
-                channelIndex = (channelIndex + 1).coerceAtMost(channels.lastIndex.coerceAtLeast(0))
-            }
+            IptvZone.Channels -> channelIndex = (channelIndex + 1).coerceAtMost(channels.lastIndex.coerceAtLeast(0))
         }
     }
 
@@ -802,11 +802,7 @@ fun IptvScreen(
             IptvZone.Header -> Unit
             IptvZone.Regions -> zone = IptvZone.Header
             IptvZone.Sidebar -> if (sidebarIndex > 0) sidebarIndex-- else zone = above
-            IptvZone.Channels -> if (wallSection) {
-                if (wallRow > 0) wallRow-- else zone = above
-            } else {
-                if (channelIndex > 0) channelIndex-- else zone = above
-            }
+            IptvZone.Channels -> if (channelIndex > 0) channelIndex-- else zone = above
         }
     }
 
@@ -844,11 +840,7 @@ fun IptvScreen(
                 val step = if (navKey == Key.PageDown) 10 else -10
                 when (zone) {
                     IptvZone.Sidebar -> sidebarIndex = (sidebarIndex + step).coerceIn(0, sidebarItems.lastIndex)
-                    IptvZone.Channels -> if (wallSection) {
-                        wallRow = (wallRow + step / 5).coerceIn(0, wallRows.lastIndex.coerceAtLeast(0))
-                    } else {
-                        channelIndex = (channelIndex + step).coerceIn(0, channels.lastIndex.coerceAtLeast(0))
-                    }
+                    IptvZone.Channels -> channelIndex = (channelIndex + step).coerceIn(0, channels.lastIndex.coerceAtLeast(0))
                     else -> return false
                 }
             }
@@ -859,7 +851,6 @@ fun IptvScreen(
                 IptvZone.Regions -> if (regionIndex > 0) regionIndex-- else return false
                 IptvZone.Sidebar -> return false
                 IptvZone.Channels -> when {
-                    wallSection -> if (wallCol > 0) wallCol-- else zone = IptvZone.Sidebar
                     moreFocused -> { moreFocused = false; starFocused = true }
                     starFocused -> starFocused = false
                     else -> zone = IptvZone.Sidebar
@@ -879,9 +870,7 @@ fun IptvScreen(
                     else zone = IptvZone.Header
                 }
                 // The guide's rows have no star; the list's star is one step right of its row.
-                IptvZone.Channels -> if (wallSection) {
-                    wallCol = (wallCol + 1).coerceAtMost(((wallRows.getOrNull(wallRow)?.items?.size ?: 1) - 1).coerceAtLeast(0))
-                } else if (!guideView) {
+                IptvZone.Channels -> if (!guideView) {
                     if (starFocused && lineupOn) { starFocused = false; moreFocused = true } else if (!moreFocused) starFocused = true
                 }
             }
@@ -889,9 +878,7 @@ fun IptvScreen(
                 IptvZone.Header -> headerActions.getOrNull(headerIndex)?.let(::activateHeader)
                 IptvZone.Regions -> selectRegion(if (regionIndex == 0) null else regions.getOrNull(regionIndex - 1))
                 IptvZone.Sidebar -> sidebarItems.getOrNull(sidebarIndex)?.let(::activateSidebar)
-                IptvZone.Channels -> if (wallSection) {
-                    wallRows.getOrNull(wallRow)?.items?.getOrNull(wallCol)?.let(::activateWall)
-                } else {
+                IptvZone.Channels -> run {
                     channels.getOrNull(channelIndex)?.let { channel ->
                         when {
                             moreFocused && !guideView -> openMenu(channel)
@@ -932,13 +919,6 @@ fun IptvScreen(
             screenFocus.requestFocusLogged()
         },
     )
-    // On Now owns the line under the floating bar, so its wall starts where the bar does instead of
-    // a whole bar-row below it. Stage and triage keep the full padding passed by the app.
-    val wallTopPadding = if (wallSection && topChromePadding != null) {
-        WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + IptvWallTopOffset
-    } else {
-        topChromePadding ?: 24.dp
-    }
 
     val tokens = MaterialTheme.nuvio
     Row(
@@ -1026,7 +1006,7 @@ fun IptvScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .padding(start = 8.dp, end = 32.dp, top = wallTopPadding),
+                .padding(start = 8.dp, end = 32.dp, top = topChromePadding ?: 24.dp),
         ) {
             val sectionTitle = sidebarItems.firstOrNull { it.section == section }?.label ?: allLabel
             IptvHeader(
@@ -1106,34 +1086,6 @@ fun IptvScreen(
                     },
                     onBack = { detail = null },
                 )
-                wallSection && wallRows.isEmpty() -> IptvMessage(
-                    text = when {
-                        filter.isNotBlank() -> stringResource(Res.string.iptv_tab_empty_filter)
-                        wall == null -> "Reading the guide..."
-                        section == IptvWall.SPORT -> "No sport in the guide right now. Follow teams or competitions under " +
-                            "Settings > Live TV > Live scores to see their matches here."
-                        section == IptvDecide.EARLIER -> "Nothing from earlier today is kept for these channels. This needs an Xtream account " +
-                            "whose provider keeps catch-up, and the lineup's (or your usual) channels."
-                        section == IptvDecide.FOLLOWING -> "Nothing followed yet. Open a programme and choose Follow: it is found on whichever channel has it."
-                        section == IptvWall.SOON -> "Nothing starts in the next hour" +
-                            (if (settings.lineupOn) " on the channels of Your 40." else ", or this playlist has no programme guide.")
-                        section == IptvWall.FILMS -> "No films on right now, or this playlist's guide does not say what is a film."
-                        else -> "Nothing to show yet. This screen needs a programme guide; your channels appear here once you have watched some."
-                    },
-                )
-                wallSection -> IptvWallContent(
-                    playlist = playlist,
-                    rows = wallRows,
-                    now = now,
-                    listState = wallState,
-                    focusRow = if (keyboardActive && zone == IptvZone.Channels) wallRow else -1,
-                    focusCol = wallCol,
-                    onActivate = { row, col, item ->
-                        wallRow = row
-                        wallCol = col
-                        activateWall(item)
-                    },
-                )
                 channels.isEmpty() -> IptvMessage(
                     text = stringResource(
                         when {
@@ -1151,6 +1103,13 @@ fun IptvScreen(
                     listState = channelState,
                     focusedIndex = if (keyboardActive && zone == IptvZone.Channels) channelIndex else -1,
                     onPlay = { playOrOffer(it) },
+                    canReplay = { channel, entry ->
+                        IptvCatchup.available(playlist, mergedByUid[channel.uid] ?: IptvMergedChannel(listOf(channel)), entry, now)
+                    },
+                    onPlayFrom = { channel, entry ->
+                        val whole = mergedByUid[channel.uid] ?: IptvMergedChannel(listOf(channel))
+                        if (!IptvPlaybackRequests.playCatchup(playlist, whole, entry, mergedPrimaries, alternates, resume = true)) play(channel)
+                    },
                 )
                 else -> IptvChannelList(
                     playlist = playlist,
@@ -1179,7 +1138,6 @@ fun IptvScreen(
 private const val STAGE_SECTION = "__stage__"
 
 /** The wall's top line, 17dp below the status bar, is the floating bar's own top line. */
-private val IptvWallTopOffset = 17.dp
 
 private val IptvBackKeys = setOf(Key.Escape, Key.Back, Key.Backspace)
 

@@ -134,6 +134,12 @@ object UsenetEngine {
     @Volatile private var sessionId: String? = null
     @Volatile private var playbackUrl: String? = null
     @Volatile private var liveSessionProviders: Pair<String, List<String>>? = null
+    /**
+     * Download sessions (engine link to session id) that library downloads are reading to disk.
+     * They live beside the playback session: a playback open keeps them, and the engine keeps
+     * running while any is held. Each is released when its download ends ([releaseDownload]).
+     */
+    private val downloadSessions = java.util.concurrent.ConcurrentHashMap<String, String>()
     private var idleStop: Job? = null
 
     val isInstalled: Boolean get() = usenetEngineExecutable() != null
@@ -174,10 +180,43 @@ object UsenetEngine {
      * Opens [stream]'s release in the engine and returns it ready to play: its url is the
      * engine's local link, and the files the release carries as subtitles come with it.
      */
-    suspend fun resolve(stream: StreamItem, season: Int?, episode: Int?): StreamItem = withContext(Dispatchers.IO) {
+    suspend fun resolve(stream: StreamItem, season: Int?, episode: Int?): StreamItem =
+        openRelease(stream, season, episode, forDownload = false)
+
+    /**
+     * Opens [stream]'s release in a download session of its own, which playback leaves alone,
+     * and returns it with the engine's link to read the file from. The caller releases it with
+     * [releaseDownload] once the download has ended, however it ended.
+     */
+    suspend fun openForDownload(stream: StreamItem, season: Int?, episode: Int?): StreamItem =
+        openRelease(stream, season, episode, forDownload = true)
+
+    /** True while [url] is a download session the running engine still serves. */
+    fun isLiveDownload(url: String?): Boolean =
+        url != null && downloadSessions.containsKey(url) && process?.isAlive == true
+
+    /** Closes the download session behind [url]; the engine stops once nothing else is open. */
+    fun releaseDownload(url: String?) {
+        if (url == null || !downloadSessions.containsKey(url)) return
+        scope.launch {
+            mutex.withLock {
+                val id = downloadSessions.remove(url) ?: return@withLock
+                recordFinalCounters(id)
+                runCatching { withTimeoutOrNull(2_000L) { control("/sessions/$id", null, delete = true) } }
+                if (sessionId == null && downloadSessions.isEmpty()) scheduleIdleStop()
+            }
+        }
+    }
+
+    private suspend fun openRelease(
+        stream: StreamItem,
+        season: Int?,
+        episode: Int?,
+        forDownload: Boolean,
+    ): StreamItem = withContext(Dispatchers.IO) {
         mutex.withLock {
             try {
-                open(stream, season, episode)
+                open(stream, season, episode, forDownload)
             } catch (first: UsenetPreparationException) {
                 // Another upload of the same release ("Show each release once" hid it) can have the
                 // articles this one lacks. A release that is unplayable as such (a password, a
@@ -188,7 +227,7 @@ object UsenetEngine {
                     if (UsenetFailedReleases.hasFailed(other)) continue
                     log.i { "Usenet: trying another upload of \"${stream.name}\"" }
                     try {
-                        return@withLock open(other, season, episode)
+                        return@withLock open(other, season, episode, forDownload)
                     } catch (e: UsenetPreparationException) {
                         if (!usenetIncompleteUpload(e)) throw e
                     }
@@ -254,7 +293,7 @@ object UsenetEngine {
 
     /** New tuning applies to the next session; an idle engine restarts with the new memory target. */
     fun settingsChanged() {
-        scope.launch { mutex.withLock { if (sessionId == null) stopLocked() } }
+        scope.launch { mutex.withLock { if (sessionId == null && downloadSessions.isEmpty()) stopLocked() } }
     }
 
     /** Stops the child process immediately on application exit or OS shutdown. */
@@ -266,7 +305,7 @@ object UsenetEngine {
         }
     }
 
-    private suspend fun open(stream: StreamItem, season: Int?, episode: Int?): StreamItem {
+    private suspend fun open(stream: StreamItem, season: Int?, episode: Int?, forDownload: Boolean): StreamItem {
         val sources = UsenetSettingsRepository.sources
         val configuration = UsenetSettingsRepository.engine
         val nzbUrl = requireNotNull(stream.nzbUrl) { "Not a Usenet stream" }
@@ -298,7 +337,11 @@ object UsenetEngine {
         UsenetSeekProbe.wide = wide
         try {
             val request = buildJsonObject {
+                // A download open keeps the playback session too: previousId is still the one playing.
                 put("keepSessionId", previousId ?: "")
+                putJsonArray("keepSessionIds") {
+                    downloadSessions.values.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
+                }
                 put("cacheScope", "unscoped")
                 put("legacyCacheScope", "unscoped")
                 put("nzbUrl", nzbUrl)
@@ -349,10 +392,14 @@ object UsenetEngine {
                     name = filename.takeIf { it.isNotBlank() },
                 )
             }
-            sessionId = newId
-            playbackUrl = url
-            liveSessionProviders = url to providerNames
-            previousId?.let(::retireSession)
+            if (forDownload) {
+                downloadSessions[url] = newId
+            } else {
+                sessionId = newId
+                playbackUrl = url
+                liveSessionProviders = url to providerNames
+                previousId?.let(::retireSession)
+            }
             UsenetStats.sessionOpened(newId, providerIds)
             UsenetFailedReleases.forget(stream)
             if (result["compressed7z"]?.jsonPrimitive?.booleanOrNull == true) {
@@ -381,7 +428,7 @@ object UsenetEngine {
                 if (UsenetKeptNzbs.isKept(nzbUrl)) UsenetKeptRows.mark(nzbUrl)
             }
             UsenetStats.opened(nzbUrl, grabbed = nzbCache?.get("lookup")?.jsonPrimitive?.contentOrNull != "hit", UsenetOpenOutcome.PLAYED)
-            log.i { "Opened Usenet session for \"${stream.name}\"" }
+            log.i { "Opened Usenet ${if (forDownload) "download " else ""}session for \"${stream.name}\"" }
             return stream.copy(
                 url = url,
                 externalUrl = null,
@@ -433,6 +480,8 @@ object UsenetEngine {
                     process?.isAlive == true && sessionId == previousId -> {
                     if (previousId == null) scheduleIdleStop()
                 }
+                // Downloads are still reading from it.
+                downloadSessions.isNotEmpty() && process?.isAlive == true -> Unit
                 previousId == null || sessionId != previousId || process?.isAlive != true -> stopLocked()
             }
             throw e
@@ -465,7 +514,8 @@ object UsenetEngine {
         if (id != null) {
             recordFinalCounters(id)
             val answer = runCatching { withTimeoutOrNull(2_000L) { control("/sessions/$id", null, delete = true) } }.getOrNull()
-            if (answer == null) { stopLocked(); return }
+            // A download still reading is worth more than a clean restart.
+            if (answer == null && downloadSessions.isEmpty()) { stopLocked(); return }
         }
         // Keeps the started engine across episode changes, without provider sockets or buffers.
         scheduleIdleStop()
@@ -475,14 +525,14 @@ object UsenetEngine {
         idleStop?.cancel()
         idleStop = scope.launch {
             delay(IDLE_STOP_MS)
-            mutex.withLock { if (sessionId == null) stopLocked() }
+            mutex.withLock { if (sessionId == null && downloadSessions.isEmpty()) stopLocked() }
         }
     }
 
     private fun start(configuration: UsenetConfiguration) {
         idleStop?.cancel(); idleStop = null
         if (process?.isAlive == true && endpoint != null &&
-            (processProfile == configuration.profile || sessionId != null)
+            (processProfile == configuration.profile || sessionId != null || downloadSessions.isNotEmpty())
         ) {
             return
         }
@@ -560,6 +610,8 @@ object UsenetEngine {
         idleStop?.cancel(); idleStop = null
         val child = process
         sessionId?.let(UsenetStats::sessionClosed)
+        downloadSessions.values.forEach(UsenetStats::sessionClosed)
+        downloadSessions.clear()
         process = null; processProfile = null; endpoint = null; token = null; sessionId = null; playbackUrl = null; liveSessionProviders = null
         if (child != null) {
             runCatching { child.outputStream.close() }

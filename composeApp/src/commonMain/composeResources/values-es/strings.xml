@@ -3122,6 +3122,7 @@
     <string name="calendar_next_month">Mes siguiente</string>
     <string name="library_source_cloud">Nube</string>
     <string name="library_source_saved">Guardado</string>
+    <string name="library_history_title">Historial</string>
     <string name="cloud_library_added_days_ago">Agregado hace %1$dd</string>
     <string name="cloud_library_added_today">Agregado hoy</string>
     <string name="cloud_library_choose_episode">Elige un episodio para reproducir</string>
@@ -3722,8 +3723,12 @@
     <string name="settings_hero_backdrop_crossfade_off">Desactivado</string>
     <string name="settings_home_tv_full_backdrop">Fondo completo</string>
     <string name="settings_home_tv_full_backdrop_description">El fondo ocupa toda la pantalla en lugar de desvanecerse sobre los pósteres.</string>
+    <string name="settings_home_adaptive_full_backdrop_description">El fondo ocupa toda la ventana y las filas quedan sobre la imagen en lugar de debajo.</string>
     <string name="settings_home_tv_ambient_background">Fondo ambiental</string>
     <string name="settings_home_tv_ambient_background_description">Tiñe la pantalla con un velo difuminado del fondo en lugar de negro.</string>
+    <string name="settings_home_tv_two_rows">Dos filas</string>
+    <string name="settings_home_tv_two_rows_description">Muestra la siguiente fila bajo la seleccionada y sube el título, los detalles y el reparto.</string>
+    <string name="settings_home_tv_two_rows_needs_landscape">Requiere tarjetas horizontales (Ajustes &gt; Apariencia &gt; Modo horizontal para pósters en estantes).</string>
     <string name="settings_home_row_jump_dots">Puntos de salto de fila</string>
     <string name="settings_home_row_jump_dots_description">Puntos clicables para navegar rápidamente.</string>
     <string name="settings_home_search_trailers">Tráileres en Búsqueda</string>
@@ -3919,6 +3924,7 @@
     <string name="setup_wizard_scale_subtitle">Haz que el texto y los botones se lean cómodamente desde donde te sientas. Este panel crece y se encoge con ellos.</string>
     <string name="setup_wizard_scale_description">Todo en Nuvio, menús y texto incluidos.</string>
     <string name="setup_wizard_scale_shortcut">Ctrl + más y Ctrl + menos lo cambian en cualquier momento.</string>
+    <string name="setup_wizard_vrr_hint">Actívalo si tu pantalla usa VRR (G-Sync o FreeSync). Puede hacer que la interfaz vaya más fluida y deje de parpadear en paneles OLED y VA.</string>
     <string name="setup_wizard_panels_title">Paneles</string>
     <string name="setup_wizard_panels_subtitle">Nuvio hace más que películas y series. Elige qué aparece en la navegación; Inicio, Buscar y Biblioteca siempre están.</string>
     <string name="setup_wizard_panels_tonight">Ayuda a elegir qué ver esta noche, con unas preguntas rápidas o lanzando una moneda.</string>
@@ -4878,6 +4884,7 @@
     <string name="library_pvr_no_sources_met_the_score_threshold">Ninguna fuente alcanzó el umbral de puntuación</string>
     <string name="library_pvr_source_exceeds_the_configured_size_limit">La fuente supera el límite de tamaño configurado</string>
     <string name="library_pvr_debrid_resolve_failed">Falló la resolución con Debrid</string>
+    <string name="library_pvr_usenet_open_failed">No se pudo abrir la publicación de Usenet</string>
     <string name="library_pvr_no_downloadable_source">No hay ninguna fuente descargable</string>
     <string name="library_pvr_no_untried_downloadable_sources_remain">No quedan fuentes descargables sin probar</string>
     <string name="library_pvr_nuvio_closed_before_this_download_started">Nuvio se cerró antes de que empezara esta descarga</string>

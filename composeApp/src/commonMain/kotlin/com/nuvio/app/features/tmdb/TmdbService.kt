@@ -1239,6 +1239,7 @@ data class TmdbArtwork(
 data class TmdbSearchResult(
     val id: Int = 0,
     val title: String? = null,
+    @SerialName("original_title") val originalTitle: String? = null,
     val name: String? = null,
     @SerialName("original_name") val originalName: String? = null,
     val overview: String? = null,

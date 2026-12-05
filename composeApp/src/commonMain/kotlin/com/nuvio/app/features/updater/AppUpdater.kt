@@ -76,7 +76,7 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
 private const val gitHubOwner = "UmbraProjects"
-private const val gitHubRepo = "NuvioDesktop"
+private const val gitHubRepo = "Nuvio-HTPC"
 private const val gitHubApiBase = "https://api.github.com"
 private const val releaseChannelBranch = "windows-tv-adaptive"
 
@@ -1241,7 +1241,7 @@ private fun UpdaterHairline() {
     )
 }
 
-private const val NuvioHtpcRepoUrl = "https://github.com/UmbraProjects/NuvioDesktop"
+private const val NuvioHtpcRepoUrl = "https://github.com/UmbraProjects/Nuvio-HTPC"
 
 /** Display name for a channel, shared by the update dialog and the settings selector. */
 @Composable

@@ -29,8 +29,9 @@ fun KeyEvent.navigationKey(): Key {
         appShortcutMatches(AppShortcutAction.MoveDown, this) -> Key.DirectionDown
         appShortcutMatches(AppShortcutAction.MoveLeft, this) -> Key.DirectionLeft
         appShortcutMatches(AppShortcutAction.MoveRight, this) -> Key.DirectionRight
-        // Once rebound, the historical defaults must stop acting as hidden alternates.
-        key == Key.Enter || key == Key.NumPadEnter || key == Key.Backspace || key == Key.Escape -> Key.Unknown
+        // Once rebound, the historical defaults must stop acting as hidden alternates. Not Escape: a rebound Dismiss
+        // key reaches Compose already turned into Escape (DismissKeyRemap), and nothing else can be bound to Escape.
+        key == Key.Enter || key == Key.NumPadEnter || key == Key.Backspace -> Key.Unknown
         key == Key.DirectionUp || key == Key.DirectionDown ||
             key == Key.DirectionLeft || key == Key.DirectionRight -> Key.Unknown
         else -> key

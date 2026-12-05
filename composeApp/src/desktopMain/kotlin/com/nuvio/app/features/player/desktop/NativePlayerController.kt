@@ -1084,6 +1084,8 @@ internal class NativePlayerController(
             // when a player action is bound to the same key: that action wins, as in the dispatcher.
             voiceKeyCode = AppShortcutsRepository.keyCode(AppShortcutAction.VoiceCommand)
                 .takeIf { PlayerShortcutsRepository.actionForKeyCode(it) == null } ?: 0,
+            // A rebound Dismiss key, turned into Escape by the page while it has the keyboard (DismissKeyRemap).
+            dismissKeyCode = com.nuvio.app.core.ui.DismissKeyRemap.playerDismissKeyCode(),
             playerShortcutKeyCodes = PlayerShortcutAction.entries.associate { action ->
                 action.id to PlayerShortcutsRepository.keyCode(action)
             },
@@ -3982,6 +3984,7 @@ internal fun PlayerControlsState.toControlsJson(
     playerShortcutKeyCodes: Map<String, Int>,
     skipIntervalKeyLabel: String,
     voiceKeyCode: Int = 0,
+    dismissKeyCode: Int = 0,
     miniPlayer: Boolean = false,
     watchPage: Boolean = false,
     miniPlayerClosable: Boolean = false,
@@ -4324,6 +4327,8 @@ internal fun PlayerControlsState.toControlsJson(
         appendJsonField("appFullscreenKeyCode", appFullscreenKeyCode)
         append(',')
         appendJsonField("voiceKeyCode", voiceKeyCode)
+        append(',')
+        appendJsonField("dismissKeyCode", dismissKeyCode)
         append(',')
         appendJsonMapField("playerShortcutKeyCodes", playerShortcutKeyCodes)
         append(',')
@@ -4744,6 +4749,10 @@ private fun StringBuilder.appendIptvStateJson(iptv: com.nuvio.app.features.playe
     appendJsonField("exitLabel", iptv.exitLabel)
     append(',')
     appendJsonField("rewindWindowMs", iptv.rewindWindowMs)
+    append(',')
+    appendJsonField("recordingDurationMs", iptv.recordingDurationMs)
+    append(',')
+    appendJsonField("recordingOffsetMs", iptv.recordingOffsetMs)
     append(',')
     appendJsonField("channelsLabel", iptv.channelsLabel)
     append(',')

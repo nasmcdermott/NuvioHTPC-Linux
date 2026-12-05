@@ -571,7 +571,7 @@ private fun NativePlayerSurface(
                     KeyEvent.VK_2, KeyEvent.VK_NUMPAD2 -> PostShowKey.Option2
                     KeyEvent.VK_3, KeyEvent.VK_NUMPAD3 -> PostShowKey.Option3
                     KeyEvent.VK_4, KeyEvent.VK_NUMPAD4 -> PostShowKey.Option4
-                    AppShortcutsRepository.keyCode(AppShortcutAction.DismissOverlay) -> PostShowKey.Back
+                    KeyEvent.VK_ESCAPE -> PostShowKey.Back
                     AppShortcutsRepository.keyCode(AppShortcutAction.SelectFocused) -> PostShowKey.Select
                     else -> when (PlayerShortcutsRepository.actionForKeyCode(event.keyCode)) {
                         PlayerShortcutAction.PlayPause, PlayerShortcutAction.AlternatePlayPause -> PostShowKey.Select
@@ -594,12 +594,12 @@ private fun NativePlayerSurface(
             // controls.js keep receiving the fixed names they know.
             val navKeys = com.nuvio.app.features.player.desktop.HudNavKeyBindings.current()
             val panelKey = when (event.keyCode) {
-                navKeys.up -> "ArrowUp"
-                navKeys.down -> "ArrowDown"
-                navKeys.left -> "ArrowLeft"
-                navKeys.right -> "ArrowRight"
-                navKeys.select -> "Enter"
-                navKeys.dismiss -> "Escape"
+                KeyEvent.VK_UP -> "ArrowUp"
+                KeyEvent.VK_DOWN -> "ArrowDown"
+                KeyEvent.VK_LEFT -> "ArrowLeft"
+                KeyEvent.VK_RIGHT -> "ArrowRight"
+                AppShortcutsRepository.keyCode(AppShortcutAction.SelectFocused) -> "Enter"
+                KeyEvent.VK_ESCAPE -> "Escape"
                 // Play / pause (a pad's A in the player) picks while the keys drive a panel or the player menu.
                 else -> if (controller.isKeyboardPanelOpen && playHoldKey == 0 &&
                     PlayerShortcutsRepository.actionForKeyCode(event.keyCode).let {
@@ -628,7 +628,7 @@ private fun NativePlayerSurface(
                 event.consume()
                 return@KeyEventDispatcher true
             }
-            if (event.keyCode == AppShortcutsRepository.keyCode(AppShortcutAction.DismissOverlay) &&
+            if (event.keyCode == KeyEvent.VK_ESCAPE &&
                 controller.dismissSkipSubmitToastIfShown()
             ) {
                 event.consume()
@@ -637,13 +637,13 @@ private fun NativePlayerSurface(
             // Escape reaching AWT (Compose focused, or a pad's B replayed as Escape) would otherwise
             // fall through to back navigation and leave the player.
             // A YouTube video filling the screen from its watch page: Escape goes back to the page.
-            if (event.keyCode == AppShortcutsRepository.keyCode(AppShortcutAction.DismissOverlay) &&
+            if (event.keyCode == KeyEvent.VK_ESCAPE &&
                 com.nuvio.app.features.youtube.handleYouTubeEscape(javax.swing.SwingUtilities.getWindowAncestor(host))
             ) {
                 event.consume()
                 return@KeyEventDispatcher true
             }
-            if (event.keyCode == AppShortcutsRepository.keyCode(AppShortcutAction.DismissOverlay) &&
+            if (event.keyCode == KeyEvent.VK_ESCAPE &&
                 controller.escapeShouldGoWindowed()
             ) {
                 toggleDesktopAppFullscreen()
@@ -695,7 +695,7 @@ private fun NativePlayerSurface(
                 event.consume()
                 return@KeyEventDispatcher true
             }
-            if (event.keyCode == AppShortcutsRepository.keyCode(AppShortcutAction.DismissOverlay) &&
+            if (event.keyCode == KeyEvent.VK_ESCAPE &&
                 voice.session.value !is com.nuvio.app.features.voice.VoiceSessionState.Idle
             ) {
                 voice.cancelListening()

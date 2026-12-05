@@ -71,7 +71,7 @@ redistribution remains blocked by the documented source/rights/availability revi
 
 # Tracking & Metadata
 
-* SIMKL, MDBList, and self-hosted Floppy/Yamtrack integrations with watch history, ratings, Calendar, Continue Watching, and multi scrobbling.
+* SIMKL, MDBList, and self-hosted Floppy/Yamtrack integrations with watch history, ratings, Calendar, Continue Watching, a History row in the Library built from the same watch history, and multi scrobbling.
 * Extensive anime metadata support across IMDb, MyAnimeList, Kitsu, AniDB, AniList, SIMKL, TMDB, and TVDB.
 * Automatic anime numbering/matching through a bundled Fribb mapping database.
 * Filename-only resolution for debrid and cloud libraries, turning raw files into properly identified titles and artwork.
@@ -91,6 +91,8 @@ redistribution remains blocked by the documented source/rights/availability revi
 * Application and player UI scaling sliders.
 * Change the font of the application to any installed font.
 * Music tab that can play lossless albums from an Eclipse Music addon such as Nebula (Eclipse's addon protocol, used with Permission).
+* Fusion badge packs for streams and the player, including Kingsize's V2 packs with any addon, not only AIOStreams.
+* Translated into 20 languages, with optional browsing sound effects (official or your own files).
 
 The design of Nuvio HTPC is partly inspired by Nuvio TV and Stremio Kai.
 

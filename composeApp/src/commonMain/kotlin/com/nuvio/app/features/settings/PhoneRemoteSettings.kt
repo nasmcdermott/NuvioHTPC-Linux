@@ -29,7 +29,7 @@ import com.nuvio.app.features.remote.setPhoneRemoteAimStrength
  * fork's other recent settings: newly added resource keys do not always resolve (see build notes).
  */
 /** Where android-remote.yml publishes NuvioRemote.apk: a fixed pre-release tag, replaced each build. */
-private const val PHONE_REMOTE_DOWNLOAD_PAGE = "https://github.com/UmbraProjects/NuvioDesktop/releases/tag/NuvioRemote"
+private const val PHONE_REMOTE_DOWNLOAD_PAGE = "https://github.com/UmbraProjects/Nuvio-HTPC/releases/tag/NuvioRemote"
 
 @Composable
 internal fun PhoneRemoteSection(isTablet: Boolean) {

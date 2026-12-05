@@ -1144,6 +1144,8 @@ fun main(args: Array<String>) {
                         desktopAppFullscreenState.value = true
                     }
                 }
+                // First of the key dispatchers: a rebound Dismiss key becomes Escape before any other sees it.
+                val uninstallDismissKeyRemap = com.nuvio.app.core.ui.DismissKeyRemap.install()
                 val uninstallFullscreenShortcuts = installDesktopAppFullscreenShortcuts(window)
                 val backNavigationDispatcher = KeyEventDispatcher { event ->
                     if (swallowHeldSelectKey(event)) return@KeyEventDispatcher true
@@ -1330,6 +1332,7 @@ fun main(args: Array<String>) {
                     Toolkit.getDefaultToolkit().removeAWTEventListener(inputModeListener)
                     mouseFiveShiftEventQueue.uninstall()
                     uninstallFullscreenShortcuts()
+                    uninstallDismissKeyRemap()
                     unregisterFullscreenToggle()
                     setDesktopPictureInPicture(false, window)
                     unregisterPictureInPicture()

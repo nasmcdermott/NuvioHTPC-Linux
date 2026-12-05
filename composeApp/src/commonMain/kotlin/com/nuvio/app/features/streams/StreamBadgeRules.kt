@@ -222,6 +222,7 @@ object StreamBadgeMatcher {
                     ),
                     regex = regex,
                     groupId = filter.groupId,
+                    readsMarkers = StreamBadgeMarkers.readsMarkers(filter.pattern),
                 )
             }
         }
@@ -269,7 +270,7 @@ object StreamBadgeMatcher {
     }
 
     fun matchedBadges(stream: StreamItem, filters: List<CompiledStreamBadgeFilter>): List<StreamBadge> =
-        matchedBadges(badgeMatchCandidates(stream), filters)
+        matchedBadges(badgeMatchCandidates(stream, withMarkers = filters.any { it.readsMarkers }), filters)
 
     /**
      * The badges whose filters match any of [candidates].
@@ -293,7 +294,11 @@ object StreamBadgeMatcher {
         return matched.values.toList()
     }
 
-    fun badgeMatchCandidates(stream: StreamItem): List<String> {
+    /**
+     * [withMarkers]: add the hidden markers a V2 badge pack reads, written from Nuvio's own parse, when the
+     * stream carries none ([StreamBadgeMarkers]). The player always asks for them: it badges one stream.
+     */
+    fun badgeMatchCandidates(stream: StreamItem, withMarkers: Boolean = true): List<String> {
         val resolve = stream.clientResolve
         val raw = resolve?.stream?.raw
         val parsed = raw?.parsed
@@ -324,11 +329,16 @@ object StreamBadgeMatcher {
             .filter { it.isNotBlank() }
             .distinct()
 
-        return if (candidates.size <= 1) {
+        val combined = if (candidates.size <= 1) {
             candidates
         } else {
             candidates + candidates.joinToString(" ")
         }
+        if (!withMarkers || combined.any(StreamBadgeMarkers::hasMarkers)) return combined
+        // A candidate of its own: a V2 pattern needs all of a stream's markers in one string, and no text pattern
+        // can match a string of invisible characters.
+        val markers = StreamBadgeMarkers.forTraits(StreamTraitDetector.detect(stream))
+        return if (markers.isEmpty()) combined else combined + markers
     }
 }
 
@@ -337,6 +347,8 @@ data class CompiledStreamBadgeFilter(
     val badge: StreamBadge,
     val regex: Regex,
     val groupId: String = "",
+    /** A V2 pack's filter, matching hidden markers rather than text ([StreamBadgeMarkers]). */
+    val readsMarkers: Boolean = false,
 )
 
 private fun StreamBadge.dedupeKey(): String =

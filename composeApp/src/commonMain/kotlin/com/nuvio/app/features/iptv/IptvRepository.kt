@@ -47,8 +47,8 @@ data class IptvSettings(
      */
     val tabEnabled: Boolean? = null,
     /**
-     * fork:live-tv-on-now - Settings > Live TV > On Now. The tab opens on what is on (sport with scores, films,
-     * the usual channels), copies of one channel become one row, and a programme can be started over.
+     * fork:live-tv-on-now - the old On Now switch. No longer read (fork:live-tv-consolidate: the stages took its
+     * views over); kept so stored settings still load.
      */
     val onNow: Boolean = true,
     /** fork:live-tv-on-now - when each channel was put on, newest last, for "Your channels" ([IptvUsuals]). */
@@ -73,7 +73,7 @@ data class IptvSettings(
     val shuffle: IptvShuffle = IptvShuffle(),
     /** fork:live-tv-decide - what is followed: programme titles, teams, "any Bond film". */
     val follows: List<String> = emptyList(),
-    /** fork:live-tv-stage - Live TV as full-screen stages; off by default. */
+    /** fork:live-tv-stage - the old Stage switch. No longer read: Live TV always opens on the stages. */
     val stage: Boolean = false,
     /** fork:live-tv-on-demand - offer a programme under way from the start through the add-ons (it asks first). */
     val onDemand: Boolean = true,
@@ -111,11 +111,24 @@ data class IptvSettings(
     val doorHideScores: Boolean = false,
     /** fork:live-tv-polish - the viewer's country (ISO code): its channels rank higher, other countries' news lower. Null = from the triage. */
     val homeRegion: String? = null,
+    /** Catch-up recordings left part way through, newest first (see [IptvCatchupResume]). */
+    val catchupResume: List<IptvCatchupResume> = emptyList(),
+    /** fork:live-tv-sports-hub - Fix Channel: where the viewer says games and teams are on (see [IptvSportLinks]). */
+    val sportLinks: List<IptvSportLink> = emptyList(),
+    /** fork:live-tv-sports-hub - the competitions the Sports page lists (LiveScoreCatalog keys); null = the ones Live Scores follows. */
+    val sportLeagues: Set<String>? = null,
 ) {
     /** Whether the Live TV entry belongs in the navigation. */
     val tabShown: Boolean
         get() = tabEnabled ?: playlists.isNotEmpty()
 }
+
+/**
+ * Where a catch-up recording was left: the channel ([IptvRepository.channelRef]), the programme's start, and how far in.
+ * Playing the same programme again carries on from there.
+ */
+@Serializable
+data class IptvCatchupResume(val ref: String, val startMs: Long, val positionMs: Long, val savedAtMs: Long)
 
 /** The rewind buffer choices, in minutes; anything above 0 is kept on disk, not in memory. */
 val IPTV_REWIND_OPTIONS = listOf(0, 10, 30, 60)
@@ -183,6 +196,10 @@ object IptvRepository {
     }
 
     private const val MAX_RECENTS = 30
+    private const val MAX_CATCHUP_RESUME = 40
+
+    /** Longer than any provider keeps recordings for. */
+    private const val CATCHUP_RESUME_KEEP_MS = 14 * 24 * 3_600_000L
     private const val CACHE_VERSION = 1
 
     private val _settings = MutableStateFlow(IptvSettings())
@@ -312,6 +329,30 @@ object IptvRepository {
         mutate { s -> s.copy(favourites = if (ref in s.favourites) s.favourites - ref else s.favourites + ref) }
     }
 
+    /**
+     * Notes how far into [entry] on [channelKey] a recording was left. Within three minutes of the end (the credits)
+     * counts as finished and forgets it. Under a minute in is not worth noting, and leaves any earlier place as it was:
+     * opening a recording at the start by mistake and closing it again must not lose where it had got to.
+     */
+    fun saveCatchupPosition(playlistId: String, channelKey: String, entry: IptvEpgEntry, positionMs: Long, now: Long = System.currentTimeMillis()) {
+        ensureLoaded()
+        val ref = channelRef(playlistId, channelKey)
+        if (positionMs < 60_000L) return
+        val keep = positionMs < entry.endMs - entry.startMs - 3 * 60_000L
+        val current = _settings.value.catchupResume
+        val others = current.filterNot { it.ref == ref && it.startMs == entry.startMs }
+            .filter { now - it.startMs < CATCHUP_RESUME_KEEP_MS }
+        val next = if (keep) (listOf(IptvCatchupResume(ref, entry.startMs, positionMs, now)) + others).take(MAX_CATCHUP_RESUME) else others
+        if (next != current) mutate { it.copy(catchupResume = next) }
+    }
+
+    /** How far into [entry] on [channelKey] a recording was left; null when it was not. */
+    fun catchupPosition(playlistId: String, channelKey: String, entry: IptvEpgEntry): Long? {
+        ensureLoaded()
+        val ref = channelRef(playlistId, channelKey)
+        return _settings.value.catchupResume.firstOrNull { it.ref == ref && it.startMs == entry.startMs }?.positionMs
+    }
+
     fun recordRecent(playlistId: String, channelKey: String) {
         ensureLoaded()
         val ref = channelRef(playlistId, channelKey)
@@ -356,11 +397,6 @@ object IptvRepository {
     fun setDoorHideScores(hidden: Boolean) {
         ensureLoaded()
         mutate { it.copy(doorHideScores = hidden) }
-    }
-
-    fun setStage(enabled: Boolean) {
-        ensureLoaded()
-        mutate { it.copy(stage = enabled) }
     }
 
     /** fork:live-tv-stage - keeps the last eight asks, the same line once. */
@@ -491,6 +527,23 @@ object IptvRepository {
         mutate { s -> s.copy(reminders = s.reminders.filterNot { it.id == id }) }
     }
 
+    /** fork:live-tv-sports-hub - Fix Channel. */
+    fun addSportLink(link: IptvSportLink) {
+        ensureLoaded()
+        mutate { it.copy(sportLinks = IptvSportLinks.add(it.sportLinks, link, link.at)) }
+    }
+
+    fun removeSportLink(link: IptvSportLink) {
+        ensureLoaded()
+        mutate { it.copy(sportLinks = IptvSportLinks.remove(it.sportLinks, link)) }
+    }
+
+    /** fork:live-tv-sports-hub - the Sports page's competitions; null goes back to following Live Scores. */
+    fun setSportLeagues(keys: Set<String>?) {
+        ensureLoaded()
+        mutate { it.copy(sportLeagues = keys) }
+    }
+
     /** fork:live-tv-departure - takes the reminders that are due at [now] out of the list and returns them; late ones just go. */
     fun takeDueReminders(now: Long): List<IptvReminder> {
         ensureLoaded()
@@ -512,6 +565,12 @@ object IptvRepository {
         mutate { it.copy(lineup = it.lineup + (playlistId to keys)) }
     }
 
+    /** Clears [playlistId]'s stored lineup so Your 40 re-seeds from watched, starred and home-region channels. */
+    fun clearLineup(playlistId: String) {
+        ensureLoaded()
+        mutate { it.copy(lineup = it.lineup - playlistId) }
+    }
+
     /** fork:live-tv-lineup - throws [channel] out for good: out of the lineup, the favourites and the lists. */
     fun neverAgain(playlistId: String, channel: IptvMergedChannel) {
         ensureLoaded()
@@ -530,12 +589,6 @@ object IptvRepository {
     fun bringBackAll() {
         ensureLoaded()
         mutate { it.copy(never = emptyMap(), weeds = emptyMap()) }
-    }
-
-    /** fork:live-tv-on-now */
-    fun setOnNow(enabled: Boolean) {
-        ensureLoaded()
-        mutate { it.copy(onNow = enabled) }
     }
 
     /** fork:live-tv-on-now - stars or unstars a merged channel: any starred copy counts, and unstarring clears them all. */

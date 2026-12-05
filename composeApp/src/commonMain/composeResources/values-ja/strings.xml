@@ -3188,6 +3188,7 @@
     <string name="library_other">その他</string>
     <string name="library_source_cloud">クラウド</string>
     <string name="library_source_saved">保存済み</string>
+    <string name="library_history_title">履歴</string>
     <string name="library_title">ライブラリ</string>
     <string name="library_trakt_empty_message">Traktに連携してウォッチリストや個人リストにタイトルを保存してください。</string>
     <string name="library_trakt_empty_title">Traktライブラリは空です</string>
@@ -3831,8 +3832,12 @@
     <string name="settings_hero_backdrop_crossfade_off">オフ</string>
     <string name="settings_home_tv_full_backdrop">全面の背景画像</string>
     <string name="settings_home_tv_full_backdrop_description">背景画像がポスターの上でフェードせず、全画面になります。</string>
+    <string name="settings_home_adaptive_full_backdrop_description">背景がウィンドウ全体に広がり、行が画像の下ではなく画像の上に表示されます。</string>
     <string name="settings_home_tv_ambient_background">アンビエント背景</string>
     <string name="settings_home_tv_ambient_background_description">黒の代わりに、背景画像をぼかした色合いで画面を染めます。</string>
+    <string name="settings_home_tv_two_rows">2列表示</string>
+    <string name="settings_home_tv_two_rows_description">選択中の列の下に次の列を表示し、タイトル・詳細・キャストを上に移動します。</string>
+    <string name="settings_home_tv_two_rows_needs_landscape">横長カードが必要です（設定 &gt; レイアウト &gt; 横向きポスター）。</string>
     <string name="settings_home_row_jump_dots">行ジャンプのドット</string>
     <string name="settings_home_row_jump_dots_description">すばやく移動するためのクリックできるドット。</string>
     <string name="settings_home_search_trailers">検索での予告編</string>
@@ -4028,6 +4033,7 @@
     <string name="setup_wizard_scale_subtitle">今いる場所から、文字やボタンが快適に読めるサイズにします。このパネルも合わせて拡大・縮小します。</string>
     <string name="setup_wizard_scale_description">メニューや文字を含む、Nuvio のすべて。</string>
     <string name="setup_wizard_scale_shortcut">Ctrl + プラス と Ctrl + マイナス で、いつでも変更できます。</string>
+    <string name="setup_wizard_vrr_hint">ディスプレイで VRR（G-Sync または FreeSync）を使っている場合はオンにしてください。画面の動きが滑らかになり、OLED や VA パネルのちらつきを抑えられます。</string>
     <string name="setup_wizard_panels_title">パネル</string>
     <string name="setup_wizard_panels_subtitle">Nuvio には映画やシリーズ以外の機能もあります。ナビゲーションに表示するものを選んでください。ホーム、検索、ライブラリは常に表示されます。</string>
     <string name="setup_wizard_panels_tonight">いくつかの簡単な質問やコイントスで、今夜見るものを選ぶ手助けをします。</string>
@@ -4992,6 +4998,7 @@
     <string name="library_pvr_no_sources_met_the_score_threshold">スコアのしきい値を満たすソースがありません</string>
     <string name="library_pvr_source_exceeds_the_configured_size_limit">ソースが設定したサイズ上限を超えています</string>
     <string name="library_pvr_debrid_resolve_failed">Debridの解決に失敗しました</string>
+    <string name="library_pvr_usenet_open_failed">Usenetリリースを開けませんでした</string>
     <string name="library_pvr_no_downloadable_source">ダウンロードできるソースがありません</string>
     <string name="library_pvr_no_untried_downloadable_sources_remain">未試行のダウンロード可能なソースが残っていません</string>
     <string name="library_pvr_nuvio_closed_before_this_download_started">このダウンロードが始まる前にNuvioが終了しました</string>

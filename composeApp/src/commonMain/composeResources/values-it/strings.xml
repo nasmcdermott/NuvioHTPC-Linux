@@ -3079,6 +3079,7 @@
   <string name="library_other">Altro</string>
   <string name="library_source_cloud">Cloud</string>
   <string name="library_source_saved">Salvati</string>
+  <string name="library_history_title">Cronologia</string>
   <string name="library_title">Libreria</string>
   <string name="library_trakt_empty_message">Connetti Trakt e salva i titoli nella tua watchlist o nelle tue liste personali.</string>
   <string name="library_trakt_empty_title">La tua libreria Trakt è vuota</string>
@@ -3720,8 +3721,12 @@
   <string name="settings_hero_backdrop_crossfade_off">No</string>
   <string name="settings_home_tv_full_backdrop">Sfondo a schermo intero</string>
   <string name="settings_home_tv_full_backdrop_description">Lo sfondo occupa tutto lo schermo invece di sfumare sopra le locandine.</string>
+  <string name="settings_home_adaptive_full_backdrop_description">Lo sfondo riempie tutta la finestra e le righe stanno sopra l’immagine invece che sotto.</string>
   <string name="settings_home_tv_ambient_background">Sfondo ambientale</string>
   <string name="settings_home_tv_ambient_background_description">Tinge lo schermo con una sfumatura sfocata dello sfondo invece del nero.</string>
+    <string name="settings_home_tv_two_rows">Due righe</string>
+    <string name="settings_home_tv_two_rows_description">Mostra la riga successiva sotto quella selezionata e sposta in alto titolo, dettagli e cast.</string>
+    <string name="settings_home_tv_two_rows_needs_landscape">Richiede le schede orizzontali (Impostazioni &gt; Aspetto &gt; Modalità orizzontale per le locandine della riga).</string>
   <string name="settings_home_row_jump_dots">Puntini di salto riga</string>
   <string name="settings_home_row_jump_dots_description">Puntini cliccabili per navigare rapidamente.</string>
   <string name="settings_home_search_trailers">Trailer in Cerca</string>
@@ -3917,6 +3922,7 @@
   <string name="setup_wizard_scale_subtitle">Rendi testo e pulsanti comodi da leggere da dove sei seduto. Questo pannello cresce e si rimpicciolisce con loro.</string>
   <string name="setup_wizard_scale_description">Tutto Nuvio, menu e testo compresi.</string>
   <string name="setup_wizard_scale_shortcut">Ctrl + più e Ctrl + meno la cambiano in qualsiasi momento.</string>
+  <string name="setup_wizard_vrr_hint">Attivalo se il tuo schermo usa il VRR (G-Sync o FreeSync). L’interfaccia può risultare più fluida e smettere di sfarfallare sui pannelli OLED e VA.</string>
   <string name="setup_wizard_panels_title">Pannelli</string>
   <string name="setup_wizard_panels_subtitle">Nuvio fa più di film e serie. Scegli cosa appare nella navigazione; Home, Cerca e Libreria ci sono sempre.</string>
   <string name="setup_wizard_panels_tonight">Aiuta a scegliere cosa guardare stasera, con qualche domanda veloce o un lancio di moneta.</string>
@@ -4876,6 +4882,7 @@
   <string name="library_pvr_no_sources_met_the_score_threshold">Nessuna sorgente ha raggiunto la soglia di punteggio</string>
   <string name="library_pvr_source_exceeds_the_configured_size_limit">La sorgente supera il limite di dimensione impostato</string>
   <string name="library_pvr_debrid_resolve_failed">Risoluzione Debrid non riuscita</string>
+  <string name="library_pvr_usenet_open_failed">Impossibile aprire la release Usenet</string>
   <string name="library_pvr_no_downloadable_source">Nessuna sorgente scaricabile</string>
   <string name="library_pvr_no_untried_downloadable_sources_remain">Non restano sorgenti scaricabili da provare</string>
   <string name="library_pvr_nuvio_closed_before_this_download_started">Nuvio è stato chiuso prima dell'avvio di questo download</string>

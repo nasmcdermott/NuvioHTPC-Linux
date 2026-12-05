@@ -17,6 +17,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
@@ -71,6 +73,9 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Rect
@@ -590,6 +595,24 @@ fun HomeScreen(
         value = withContext(Dispatchers.Default) { buildWatchedByTitle(watchedItemsForIndex) }
     }
     val libraryInProgress = remember(libraryProgressState.entries) { buildInProgressTitles(libraryProgressState.entries) }
+    // The History row (LibraryHistory.kt): read from the watched history already on this device, never fetched.
+    // Off the UI thread and only in Library mode, for the same reason as the index above.
+    val libraryHistoryTitles by produceState(
+        emptyList<com.nuvio.app.features.library.LibraryHistoryTitle>(),
+        inLibraryMode,
+        watchedItemsForIndex,
+        libraryUiState.items,
+    ) {
+        if (!inLibraryMode) return@produceState
+        val saved = libraryUiState.items.associateBy { it.id }
+        value = withContext(Dispatchers.Default) {
+            com.nuvio.app.features.library.libraryHistoryTitles(
+                watchedItemsForIndex,
+                saved,
+                cached = com.nuvio.app.features.details.MetaDetailsRepository::peekAny,
+            )
+        }
+    }
     val filteredLibrarySections = remember(
         libraryUiState.sections,
         libraryDisplaySettings.filters,
@@ -742,7 +765,7 @@ fun HomeScreen(
         watchedUiState.watchedKeys,
         homeUiState.sections, searchUiState.sections, libraryUiState.sections, libraryDisplaySettings.sortOption,
         libraryPlaylists, filteredLibrarySections, libraryTitleFacts, libraryFiltersActive,
-        libraryServerSections,
+        libraryServerSections, libraryHistoryTitles,
     ) {
         when (displayMode) {
             is HomeContentMode.Normal -> buildList {
@@ -833,8 +856,15 @@ fun HomeScreen(
                     sections
                 }
             }.let { sections ->
-                // The filter bar narrows saved titles only; server rows step aside while it is on.
-                if (libraryFiltersActive) sections else sections + libraryServerSections
+                // The filter bar narrows saved titles only; History and server rows step aside while it is on.
+                // History sits under the saved (watchlist) rows: the bar rides on the first row, and it filters those.
+                if (libraryFiltersActive) {
+                    sections
+                } else {
+                    sections +
+                        listOfNotNull(com.nuvio.app.features.library.libraryHistorySection(libraryHistoryTitles)) +
+                        libraryServerSections
+                }
             }.ensureUniqueKeys()
             is HomeContentMode.Catalogs -> displayMode.sections.ensureUniqueKeys()
             // Row 1 is the addon catalog browser lifted out of Search; the generated
@@ -2298,8 +2328,26 @@ fun HomeScreen(
     val heroTrailerFullscreenActive =
         heroTrailerShowing && trailersEnabledForCurrentMode &&
             playerTrailerSettings.heroTvTrailerFullscreen && !basicHomeHeroTrailersEnabled
+    // Adaptive's full backdrop: one sharp picture for the whole window, the hero only its text over
+    // it and the rows on it. It takes the place of the ambient wash when both are on.
+    val adaptiveFullBackdropEnabled =
+        homeSettingsUiState.adaptiveFullBackdropActive && isDesktop && showHeroSlot
     val heroAmbientBackgroundEnabled =
-        homeSettingsUiState.adaptiveAmbientActive && isDesktop && showHeroSlot
+        homeSettingsUiState.adaptiveAmbientActive && isDesktop && showHeroSlot && !adaptiveFullBackdropEnabled
+    // The shade full backdrop's hero fades end on, eased as the wash under it crossfades. Read by
+    // the hero at draw time, so the animation redraws it without recomposing it.
+    val themeBackground = MaterialTheme.colorScheme.background
+    val fullBackdropShadeState = androidx.compose.animation.animateColorAsState(
+        targetValue = com.nuvio.app.core.ui.fullBackdropShade(
+            accent = activeHeroAccent ?: themeBackground,
+            background = themeBackground,
+        ),
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = homeSettingsUiState.heroBackdropCrossfadeMillis.coerceIn(120, 650),
+        ),
+        label = "home_full_backdrop_shade",
+    )
+    val fullBackdropShadeProvider = remember(fullBackdropShadeState) { { fullBackdropShadeState.value } }
     val tvModeEnabled =
         homeSettingsUiState.tvModeEnabled && isDesktop && showHeroSlot
     // TV Mode's take on Adaptive Ambient: the same screen-wide wash, with the TV hero dissolving
@@ -4256,6 +4304,18 @@ fun HomeScreen(
                     modifier = Modifier.frameBudgetProbe("ambient"),
                 )
             }
+        } else if (adaptiveFullBackdropEnabled) {
+            androidx.compose.runtime.key(heroModeKey) {
+                HeroAmbientBackdrop(
+                    backdrop = activeHeroBackdrop,
+                    accent = activeHeroAccent,
+                    onAccentChanged = { activeHeroAccent = it },
+                    label = "home_hero_full_backdrop",
+                    prefetchNeighbours = true,
+                    fullBackdrop = true,
+                    modifier = Modifier.frameBudgetProbe("ambient"),
+                )
+            }
         } else if (customBrowseBackgroundActive) {
             Box(
                 modifier = Modifier
@@ -4383,19 +4443,27 @@ fun HomeScreen(
             )
         }
         val immersiveLandscapeMode = posterCardStyle.catalogLandscapeModeEnabled
-        val immersiveShelfHeight = immersiveShelfHeightDp(
+        // fork:tv-two-rows - cards are sized from a one-row shelf; with Two rows the shelf grows by
+        // one row and the hero's text moves up with it.
+        val immersiveTwoRows = tvModeEnabled && immersiveLandscapeMode && homeSettingsUiState.tvTwoRowsEnabled
+        val immersiveRowShelfHeight = immersiveShelfHeightDp(
             viewportHeightDp = maxHeight.value,
             landscapeMode = immersiveLandscapeMode,
         ).dp
+        // A row's slot: the one-row shelf less its top padding, the room a row has there. Fixed
+        // rather than measured, since rows differ in height and the hero must not move between them.
+        val immersiveRowStepHeight = (immersiveRowShelfHeight.value - IMMERSIVE_SHELF_TOP_PADDING_DP).dp
+        val immersiveShelfHeight =
+            if (immersiveTwoRows) immersiveRowShelfHeight + immersiveRowStepHeight else immersiveRowShelfHeight
         val immersivePosterBaseWidthDp = remember(
             maxWidth.value,
-            immersiveShelfHeight,
+            immersiveRowShelfHeight,
             homeSectionPadding,
             immersiveLandscapeMode,
         ) {
             immersiveCatalogPosterBaseWidthDp(
                 maxWidthDp = maxWidth.value,
-                shelfHeightDp = immersiveShelfHeight.value,
+                shelfHeightDp = immersiveRowShelfHeight.value,
                 sectionPaddingDp = tvStackedMetrics?.cardInsetDp ?: homeSectionPadding.value,
                 hideLabels = true,
                 landscapeMode = immersiveLandscapeMode,
@@ -4405,7 +4473,7 @@ fun HomeScreen(
         // rather than keeping their desktop size and leaving the bottom of the shelf empty.
         val immersiveContinueWatchingCardHeight = immersiveContinueWatchingCardHeightDp(
             maxWidthDp = maxWidth.value,
-            shelfHeightDp = immersiveShelfHeight.value,
+            shelfHeightDp = immersiveRowShelfHeight.value,
             sectionPaddingDp = homeSectionPadding.value,
             itemGapDp = continueWatchingLayout.itemGap.value,
         ).dp
@@ -4472,7 +4540,8 @@ fun HomeScreen(
                         else -> basicHeroHeight
                     },
                     roundedBottomCorners =
-                        !heroAmbientBackgroundEnabled && !customBrowseBackgroundActive && !tvModeEnabled,
+                        !heroAmbientBackgroundEnabled && !customBrowseBackgroundActive && !tvModeEnabled &&
+                            !adaptiveFullBackdropEnabled,
                     immersiveMode = tvModeEnabled,
                     immersiveFullBackdrop = homeSettingsUiState.tvFullBackdropEnabled,
                     adaptiveHeroMode = adaptiveHeroEnabled,
@@ -4511,6 +4580,11 @@ fun HomeScreen(
                             }
                         }
                         else -> null
+                    },
+                    fullBackdropShade = if (adaptiveFullBackdropEnabled && adaptiveHeroLayout != null) {
+                        fullBackdropShadeProvider
+                    } else {
+                        null
                     },
                     heroInfoLines = homeSettingsUiState.heroInfoLines,
                     heroInfoPriority = homeSettingsUiState.heroInfoPriority,
@@ -4560,7 +4634,8 @@ fun HomeScreen(
                     mobileBelowSectionHeightHint = mobileHeroBelowSectionHeightHint,
                     heightOverride = if (tvModeEnabled) maxHeight else basicHeroHeight,
                     roundedBottomCorners =
-                        !heroAmbientBackgroundEnabled && !customBrowseBackgroundActive && !tvModeEnabled,
+                        !heroAmbientBackgroundEnabled && !customBrowseBackgroundActive && !tvModeEnabled &&
+                            !adaptiveFullBackdropEnabled,
                 )
             }
         }
@@ -5177,7 +5252,6 @@ fun HomeScreen(
                         },
                         label = "immersive_row",
                     ) { rowIndex ->
-                        val activeSettingsItem = immersiveRows.getOrNull(rowIndex)
                         // The nudge moves only the posters: the header (title, dots) just fades
                         // with the shelf, so it never shifts under the reader's eye.
                         val rowBodyModifier =
@@ -5191,35 +5265,23 @@ fun HomeScreen(
                                 Modifier
                             }
                         // The row root carries the shelf's bottom padding; see immersiveRowFadeBounds.
-                        Box(modifier = Modifier.immersiveRowFadeBounds()) {
-                            when {
-                                activeSettingsItem == null && isShowingHomeContent -> HomeContinueWatchingSection(
-                                    items = continueWatchingRowItems,
-                                    style = continueWatchingPreferences.style,
-                                    useEpisodeThumbnails = continueWatchingPreferences.useEpisodeThumbnails,
-                                    blurNextUp = continueWatchingPreferences.blurNextUp,
-                                    sectionPadding = homeSectionPadding,
-                                    layout = continueWatchingLayout,
-                                    basePosterWidthDpOverride = immersivePosterBaseWidthDp.takeIf {
-                                        immersiveLandscapeMode
-                                    },
-                                    maxCardHeight = immersiveShelfCardHeightDp(immersiveShelfHeight.value).dp,
-                                    focusedItemIndex = if (homeRootHasFocus) tvFocus.itemIndex else null,
-                                    rowState = continueWatchingRowState,
-                                    onHoverItem = ::selectHoveredImmersiveItem,
-                                    isKeyboardNavigation = !mouseActivity.isMouseActive,
-                                    headerTrailingContent = tvRowDotsContent,
-                                    headerMinHeight = stackedShelfHeaderMinHeight,
-                                    bodyModifier = rowBodyModifier,
-                                    onItemClick = onContinueWatchingClick,
-                                    onItemSourceShortcut = onContinueWatchingSourceShortcut,
-                                    onItemLongPress = onContinueWatchingLongPress,
-                                )
-
-                                isShowingHomeContent && activeSettingsItem?.key == HOME_NEXT_UP_SECTION_KEY ->
-                                    HomeContinueWatchingSection(
-                                        items = nextUpRowItems,
-                                        title = nextUpRowTitle,
+                        // fork:tv-two-rows - one row, or with Two rows on the focused row and the next one under
+                        // it. The next row is a preview: it never takes focus or hover (the pair would shift under
+                        // the pointer), a click still opens its card, and it keeps its own scroll state so the same
+                        // row is never bound to one LazyRow state twice while the pair slides to the next index.
+                        val immersiveRow: @Composable (Int, Boolean) -> Unit = { shownRowIndex, primary ->
+                            val activeSettingsItem = immersiveRows.getOrNull(shownRowIndex)
+                            val rowFocusIndex = if (primary) tvFocus.itemIndex else -1
+                            val rowHover: (Int) -> Unit = if (primary) ::selectHoveredImmersiveItem else { _ -> }
+                            val rowDots = if (primary) tvRowDotsContent else null
+                            val rowBody = if (primary) rowBodyModifier else Modifier
+                            @Composable
+                            fun rowStateFor(key: String, own: LazyListState?): LazyListState =
+                                if (primary && own != null) own
+                                else rememberRememberedRowState(if (primary) key else "next:$key")
+                                when {
+                                    activeSettingsItem == null && isShowingHomeContent -> HomeContinueWatchingSection(
+                                        items = continueWatchingRowItems,
                                         style = continueWatchingPreferences.style,
                                         useEpisodeThumbnails = continueWatchingPreferences.useEpisodeThumbnails,
                                         blurNextUp = continueWatchingPreferences.blurNextUp,
@@ -5228,143 +5290,182 @@ fun HomeScreen(
                                         basePosterWidthDpOverride = immersivePosterBaseWidthDp.takeIf {
                                             immersiveLandscapeMode
                                         },
-                                        maxCardHeight = immersiveShelfCardHeightDp(immersiveShelfHeight.value).dp,
-                                        focusedItemIndex = if (homeRootHasFocus) tvFocus.itemIndex else null,
-                                        rowState = nextUpRowState,
-                                        onHoverItem = ::selectHoveredImmersiveItem,
+                                        maxCardHeight = immersiveContinueWatchingCardHeight,
+                                        focusedItemIndex = rowFocusIndex,
+                                        rowState = rowStateFor("cw", continueWatchingRowState),
+                                        onHoverItem = rowHover,
                                         isKeyboardNavigation = !mouseActivity.isMouseActive,
-                                        headerTrailingContent = tvRowDotsContent,
-                                        headerMinHeight = stackedShelfHeaderMinHeight,
-                                        bodyModifier = rowBodyModifier,
+                                        headerTrailingContent = rowDots,
+                                        bodyModifier = rowBody,
                                         onItemClick = onContinueWatchingClick,
                                         onItemSourceShortcut = onContinueWatchingSourceShortcut,
                                         onItemLongPress = onContinueWatchingLongPress,
                                     )
 
-                                isShowingHomeContent && activeSettingsItem?.key == HOME_UPCOMING_SECTION_KEY ->
-                                    HomeContinueWatchingSection(
-                                        items = upcomingRowItems,
-                                        title = upcomingRowTitle,
-                                        style = continueWatchingPreferences.style,
-                                        useEpisodeThumbnails = continueWatchingPreferences.useEpisodeThumbnails,
-                                        blurNextUp = continueWatchingPreferences.blurNextUp,
-                                        sectionPadding = homeSectionPadding,
-                                        layout = continueWatchingLayout,
-                                        basePosterWidthDpOverride = immersivePosterBaseWidthDp.takeIf {
-                                            immersiveLandscapeMode
-                                        },
-                                        maxCardHeight = immersiveShelfCardHeightDp(immersiveShelfHeight.value).dp,
-                                        focusedItemIndex = if (homeRootHasFocus) tvFocus.itemIndex else null,
-                                        rowState = upcomingRowState,
-                                        onHoverItem = ::selectHoveredImmersiveItem,
-                                        isKeyboardNavigation = !mouseActivity.isMouseActive,
-                                        headerTrailingContent = tvRowDotsContent,
-                                        headerMinHeight = stackedShelfHeaderMinHeight,
-                                        bodyModifier = rowBodyModifier,
-                                        onItemClick = onContinueWatchingClick,
-                                        onItemSourceShortcut = onContinueWatchingSourceShortcut,
-                                        onItemLongPress = onContinueWatchingLongPress,
-                                    )
-
-                                isShowingHomeContent && activeSettingsItem?.isCollection == true -> {
-                                    collectionsMap[activeSettingsItem?.key ?: ""]?.let { collection ->
-                                        HomeCollectionRowSection(
-                                            collection = collection,
+                                    isShowingHomeContent && activeSettingsItem?.key == HOME_NEXT_UP_SECTION_KEY ->
+                                        HomeContinueWatchingSection(
+                                            items = nextUpRowItems,
+                                            title = nextUpRowTitle,
+                                            style = continueWatchingPreferences.style,
+                                            useEpisodeThumbnails = continueWatchingPreferences.useEpisodeThumbnails,
+                                            blurNextUp = continueWatchingPreferences.blurNextUp,
                                             sectionPadding = homeSectionPadding,
-                                            basePosterWidthDpOverride = immersivePosterBaseWidthDp,
-                                            animateGifs = animateCollectionGifs,
-                                            focusedItemIndex = if (homeRootHasFocus) tvFocus.itemIndex else null,
-                                            rowState = rememberRememberedRowState("collection:${collection.id}"),
+                                            layout = continueWatchingLayout,
+                                            basePosterWidthDpOverride = immersivePosterBaseWidthDp.takeIf {
+                                                immersiveLandscapeMode
+                                            },
+                                            maxCardHeight = immersiveContinueWatchingCardHeight,
+                                            focusedItemIndex = rowFocusIndex,
+                                            rowState = rowStateFor("next-up", nextUpRowState),
+                                            onHoverItem = rowHover,
                                             isKeyboardNavigation = !mouseActivity.isMouseActive,
-                                            rowNumber = catalogRowNumbers[activeSettingsItem?.key],
-                                            headerTrailingContent = tvRowDotsContent,
-                                            headerMinHeight = stackedShelfHeaderMinHeight,
-                                            bodyModifier = rowBodyModifier,
-                                            onHoverItem = ::selectHoveredImmersiveItem,
-                                            onFolderClick = onFolderClick,
+                                            headerTrailingContent = rowDots,
+                                            bodyModifier = rowBody,
+                                            onItemClick = onContinueWatchingClick,
+                                            onItemSourceShortcut = onContinueWatchingSourceShortcut,
+                                            onItemLongPress = onContinueWatchingLongPress,
                                         )
-                                    }
-                                }
 
-                                else -> {
-                                    val immSection = if (isShowingHomeContent) {
-                                        sectionsMap[activeSettingsItem?.key ?: ""]
-                                    } else {
-                                        effectiveSections.firstOrNull { it.key == activeSettingsItem?.key }
+                                    isShowingHomeContent && activeSettingsItem?.key == HOME_UPCOMING_SECTION_KEY ->
+                                        HomeContinueWatchingSection(
+                                            items = upcomingRowItems,
+                                            title = upcomingRowTitle,
+                                            style = continueWatchingPreferences.style,
+                                            useEpisodeThumbnails = continueWatchingPreferences.useEpisodeThumbnails,
+                                            blurNextUp = continueWatchingPreferences.blurNextUp,
+                                            sectionPadding = homeSectionPadding,
+                                            layout = continueWatchingLayout,
+                                            basePosterWidthDpOverride = immersivePosterBaseWidthDp.takeIf {
+                                                immersiveLandscapeMode
+                                            },
+                                            maxCardHeight = immersiveContinueWatchingCardHeight,
+                                            focusedItemIndex = rowFocusIndex,
+                                            rowState = rowStateFor("upcoming", upcomingRowState),
+                                            onHoverItem = rowHover,
+                                            isKeyboardNavigation = !mouseActivity.isMouseActive,
+                                            headerTrailingContent = rowDots,
+                                            bodyModifier = rowBody,
+                                            onItemClick = onContinueWatchingClick,
+                                            onItemSourceShortcut = onContinueWatchingSourceShortcut,
+                                            onItemLongPress = onContinueWatchingLongPress,
+                                        )
+
+                                    isShowingHomeContent && activeSettingsItem?.isCollection == true -> {
+                                        collectionsMap[activeSettingsItem?.key ?: ""]?.let { collection ->
+                                            HomeCollectionRowSection(
+                                                collection = collection,
+                                                sectionPadding = homeSectionPadding,
+                                                basePosterWidthDpOverride = immersivePosterBaseWidthDp,
+                                                animateGifs = animateCollectionGifs,
+                                                focusedItemIndex = rowFocusIndex,
+                                                rowState = rowStateFor("collection:${collection.id}", null),
+                                                isKeyboardNavigation = !mouseActivity.isMouseActive,
+                                                rowNumber = catalogRowNumbers[activeSettingsItem?.key],
+                                                headerTrailingContent = rowDots,
+                                                bodyModifier = rowBody,
+                                                onHoverItem = rowHover,
+                                                onFolderClick = onFolderClick,
+                                            )
+                                        }
                                     }
-                                    immSection?.let { section ->
-                                        val usesInfiniteScroll =
-                                            section.usesInfiniteHomeRow(catalogSeeMoreEnabled)
-                                        val shuffleOrder = shuffleOrderFor(section)
-                                        val shuffledItems = section.shuffled(shuffleOrder)
-                                        androidx.compose.runtime.key(section.key) {
-                                            CompositionLocalProvider(LocalNuvioShelfTitleContentMaxWidth provides tvRowDotsTitleCap) {
-                                                HomeCatalogRowSection(
-                                                    section = section,
-                                                    entries = when {
-                                                        !isShowingHomeContent ->
-                                                            section.resultRowEntries(
-                                                                catalogSeeMoreEnabled = catalogSeeMoreEnabled,
-                                                                cardEnrichments = heroEnrichmentMap,
-                                                                pendingEnrichmentKeys = landscapePendingEnrichmentKeys,
-                                                            )
-                                                        usesInfiniteScroll -> shuffledItems
-                                                        else -> shuffledItems.take(HOME_CATALOG_PREVIEW_LIMIT)
-                                                    },
-                                                    onShuffleClick = shuffleClickFor(section),
-                                                    isShuffling = section.key in rowShufflingKeys,
-                                                    shuffleGeneration = shuffleOrder?.generation ?: 0,
-                                                    resetScrollKey = rowResetScrollKey,
-                                                    sectionPadding = homeSectionPadding,
-                                                    basePosterWidthDpOverride = immersivePosterBaseWidthDp,
-                                                    focusedItemIndex = if (homeRootHasFocus) tvFocus.itemIndex else null,
-                                                    rowState = rememberRememberedRowState("catalog:${section.key}"),
-                                                    isKeyboardNavigation = !mouseActivity.isMouseActive,
-                                                    onHoverItem = ::selectHoveredImmersiveItem,
-                                                    onLoadMore = when {
-                                                        !usesInfiniteScroll -> null
-                                                        isShowingHomeContent ->
-                                                            { { HomeRepository.loadMoreCatalogRow(section.key) } }
-                                                        // See the tvRows builder: the Discover browser row
-                                                        // has its own pager.
-                                                        section.key == DISCOVER_BROWSER_ROW_KEY && section.hasMore ->
-                                                            { { SearchRepository.loadMoreDiscover() } }
-                                                        else -> onLoadMoreCatalog?.let { callback -> { callback(section) } }
-                                                    },
-                                                    isLoadingMore = section.isLoadingMore,
-                                                    watchedKeys = watchedUiState.watchedKeys,
-                                                    onPosterClick = posterClickHandler,
-                                                    onPosterLongClick = onPosterLongClick,
-                                                    rowNumber = catalogRowNumbers[section.key],
-                                                    providerTag = section.addonName.takeIf { isShowingHomeContent },
-                                                    headerTrailingContent = tvRowDotsContent,
-                                                    headerMinHeight = stackedShelfHeaderMinHeight,
-                                                    bodyModifier = rowBodyModifier,
-                                                    titleContent = discoverRowTitleContentFor(section),
-                                                    // fork:linux-rows - same header band as Home's plain title.
-                                                    bodyOverlay = when (section.key) {
-                                                        DISCOVER_BROWSER_ROW_KEY -> {
-                                                            { DiscoverRowBodySlot(section = section) }
-                                                        }
-                                                        LIBRARY_FILTER_EMPTY_ROW_KEY -> {
-                                                            { DiscoverRowBodyMessage(LibraryFilterEmptyText, homeSectionPadding) }
-                                                        }
-                                                        else -> null
-                                                    },
-                                                    onViewAllClick = if (
-                                                        (isShowingHomeContent || catalogSeeMoreEnabled) &&
-                                                        !usesInfiniteScroll &&
-                                                        section.canOpenCatalog(HOME_CATALOG_PREVIEW_LIMIT)
-                                                    ) {
-                                                        onCatalogClick?.let { { it(section) } }
-                                                    } else {
-                                                        null
-                                                    },
-                                                )
+
+                                    else -> {
+                                        val immSection = if (isShowingHomeContent) {
+                                            sectionsMap[activeSettingsItem?.key ?: ""]
+                                        } else {
+                                            effectiveSections.firstOrNull { it.key == activeSettingsItem?.key }
+                                        }
+                                        immSection?.let { section ->
+                                            val usesInfiniteScroll =
+                                                section.usesInfiniteHomeRow(catalogSeeMoreEnabled)
+                                            val shuffleOrder = shuffleOrderFor(section)
+                                            val shuffledItems = section.shuffled(shuffleOrder)
+                                            androidx.compose.runtime.key(section.key) {
+                                                CompositionLocalProvider(LocalNuvioShelfTitleContentMaxWidth provides tvRowDotsTitleCap) {
+                                                    HomeCatalogRowSection(
+                                                        section = section,
+                                                        entries = when {
+                                                            !isShowingHomeContent ->
+                                                                section.resultRowEntries(
+                                                                    catalogSeeMoreEnabled = catalogSeeMoreEnabled,
+                                                                    cardEnrichments = heroEnrichmentMap,
+                                                                    pendingEnrichmentKeys = landscapePendingEnrichmentKeys,
+                                                                )
+                                                            usesInfiniteScroll -> shuffledItems
+                                                            else -> shuffledItems.take(HOME_CATALOG_PREVIEW_LIMIT)
+                                                        },
+                                                        onShuffleClick = shuffleClickFor(section),
+                                                        isShuffling = section.key in rowShufflingKeys,
+                                                        shuffleGeneration = shuffleOrder?.generation ?: 0,
+                                                        resetScrollKey = rowResetScrollKey,
+                                                        sectionPadding = homeSectionPadding,
+                                                        basePosterWidthDpOverride = immersivePosterBaseWidthDp,
+                                                        focusedItemIndex = rowFocusIndex,
+                                                        rowState = rowStateFor("catalog:${section.key}", null),
+                                                        isKeyboardNavigation = !mouseActivity.isMouseActive,
+                                                        onHoverItem = rowHover,
+                                                        onLoadMore = when {
+                                                            !usesInfiniteScroll -> null
+                                                            isShowingHomeContent ->
+                                                                { { HomeRepository.loadMoreCatalogRow(section.key) } }
+                                                            // See the tvRows builder: the Discover browser row
+                                                            // has its own pager.
+                                                            section.key == DISCOVER_BROWSER_ROW_KEY && section.hasMore ->
+                                                                { { SearchRepository.loadMoreDiscover() } }
+                                                            else -> onLoadMoreCatalog?.let { callback -> { callback(section) } }
+                                                        },
+                                                        isLoadingMore = section.isLoadingMore,
+                                                        watchedKeys = watchedUiState.watchedKeys,
+                                                        onPosterClick = posterClickHandler,
+                                                        onPosterLongClick = onPosterLongClick,
+                                                        rowNumber = catalogRowNumbers[section.key],
+                                                        providerTag = section.addonName.takeIf { isShowingHomeContent },
+                                                        headerTrailingContent = rowDots,
+                                                        bodyModifier = rowBody,
+                                                        titleContent = discoverRowTitleContentFor(section),
+                                                        bodyOverlay = when (section.key) {
+                                                            DISCOVER_BROWSER_ROW_KEY -> {
+                                                                { DiscoverRowBodySlot(section = section) }
+                                                            }
+                                                            LIBRARY_FILTER_EMPTY_ROW_KEY -> {
+                                                                { DiscoverRowBodyMessage(LibraryFilterEmptyText, homeSectionPadding) }
+                                                            }
+                                                            else -> null
+                                                        },
+                                                        onViewAllClick = if (
+                                                            (isShowingHomeContent || catalogSeeMoreEnabled) &&
+                                                            !usesInfiniteScroll &&
+                                                            section.canOpenCatalog(HOME_CATALOG_PREVIEW_LIMIT)
+                                                        ) {
+                                                            onCatalogClick?.let { { it(section) } }
+                                                        } else {
+                                                            null
+                                                        },
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
+                        }
+                        if (immersiveTwoRows) {
+                            Column {
+                                Box(modifier = Modifier.heightIn(min = immersiveRowStepHeight).immersiveRowFadeBounds()) {
+                                    immersiveRow(rowIndex, true)
+                                }
+                                // The slot keeps its height on the last row, so the focused row never drops.
+                                Box(
+                                    modifier = Modifier
+                                        .heightIn(min = immersiveRowStepHeight)
+                                        .graphicsLayer { alpha = IMMERSIVE_NEXT_ROW_ALPHA }
+                                        .immersiveRowFadeBounds(),
+                                ) {
+                                    if (rowIndex + 1 in immersiveRows.indices) immersiveRow(rowIndex + 1, false)
+                                }
+                            }
+                        } else {
+                            Box(modifier = Modifier.immersiveRowFadeBounds()) {
+                                immersiveRow(rowIndex, true)
                             }
                         }
                     }
@@ -5372,9 +5473,6 @@ fun HomeScreen(
             }
         } else if (overlayHeroHeight != null) {
             Box(modifier = Modifier.fillMaxSize()) {
-                // Linux TV Mode stacked rows: the hero is drawn first, beneath the rows, so the black
-                // backdrop fade runs under the cards. The rows layer clips to the band, so the hero text
-                // above it stays reachable.
                 Box(
                     modifier = if (heroTrailerFullscreenActive) {
                         Modifier.fillMaxSize()
@@ -5424,29 +5522,39 @@ fun HomeScreen(
                             Modifier.stackedRowListFrame(it.rowListTopDp, it.rowBandFadeDp)
                         } ?: Modifier).fillMaxSize(),
                     ) {
-                    NuvioScreen(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .smoothVerticalWheelScroll(
-                                state = currentListState,
-                                // Same stand-down as the standard layout below: an open filter
-                                // menu owns the wheel, or its list can never scroll.
-                                enabled = isDesktop &&
-                                    homeSettingsUiState.smoothScrollingEnabled &&
-                                    !snapScrollActive &&
-                                    !browseFilterMenuOpen,
-                            ),
-                        horizontalPadding = 0.dp,
-                        topPadding = 0.dp,
-                        backgroundColor = if (
-                            ambientBackgroundEnabled ||
-                            customBrowseBackgroundActive ||
-                            (tvStackedRowsEnabled && stackedFullBackdrop)
-                        ) Color.Transparent else null,
-                        listState = currentListState,
-                        showDesktopScrollbar = false,
-                        content = rowsContent,
-                    )
+                        NuvioScreen(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(
+                                    // The hero is see-through over the full backdrop, so rows
+                                    // scrolled up under it would show behind its text: they fade
+                                    // out as they reach its lower edge.
+                                    if (adaptiveFullBackdropEnabled && !heroTrailerFullscreenActive) {
+                                        Modifier.adaptiveFullBackdropRowsFade(overlayHeroHeight)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .smoothVerticalWheelScroll(
+                                    state = currentListState,
+                                    // Same stand-down as the standard layout below: an open filter
+                                    // menu owns the wheel, or its list can never scroll.
+                                    enabled = isDesktop &&
+                                        homeSettingsUiState.smoothScrollingEnabled &&
+                                        !snapScrollActive &&
+                                        !browseFilterMenuOpen,
+                                ),
+                            horizontalPadding = 0.dp,
+                            topPadding = 0.dp,
+                            backgroundColor = if (
+                                ambientBackgroundEnabled ||
+                                customBrowseBackgroundActive ||
+                                (tvStackedRowsEnabled && stackedFullBackdrop)
+                            ) Color.Transparent else null,
+                            listState = currentListState,
+                            showDesktopScrollbar = false,
+                            content = rowsContent,
+                        )
                     }
                 }
             }
@@ -5527,6 +5635,34 @@ fun HomeScreen(
         )
     }
 }
+
+/**
+ * Adaptive full backdrop: masks the rows list to nothing above the hero's lower edge, easing in over
+ * [ADAPTIVE_FULL_BACKDROP_ROWS_FADE_DP] so a row leaving upward dissolves into the picture rather
+ * than being cut. Fully drawn from just above the edge, where the first row rests.
+ */
+private fun Modifier.adaptiveFullBackdropRowsFade(heroHeight: Dp): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val end = (heroHeight.toPx() - ADAPTIVE_FULL_BACKDROP_ROWS_FADE_GAP_DP.dp.toPx()).coerceAtLeast(0f)
+            val start = (end - ADAPTIVE_FULL_BACKDROP_ROWS_FADE_DP.dp.toPx()).coerceAtLeast(0f)
+            if (size.height <= 0f || end <= 0f) return@drawWithContent
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0f to Color.Transparent,
+                        start / size.height to Color.Transparent,
+                        end / size.height to Color.Black,
+                        1f to Color.Black,
+                    ),
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+
+private const val ADAPTIVE_FULL_BACKDROP_ROWS_FADE_DP = 56
+private const val ADAPTIVE_FULL_BACKDROP_ROWS_FADE_GAP_DP = 6
 
 /** How long one TV Mode focus move counts as browsing, for frame-budget reporting. */
 private const val TV_FRAME_BUDGET_WINDOW_MS = 400L
@@ -5659,6 +5795,8 @@ private const val HERO_BATCH_ENRICHMENT_STARTUP_GRACE_MS = 350L
 // COLLECTION_HERO_TYPE now lives in HomeModels.kt, shared with HomeRepository's own
 // collection-backdrop hero items.
 // Internal, not private: the game library's shelf pads itself the same way.
+/** fork:tv-two-rows - the next row under TV Mode's focused one is dimmed to this. */
+private const val IMMERSIVE_NEXT_ROW_ALPHA = 0.55f
 internal const val IMMERSIVE_SHELF_TOP_PADDING_DP = 68f
 internal const val IMMERSIVE_SHELF_BOTTOM_PADDING_DP = 12f
 private const val IMMERSIVE_SHELF_HEADER_ESTIMATE_DP = 54f

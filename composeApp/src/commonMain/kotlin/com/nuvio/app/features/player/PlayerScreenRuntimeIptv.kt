@@ -71,6 +71,11 @@ internal fun PlayerScreenRuntime.BindIptvLiveEffects() {
     LaunchedEffect(playbackSnapshot.isEnded, playbackAttemptId) {
         if (!playbackSnapshot.isEnded) return@LaunchedEffect
         // fork:live-tv-on-now - a recording that ran out has caught up with the present: carry on live.
+        IptvPlaybackSession.active.value?.let { active ->
+            val entry = active.catchup ?: return@let
+            // Watched to the end: nothing to carry on from next time.
+            IptvRepository.saveCatchupPosition(active.playlist.id, active.channel.key, entry, entry.endMs - entry.startMs)
+        }
         if (IptvPlaybackSession.active.value?.catchup != null) {
             IptvPlaybackSession.finishCatchup()?.let { live ->
                 IptvPlaybackLog.i { "recording ended; joining the channel live" }
@@ -100,6 +105,8 @@ internal fun PlayerScreenRuntime.BindIptvLiveEffects() {
         while (true) {
             delay(60_000L)
             val active = IptvPlaybackSession.active.value ?: continue
+            // A recording's place, in case the app is closed rather than the player.
+            if (active.catchup != null && playbackSnapshot.isPlaying) saveIptvRecordingPosition()
             if (playbackSnapshot.isPlaying && active.catchup == null) {
                 IptvBrakeEngine.tick(active.playlist, active.channel)
                 // fork:live-tv-taste - what was watched and finished, for the Stage's picks.
@@ -173,7 +180,10 @@ internal fun PlayerScreenRuntime.BindIptvLiveEffects() {
     }
 
     DisposableEffect(Unit) {
-        onDispose { IptvPlaybackSession.clear() }
+        onDispose {
+            saveIptvRecordingPosition()
+            IptvPlaybackSession.clear()
+        }
     }
 }
 
@@ -421,6 +431,9 @@ internal fun PlayerScreenRuntime.handleIptvControlsEvent(type: String, value: Do
             IptvGroups.ids(content).getOrNull(value.toInt())?.let { iptvPanelGroup = it }
         }
         "iptvPanelPlay" -> playFromIptvPanel(value.toInt())
+        // Catch-up: the HUD's seek bar covers the programme, and its badge joins the channel live.
+        "iptvRecordingSeek" -> seekIptvRecording(value.toLong())
+        "iptvGoLive" -> joinLiveFromRecording()
         IPTV_REOPEN_FOR_LIVE_EVENT -> {
             IptvPlaybackLog.i { "go live with no seekable cache; reopening the channel" }
             playbackSourceFailureActive = false
@@ -455,9 +468,74 @@ internal fun PlayerScreenRuntime.handleIptvControlsAction(action: PlayerControls
     when (action) {
         PlayerControlsAction.Sources -> switchIptvChannel(1)
         PlayerControlsAction.Episodes -> switchIptvChannel(-1)
+        // Catch-up: a step past what mpv holds reopens the recording there instead of stopping at the cache's edge.
+        PlayerControlsAction.SeekBack, PlayerControlsAction.KeyboardSeekBack -> return stepIptvRecording(-seekStepMs)
+        PlayerControlsAction.SeekForward, PlayerControlsAction.KeyboardSeekForward -> return stepIptvRecording(seekStepMs)
         else -> return false
     }
     return true
+}
+
+/** How far behind the playing position mpv is relied on to still hold a recording (its back buffer is ~2 min of HD). */
+private const val IPTV_RECORDING_BACK_CACHE_MS = 60_000L
+
+/** Whether a catch-up reopen sent by [seekIptvRecording] has not started playing yet. */
+private fun PlayerScreenRuntime.iptvRecordingSeekPending(): Boolean {
+    if (iptvRecordingSeekMs < 0L) return false
+    val since = System.currentTimeMillis() - iptvRecordingSeekAtMs
+    return since < 2_000L || (since < 15_000L && playbackSnapshot.isLoading)
+}
+
+/** Steps [deltaMs] through the recording being caught up; false (the normal step) when live. */
+private fun PlayerScreenRuntime.stepIptvRecording(deltaMs: Long): Boolean {
+    val active = IptvPlaybackSession.active.value ?: return false
+    if (active.catchup == null) return false
+    val from = if (iptvRecordingSeekPending()) iptvRecordingSeekMs else active.catchupOffsetMs + playbackSnapshot.positionMs
+    seekIptvRecording(from + deltaMs)
+    return true
+}
+
+/**
+ * Catch-up: to [programmeMs] from the programme's start. Inside what mpv holds it is an ordinary seek; anywhere else
+ * the recording is reopened from there ([IptvPlaybackSession.seekCatchup]), since its connection cannot seek.
+ */
+internal fun PlayerScreenRuntime.seekIptvRecording(programmeMs: Long) {
+    val active = IptvPlaybackSession.active.value ?: return
+    val entry = active.catchup ?: return
+    val target = programmeMs.coerceIn(0L, (entry.endMs - entry.startMs - 1_000L).coerceAtLeast(0L))
+    val local = target - active.catchupOffsetMs
+    val snapshot = playbackSnapshot
+    val held = (snapshot.positionMs - IPTV_RECORDING_BACK_CACHE_MS).coerceAtLeast(0L)..(snapshot.bufferedPositionMs - 1_000L)
+    if (!iptvRecordingSeekPending() && local in held) {
+        playerController?.seekTo(local)
+        return
+    }
+    val url = IptvPlaybackSession.seekCatchup(target) ?: return
+    IptvPlaybackLog.i { "recording seek to ${target / 1000}s of '${entry.title}': reopening the recording there" }
+    iptvRecordingSeekMs = target
+    iptvRecordingSeekAtMs = System.currentTimeMillis()
+    iptvReconnectTimesMs.clear()
+    playbackSourceFailureActive = false
+    reopenIptvSource(url)
+}
+
+/** Notes how far into the recording being caught up playback got, so playing it again carries on from there. */
+private fun PlayerScreenRuntime.saveIptvRecordingPosition() {
+    val active = IptvPlaybackSession.active.value ?: return
+    val entry = active.catchup ?: return
+    val at = if (iptvRecordingSeekPending()) iptvRecordingSeekMs else active.catchupOffsetMs + playbackSnapshot.positionMs
+    IptvRepository.saveCatchupPosition(active.playlist.id, active.channel.key, entry, at)
+}
+
+/** Catch-up's Go live: leaves the recording for the channel as it is now. */
+private fun PlayerScreenRuntime.joinLiveFromRecording() {
+    saveIptvRecordingPosition()
+    val live = IptvPlaybackSession.finishCatchup() ?: return
+    IptvPlaybackLog.i { "go live from a recording" }
+    iptvRecordingSeekMs = -1L
+    iptvReconnectTimesMs.clear()
+    playbackSourceFailureActive = false
+    reopenIptvSource(live)
 }
 
 internal fun PlayerScreenRuntime.switchIptvChannel(delta: Int) {
@@ -475,6 +553,7 @@ internal fun PlayerScreenRuntime.switchIptvChannelNumber(number: Int) {
 }
 
 private fun PlayerScreenRuntime.zapTo(channel: IptvChannel) {
+    saveIptvRecordingPosition()
     iptvLinkJob?.cancel()
     IptvPlaybackSession.setOpening(null)
     if (IptvPlaybackSession.active.value?.channel?.uid == channel.uid) return
@@ -541,8 +620,10 @@ internal fun PlayerScreenRuntime.rememberIptvControlState(): PlayerControlIptvSt
     val entries = remember(current.channel, now, guideVersion) {
         IptvEpgRepository.cached(current.playlist, current.channel, now).orEmpty()
     }
-    val nowEntry = entries.firstOrNull()?.takeIf { it.startMs <= now }
-    val nextEntry = entries.firstOrNull { it.startMs > now }
+    // Catch-up: the HUD shows the programme being played, not what is on the channel now.
+    val recording = current.catchup
+    val nowEntry = recording ?: entries.firstOrNull()?.takeIf { it.startMs <= now }
+    val nextEntry = if (recording != null) null else entries.firstOrNull { it.startMs > now }
     val name = current.channel.name.ifBlank { stringResource(Res.string.iptv_channel_number, current.channel.num) }
 
     // The channel switcher: categories always (a few hundred at most), channels only while open.
@@ -607,7 +688,7 @@ internal fun PlayerScreenRuntime.rememberIptvControlState(): PlayerControlIptvSt
         channelLabel = "${current.channel.num}  $name",
         nowTitle = nowEntry?.title.orEmpty(),
         nowTimeLabel = nowEntry?.let { "${iptvTime(it.startMs)} – ${iptvTime(it.endMs)}" }.orEmpty(),
-        nowProgress = nowEntry?.progress(now) ?: -1f,
+        nowProgress = if (recording != null) -1f else nowEntry?.progress(now) ?: -1f,
         nextLabel = nextEntry?.let { stringResource(Res.string.iptv_tab_next, iptvTime(it.startMs), it.title) }.orEmpty(),
         liveLabel = stringResource(Res.string.iptv_hud_live),
         goLiveLabel = stringResource(Res.string.iptv_hud_go_live),
@@ -621,6 +702,8 @@ internal fun PlayerScreenRuntime.rememberIptvControlState(): PlayerControlIptvSt
         groups = groups,
         channels = channelItems,
         channelsNote = channelsNote,
+        recordingDurationMs = recording?.let { (it.endMs - it.startMs).coerceAtLeast(0L) } ?: 0L,
+        recordingOffsetMs = if (recording != null) current.catchupOffsetMs else 0L,
     )
 }
 

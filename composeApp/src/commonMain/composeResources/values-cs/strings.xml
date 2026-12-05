@@ -3081,6 +3081,7 @@
   <string name="library_other">Ostatní</string>
   <string name="library_source_cloud">Cloud</string>
   <string name="library_source_saved">Uložené</string>
+  <string name="library_history_title">Historie</string>
   <string name="library_title">Knihovna</string>
   <string name="library_trakt_empty_message">Připojte Trakt a ukládejte tituly do svého seznamu ke zhlédnutí nebo do osobních seznamů.</string>
   <string name="library_trakt_empty_title">Vaše knihovna Trakt je prázdná</string>
@@ -3728,8 +3729,12 @@
   <string name="settings_hero_backdrop_crossfade_off">Vypnuto</string>
   <string name="settings_home_tv_full_backdrop">Pozadí na celou obrazovku</string>
   <string name="settings_home_tv_full_backdrop_description">Pozadí zaplní celou obrazovku místo toho, aby se vytrácelo nad plakáty.</string>
+  <string name="settings_home_adaptive_full_backdrop_description">Pozadí vyplní celé okno a řady leží přímo na obrázku místo pod ním.</string>
   <string name="settings_home_tv_ambient_background">Ambientní pozadí</string>
   <string name="settings_home_tv_ambient_background_description">Místo černé obarví obrazovku rozmazaným závojem z pozadí.</string>
+    <string name="settings_home_tv_two_rows">Dva řádky</string>
+    <string name="settings_home_tv_two_rows_description">Zobrazí další řádek pod vybraným a posune název, údaje a obsazení výš.</string>
+    <string name="settings_home_tv_two_rows_needs_landscape">Vyžaduje karty na šířku (Nastavení &gt; Rozvržení &gt; Plakáty na šířku).</string>
   <string name="settings_home_row_jump_dots">Tečky pro přeskok řad</string>
   <string name="settings_home_row_jump_dots_description">Klikací tečky pro rychlou navigaci.</string>
   <string name="settings_home_search_trailers">Trailery ve Vyhledávání</string>
@@ -3925,6 +3930,7 @@
   <string name="setup_wizard_scale_subtitle">Nastavte text a tlačítka tak, aby se vám pohodlně četla z místa, kde sedíte. Tento panel se mění spolu s nimi.</string>
   <string name="setup_wizard_scale_description">Vše v Nuviu, včetně nabídek a textu.</string>
   <string name="setup_wizard_scale_shortcut">Ctrl + plus a Ctrl + minus ji kdykoli změní.</string>
+  <string name="setup_wizard_vrr_hint">Zapněte, pokud váš displej používá VRR (G-Sync nebo FreeSync). Rozhraní pak může běžet plynuleji a na panelech OLED a VA přestat blikat.</string>
   <string name="setup_wizard_panels_title">Panely</string>
   <string name="setup_wizard_panels_subtitle">Nuvio umí víc než filmy a seriály. Vyberte, co se zobrazí v navigaci; Domů, Hledat a Knihovna jsou tam vždy.</string>
   <string name="setup_wizard_panels_tonight">Pomůže vybrat, co dnes večer sledovat, pomocí pár rychlých otázek nebo hodu mincí.</string>
@@ -4884,6 +4890,7 @@
   <string name="library_pvr_no_sources_met_the_score_threshold">Žádný zdroj nesplnil limit skóre</string>
   <string name="library_pvr_source_exceeds_the_configured_size_limit">Zdroj překračuje nastavený limit velikosti</string>
   <string name="library_pvr_debrid_resolve_failed">Zpracování přes debrid selhalo</string>
+  <string name="library_pvr_usenet_open_failed">Usenet vydání nelze otevřít</string>
   <string name="library_pvr_no_downloadable_source">Žádný zdroj ke stažení</string>
   <string name="library_pvr_no_untried_downloadable_sources_remain">Nezbývají žádné nevyzkoušené zdroje ke stažení</string>
   <string name="library_pvr_nuvio_closed_before_this_download_started">Nuvio bylo zavřeno před zahájením tohoto stahování</string>

@@ -208,6 +208,8 @@ internal object FirstRunWizardController {
         changed(FirstRunWizardDraft::uiScalePercent, ThemeSettingsRepository::setDesktopAppUiScalePercent)
         changed(FirstRunWizardDraft::navigationLayout, ThemeSettingsRepository::setDesktopNavigationLayout)
         changed(FirstRunWizardDraft::topBarAlwaysVisible, ThemeSettingsRepository::setDesktopTopBarAlwaysVisible)
+        changed(FirstRunWizardDraft::uiScalePercent, ThemeSettingsRepository::setDesktopAppUiScalePercent)
+        changed(FirstRunWizardDraft::steadyFramePacingEnabled, PlayerSettingsRepository::setDesktopSteadyFramePacing)
 
         changed(FirstRunWizardDraft::discoverPanel, ThemeSettingsRepository::setDesktopDiscoverTabVisible)
         changed(FirstRunWizardDraft::tonightPanel, NavBarLayoutRepository::setTonightInNav)
@@ -288,6 +290,7 @@ internal object FirstRunWizardController {
             trailerDelaySeconds = if (player.heroTvTrailerEnabled) player.heroTvTrailerDelaySeconds else 0,
             trailerSoundEnabled = player.heroTvTrailerSoundEnabled,
             trailerInSearchEnabled = player.heroTvTrailerSearchEnabled,
+            steadyFramePacingEnabled = player.desktopSteadyFramePacingEnabled,
             discoverPanel = ThemeSettingsRepository.desktopDiscoverTabVisible.value,
             tonightPanel = NavBarLayoutRepository.tonightInNav.value,
             liveTvPanel = IptvRepository.settings.value.tabShown,

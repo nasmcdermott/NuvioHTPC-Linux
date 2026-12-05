@@ -103,9 +103,14 @@ internal actual fun StreamRowContextMenu(
     // *label*, not the availability: when we are confident it says what it will find, and when we
     // are not it says "inspect", which is exactly the fallback for detection getting it wrong.
     val canInspectSource = stream.canInspectSource
-    // A Usenet row before the engine opens it: its NZB link can be copied and its score read, but
-    // there is no file to download, open in a browser, hand to another player or cast.
+    // A Usenet row before the engine opens it: its NZB link can be copied and its score read, and
+    // it downloads into a library folder (the engine opens it then), but there is no file to open
+    // in a browser, hand to another player or cast.
     val usenet = stream.needsUsenetPreparation
+    // A pack downloads its season from the one NZB; an addon row with its own servers can't be
+    // queued (its episodes open later, and those servers are never saved).
+    val usenetSeason = usenet && isSeasonPack && packTraits.coversSeason(actions?.browsedSeason) &&
+        stream.usenetServers.isNullOrEmpty()
 
     if (actions == null || !enabled) {
         content()
@@ -159,7 +164,7 @@ internal actual fun StreamRowContextMenu(
                         menuOpen = false
                         actions.onCopyUrl(stream)
                     },
-                    onDownload = actions.onDownload?.takeUnless { usenet }?.let { download ->
+                    onDownload = actions.onDownload?.takeUnless { usenet && !actions.canDownloadUsenet }?.let { download ->
                         {
                             menuOpen = false
                             download(stream)
@@ -168,7 +173,7 @@ internal actual fun StreamRowContextMenu(
                     // Shown when either route could work: a detected pack (the per-episode search
                     // needs nothing but a release identity) or a source we can list outright.
                     onDownloadSeason = actions.onDownloadSeason
-                        ?.takeIf { !usenet && (isSeasonPack || canInspectSource) }
+                        ?.takeIf { if (usenet) usenetSeason else isSeasonPack || canInspectSource }
                         ?.let { downloadSeason ->
                             {
                                 menuOpen = false

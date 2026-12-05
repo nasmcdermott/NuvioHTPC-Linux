@@ -3191,6 +3191,7 @@
     <string name="library_other">Інше</string>
     <string name="library_source_cloud">Хмара</string>
     <string name="library_source_saved">Збережене</string>
+    <string name="library_history_title">Історія</string>
     <string name="library_title">Медіатека</string>
     <string name="library_trakt_empty_message">Підключіть Trakt і додавайте тайтли до списку перегляду або особистих списків.</string>
     <string name="library_trakt_empty_title">Ваша медіатека Trakt порожня</string>
@@ -3851,8 +3852,12 @@
     <string name="settings_hero_backdrop_crossfade_off">Вимк.</string>
     <string name="settings_home_tv_full_backdrop">Повний фон</string>
     <string name="settings_home_tv_full_backdrop_description">Фон займає весь екран, а не згасає над постерами.</string>
+    <string name="settings_home_adaptive_full_backdrop_description">Фон заповнює все вікно, а ряди лежать поверх зображення, а не під ним.</string>
     <string name="settings_home_tv_ambient_background">Атмосферне тло</string>
     <string name="settings_home_tv_ambient_background_description">Підфарбовує екран розмитою заливкою з фону замість чорного.</string>
+    <string name="settings_home_tv_two_rows">Два ряди</string>
+    <string name="settings_home_tv_two_rows_description">Показує наступний ряд під вибраним і піднімає назву, відомості та акторів вище.</string>
+    <string name="settings_home_tv_two_rows_needs_landscape">Потрібні горизонтальні картки (Налаштування &gt; Макет &gt; Широкі постери).</string>
     <string name="settings_home_row_jump_dots">Точки переходу між рядками</string>
     <string name="settings_home_row_jump_dots_description">Клікабельні точки для швидкої навігації.</string>
     <string name="settings_home_search_trailers">Трейлери в пошуку</string>
@@ -4048,6 +4053,7 @@
     <string name="setup_wizard_scale_subtitle">Зробіть текст і кнопки зручними для читання з того місця, де ви сидите. Ця панель збільшується й зменшується разом із ними.</string>
     <string name="setup_wizard_scale_description">Усе в Nuvio, зокрема меню й текст.</string>
     <string name="setup_wizard_scale_shortcut">Ctrl + плюс і Ctrl + мінус змінюють це будь-коли.</string>
+    <string name="setup_wizard_vrr_hint">Увімкніть, якщо ваш дисплей використовує VRR (G-Sync або FreeSync). Інтерфейс може стати плавнішим і перестати мерехтіти на OLED- і VA-панелях.</string>
     <string name="setup_wizard_panels_title">Панелі</string>
     <string name="setup_wizard_panels_subtitle">Nuvio вміє більше, ніж фільми й серіали. Виберіть, що показувати в навігації; головна, пошук і медіатека є завжди.</string>
     <string name="setup_wizard_panels_tonight">Допомагає вибрати, що дивитися сьогодні ввечері, за кількома швидкими запитаннями або киданням монети.</string>
@@ -5012,6 +5018,7 @@
     <string name="library_pvr_no_sources_met_the_score_threshold">Жодне джерело не досягло порогової оцінки</string>
     <string name="library_pvr_source_exceeds_the_configured_size_limit">Джерело перевищує налаштований ліміт розміру</string>
     <string name="library_pvr_debrid_resolve_failed">Не вдалося отримати посилання через debrid</string>
+    <string name="library_pvr_usenet_open_failed">Не вдалося відкрити реліз Usenet</string>
     <string name="library_pvr_no_downloadable_source">Немає джерела для завантаження</string>
     <string name="library_pvr_no_untried_downloadable_sources_remain">Не залишилося джерел для завантаження, які ще не пробували</string>
     <string name="library_pvr_nuvio_closed_before_this_download_started">Nuvio закрився до початку цього завантаження</string>
