@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <mpv/client.h>
+#include <mpv/render.h> // fork:linux - the hover card trailer's software render (SoftwareTrailerPlayer)
 #include <glib.h>
 #include "controls_overlay.h"
 #include "awt_x11_lifecycle.h"
@@ -30,9 +31,13 @@
 #include <clocale>
 #include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <future>
+#include <initializer_list>
+#include <X11/Xatom.h> // fork:linux - isForegroundProcess
 #include <iomanip>
 #include <limits>
 #include <memory>
@@ -308,6 +313,16 @@ struct Player {
     };
     AutoCropHost autoCropHost{*this};
     LinuxAutoCrop autoCrop{autoCropHost};
+    // fork:linux - Windows 93ddc8c4: what isAutoCropSettled answers, read from any thread without
+    // the operation lock (a frame grab holds it for tens of milliseconds), and whether the quick
+    // crop's 100 ms grabs need the event loop to tick sooner than its idle wait. Both are copied
+    // from autoCrop under operations (publishAutoCrop).
+    std::atomic<bool> autoCropSettled{true};
+    std::atomic<bool> autoCropFastTicks{false};
+    void publishAutoCrop(LinuxAutoCrop::Clock::time_point now) {
+        autoCropSettled = autoCrop.settled();
+        autoCropFastTicks = autoCrop.wantsFastTicks(now);
+    }
 
     void reserveX11Lifetime() {
         bool expected = false;
@@ -444,8 +459,9 @@ struct Player {
         attached.set_value(ready);
         if (!ready) return;
         while (!stopping) {
-            // A coalesced seek is due by the clock, so it needs a finer tick than the idle wait.
-            mpv_event *event = mpv_wait_event(mpv, seeks.deferred() >= 0.0 ? 0.05 : 0.2);
+            // A coalesced seek is due by the clock, so it needs a finer tick than the idle wait; so
+            // does a quick Auto Crop's first seconds of 100 ms grabs (fork:linux).
+            mpv_event *event = mpv_wait_event(mpv, seeks.deferred() >= 0.0 || autoCropFastTicks.load() ? 0.05 : 0.2);
             if (stopping) break;
             LinuxHttpRecoveryEvents::Result translated;
             bool audioRecovered = false;
@@ -504,6 +520,7 @@ struct Player {
                 if (translated.restarted) autoCrop.playbackRestart(now);
                 if (event->event_id == MPV_EVENT_VIDEO_RECONFIG) autoCrop.videoReconfig(now);
                 autoCrop.tick(now);
+                publishAutoCrop(now); // fork:linux
                 // fork:gapless - the end of a track with one queued behind it is the move to that track.
                 if (translated.eof && gapless.takesEof()) {
                     translated.eof = false;
@@ -1059,6 +1076,459 @@ jlong milliseconds(double seconds) {
 }
 }
 
+namespace {
+// ---- Software-rendered trailer: Basic's hover preview card (fork:linux) ----------------------------------------------
+// Windows' SoftwareTrailerPlayer (93ddc8c4), ported: libmpv's software render API draws each frame into memory and the
+// app shows it as an ordinary Compose image, so the card's rounded clip, its fade and logo over the picture, and the
+// pointer all work as for any other content. No window, no X11 connection, no HUD: unlike the embedded player it needs
+// no X11 lifetime reservation and can play beside a hero trailer. libmpv is linked directly here, so the render API is
+// always there; the render parameters stay numbers (cast below), as Windows has them, so headers older than
+// MPV_RENDER_PARAM_SW_* still build.
+//
+// One thread per player owns the mpv handle and its render context: it renders frames at the size the card asks for
+// into a back buffer and swaps it to the front, where swTrailerCopyFrame copies it into the card's bitmap. It also crops
+// black bars baked into the video, with the hero trailers' rule (two agreeing grabs on a usual film shape, see
+// LinuxAutoCrop::check), measured on the frames it already has rather than a screenshot.
+std::mutex softwareTrailersMutex;
+std::condition_variable softwareTrailersIdle;
+int softwareTrailerThreads = 0; // Running player threads, under softwareTrailersMutex.
+
+class SoftwareTrailerPlayer {
+public:
+    enum State : int { Loading = 0, Playing = 1, Ended = 2, Failed = 3 };
+
+    SoftwareTrailerPlayer(std::string url, std::vector<std::pair<std::string, std::string>> options)
+        : url(std::move(url)), options(std::move(options)) {}
+
+    void start(const std::shared_ptr<SoftwareTrailerPlayer> &self) {
+        {
+            std::lock_guard<std::mutex> lock(softwareTrailersMutex);
+            ++softwareTrailerThreads;
+        }
+        try {
+            std::thread([self]() {
+                self->runGuarded();
+                std::lock_guard<std::mutex> lock(softwareTrailersMutex);
+                --softwareTrailerThreads;
+                softwareTrailersIdle.notify_all();
+            }).detach();
+        } catch (...) {
+            std::lock_guard<std::mutex> lock(softwareTrailersMutex);
+            --softwareTrailerThreads;
+            throw;
+        }
+    }
+
+    void stop() { stopping = true; }
+
+    void setSize(int width, int height) {
+        if (width < 16 || height < 16) return;
+        // Card-sized; capped at 1080p so a huge window can't make every frame a 4K software render.
+        const double scale = std::min({1.0, 1920.0 / width, 1080.0 / height});
+        requestedSize = (static_cast<int64_t>(std::lround(width * scale)) << 32) |
+                        static_cast<int64_t>(std::lround(height * scale));
+    }
+
+    // Copies the newest frame into dst (BGRA, opaque) when it is newer than lastSerial and the same size as the
+    // caller's bitmap. Returns its serial, or 0 when there is nothing new to copy.
+    int64_t copyFrame(uint8_t *dst, int width, int height, int64_t dstStride, int64_t lastSerial) {
+        std::lock_guard<std::mutex> lock(frameMutex);
+        if (frontSerial == 0 || frontSerial == lastSerial) return 0;
+        if (frontWidth != width || frontHeight != height || dstStride < static_cast<int64_t>(width) * 4) return 0;
+        const size_t rowBytes = static_cast<size_t>(width) * 4;
+        for (int y = 0; y < height; ++y) {
+            std::memcpy(dst + y * dstStride, front.data() + y * rowBytes, rowBytes);
+        }
+        return frontSerial;
+    }
+
+    void setProperty(const std::string &name, const std::string &value) {
+        std::lock_guard<std::mutex> lock(handleMutex);
+        if (mpv) mpv_set_property_string(mpv, name.c_str(), value.c_str());
+    }
+
+    int state() const { return stateValue.load(); }
+    int64_t positionMs() const { return positionValue.load(); }
+    bool cropSettled() const { return cropSettledValue.load(); }
+
+private:
+    static constexpr int kRenderParamApiType = 1;
+    static constexpr int kRenderParamSwSize = 17;
+    static constexpr int kRenderParamSwFormat = 18;
+    static constexpr int kRenderParamSwStride = 19;
+    static constexpr int kRenderParamSwPointer = 20;
+    static constexpr uint64_t kRenderUpdateFrame = 1;
+
+    static mpv_render_param renderParam(int type, void *data) {
+        mpv_render_param param;
+        param.type = static_cast<mpv_render_param_type>(type);
+        param.data = data;
+        return param;
+    }
+
+    const std::string url;
+    const std::vector<std::pair<std::string, std::string>> options;
+    std::atomic<bool> stopping{false};
+    std::atomic<int64_t> requestedSize{0};
+    std::atomic<int> stateValue{Loading};
+    std::atomic<int64_t> positionValue{0};
+    std::atomic<bool> cropSettledValue{false};
+
+    std::mutex handleMutex;
+    mpv_handle *mpv = nullptr;
+
+    std::mutex frameMutex;
+    std::vector<uint8_t> front;
+    int frontWidth = 0, frontHeight = 0;
+    int64_t frontSerial = 0;
+
+    // Crop state (player thread only).
+    bool cropHavePrevious = false;
+    AutoCropBars cropPrevious;
+    bool cropApplied = false;
+    std::chrono::steady_clock::time_point cropAppliedAt{};
+    std::chrono::steady_clock::time_point cropNextCheck{};
+
+    static bool knownFilmShape(const AutoCropBars &bars, double frameAspect) {
+        static constexpr double ratios[] = {2.76, 2.55, 2.40, 2.35, 2.20, 2.00, 1.90, 1.85, 16.0 / 9.0, 1.66, 1.50,
+                                            1.43, 1.37, 4.0 / 3.0, 1.25};
+        const double height = 1.0 - bars.top - bars.bottom;
+        if (height <= 0.0) return false;
+        const double aspect = frameAspect * (1.0 - bars.left - bars.right) / height;
+        for (double ratio : ratios) {
+            if (std::fabs(aspect / ratio - 1.0) <= 0.015) return true;
+        }
+        return false;
+    }
+
+    // Windows writes these to nuvio-mpv.log; a Linux trailer has no per-player session log of its own (a file per
+    // hover would push the hero trailers' logs out of the five kept), so they go to stderr as auto crop's do.
+    static void log(const std::string &line) { std::fprintf(stderr, "Linux hover trailer: %s\n", line.c_str()); }
+
+    // A thread may not end with an exception: that would end the app.
+    void runGuarded() {
+        try {
+            run();
+        } catch (const std::exception &error) {
+            log(std::string("failed: ") + error.what());
+            stateValue = Failed;
+        }
+    }
+
+    void run() {
+        mpv_handle *handle = mpv_create();
+        if (!handle) {
+            log("mpv_create failed");
+            stateValue = Failed;
+            return;
+        }
+        for (const auto &[name, value] : std::initializer_list<std::pair<const char *, const char *>>{
+                 {"config", "no"}, {"terminal", "no"}, {"load-scripts", "no"}, {"osc", "no"}, {"ytdl", "no"},
+                 {"vo", "libmpv"}, {"hwdec", "auto-copy"}, {"input-default-bindings", "no"},
+                 {"input-vo-keyboard", "no"}, {"sid", "no"}, {"audio-display", "no"}, {"keep-open", "yes"},
+                 // A trailer is about two minutes: read well ahead so a slow googlevideo moment is absorbed instead
+                 // of pausing the picture, and resume quickly when one does.
+                 {"panscan", "1.0"}, {"cache", "yes"}, {"demuxer-max-bytes", "96MiB"},
+                 {"demuxer-readahead-secs", "60"}, {"cache-pause-wait", "0.5"},
+                 // As the embedded player (initializeAndLoad): mpv 0.41 would otherwise open its own Wayland or X11
+                 // connection for the clipboard, which nothing here uses. An older mpv refuses it; that is fine.
+                 {"clipboard-backends", ""}}) {
+            mpv_set_option_string(handle, name, value);
+        }
+        for (const auto &[name, value] : options) {
+            if (mpv_set_option_string(handle, name.c_str(), value.c_str()) < 0) log("option refused: " + name);
+        }
+        mpv_render_context *renderContext = nullptr;
+        if (mpv_initialize(handle) >= 0) {
+            char apiType[] = "sw";
+            mpv_render_param params[] = {renderParam(kRenderParamApiType, apiType), renderParam(0, nullptr)};
+            if (mpv_render_context_create(&renderContext, handle, params) < 0) renderContext = nullptr;
+        }
+        if (!renderContext) {
+            log("render context failed");
+            stateValue = Failed;
+            mpv_terminate_destroy(handle);
+            return;
+        }
+        {
+            std::lock_guard<std::mutex> lock(handleMutex);
+            mpv = handle;
+        }
+        const char *load[] = {"loadfile", url.c_str(), nullptr};
+        if (mpv_command(handle, load) < 0) {
+            log("loadfile refused");
+            stateValue = Failed;
+        } else {
+            loop(handle, renderContext);
+        }
+        {
+            std::lock_guard<std::mutex> lock(handleMutex);
+            mpv = nullptr;
+        }
+        mpv_render_context_free(renderContext);
+        mpv_terminate_destroy(handle);
+    }
+
+    void loop(mpv_handle *handle, mpv_render_context *renderContext) {
+        std::vector<uint8_t> back;
+        int backWidth = 0, backHeight = 0;
+        int64_t serial = 0;
+        auto lastStatusAt = std::chrono::steady_clock::now();
+        const auto startedAt = lastStatusAt;
+        int sizeValue[2] = {0, 0};
+        size_t strideValue = 0; // MPV_RENDER_PARAM_SW_STRIDE is a size_t*.
+        char format[] = "bgr0";
+        mpv_render_param params[] = {
+            renderParam(kRenderParamSwSize, sizeValue),
+            renderParam(kRenderParamSwFormat, format),
+            renderParam(kRenderParamSwStride, &strideValue),
+            renderParam(kRenderParamSwPointer, nullptr),
+            renderParam(0, nullptr),
+        };
+        while (!stopping.load()) {
+            mpv_event *event = mpv_wait_event(handle, 0.008);
+            if (event && event->event_id == MPV_EVENT_SHUTDOWN) break;
+            if (event && event->event_id == MPV_EVENT_END_FILE) {
+                const auto *endFile = static_cast<mpv_event_end_file *>(event->data);
+                if (endFile && endFile->reason == MPV_END_FILE_REASON_ERROR) {
+                    log(std::string("playback error: ") + mpv_error_string(endFile->error));
+                    stateValue = Failed;
+                }
+            }
+            if (stateValue.load() == Failed) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                continue;
+            }
+            const int64_t size = requestedSize.load();
+            const int width = static_cast<int>(size >> 32), height = static_cast<int>(size & 0xffffffff);
+            if (width > 0 && height > 0 && (width != backWidth || height != backHeight)) {
+                backWidth = width;
+                backHeight = height;
+                back.assign(static_cast<size_t>(width) * height * 4, 0);
+            }
+            const bool frame = (mpv_render_context_update(renderContext) & kRenderUpdateFrame) != 0;
+            if (frame && backWidth > 0) {
+                sizeValue[0] = backWidth;
+                sizeValue[1] = backHeight;
+                strideValue = static_cast<size_t>(backWidth) * 4;
+                params[3].data = back.data();
+                if (mpv_render_context_render(renderContext, params) >= 0) {
+                    // bgr0 leaves the fourth byte undefined; the card's bitmap is opaque BGRA.
+                    for (size_t index = 3; index < back.size(); index += 4) back[index] = 0xff;
+                    if (!cropSettledValue.load()) checkCrop(handle, back.data(), backWidth, backHeight);
+                    std::lock_guard<std::mutex> lock(frameMutex);
+                    front.swap(back);
+                    std::swap(frontWidth, backWidth);
+                    std::swap(frontHeight, backHeight);
+                    frontSerial = ++serial;
+                    if (stateValue.load() == Loading) {
+                        stateValue = Playing;
+                        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::steady_clock::now() - startedAt).count();
+                        log("first frame " + std::to_string(frontWidth) + "x" + std::to_string(frontHeight) +
+                            " after " + std::to_string(ms) + "ms");
+                    }
+                }
+                // The swapped-in buffer may be the old front's size; the next pass re-sizes it.
+                if (backWidth != width || backHeight != height) backWidth = backHeight = 0;
+            }
+            const auto now = std::chrono::steady_clock::now();
+            if (now - lastStatusAt >= std::chrono::milliseconds(100)) {
+                lastStatusAt = now;
+                double position = 0.0;
+                if (mpv_get_property(handle, "time-pos", MPV_FORMAT_DOUBLE, &position) >= 0) {
+                    positionValue = static_cast<int64_t>(position * 1000.0);
+                }
+                int eof = 0;
+                if (stateValue.load() == Playing && mpv_get_property(handle, "eof-reached", MPV_FORMAT_FLAG, &eof) >= 0 &&
+                    eof) {
+                    stateValue = Ended;
+                }
+            }
+        }
+    }
+
+    // Measures the bars on a rendered frame (the card is 16:9 and panscan fills it, so a 16:9 upload's baked bars are
+    // the same fraction here as in the source) and crops them off with video-crop in the decoder's pixels. Settled once
+    // two grabs agree on no bars, or on a usual film shape that is then cropped and measured clean; an odd shape (more
+    // likely a dark scene) keeps looking, and the card shows the trailer after 3 s anyway.
+    void checkCrop(mpv_handle *handle, const uint8_t *pixels, int width, int height) {
+        const auto now = std::chrono::steady_clock::now();
+        if (cropApplied && now - cropAppliedAt > std::chrono::milliseconds(800)) {
+            cropSettledValue = true; // the crop never showed as clean frames; it is applied, show it
+            return;
+        }
+        if (now < cropNextCheck) return;
+        cropNextCheck = now + std::chrono::milliseconds(100);
+        AutoCropBars bars, raw;
+        if (!detectAutoCropBars(pixels, width, height, static_cast<int64_t>(width) * 4, 4, bars, raw)) return;
+        const double visible = (1.0 - bars.top - bars.bottom) * (1.0 - bars.left - bars.right);
+        if (visible < 0.40) return; // a dark scene rather than bars
+        const bool agrees = cropHavePrevious && std::fabs(bars.top - cropPrevious.top) <= 0.0075 &&
+                            std::fabs(bars.left - cropPrevious.left) <= 0.0075;
+        cropPrevious = bars;
+        cropHavePrevious = true;
+        if (!agrees) return;
+        const bool noBars = bars.top <= 0.0 && bars.left <= 0.0;
+        if (noBars) {
+            if (cropApplied) log("crop on screen");
+            cropSettledValue = true;
+            return;
+        }
+        if (cropApplied || !knownFilmShape(bars, static_cast<double>(width) / height)) return;
+        int64_t sourceWidth = 0, sourceHeight = 0;
+        mpv_get_property(handle, "video-params/w", MPV_FORMAT_INT64, &sourceWidth);
+        mpv_get_property(handle, "video-params/h", MPV_FORMAT_INT64, &sourceHeight);
+        if (sourceWidth <= 0 || sourceHeight <= 0) return;
+        const int64_t x = std::llround(sourceWidth * bars.left), y = std::llround(sourceHeight * bars.top);
+        const std::string crop = std::to_string(sourceWidth - 2 * x) + "x" + std::to_string(sourceHeight - 2 * y) + "+" +
+                                 std::to_string(x) + "+" + std::to_string(y);
+        setAutoCropVideoCrop(handle, crop);
+        cropApplied = true;
+        cropAppliedAt = now;
+        cropHavePrevious = false;
+        log("video-crop=" + crop + " for bars top/bottom " + std::to_string(bars.top * 100.0) + "% sides " +
+            std::to_string(bars.left * 100.0) + "%");
+    }
+};
+
+std::unordered_map<int64_t, std::shared_ptr<SoftwareTrailerPlayer>> softwareTrailers; // Under softwareTrailersMutex.
+int64_t nextSoftwareTrailerId = 1; // Likewise.
+
+std::shared_ptr<SoftwareTrailerPlayer> softwareTrailer(int64_t id) {
+    std::lock_guard<std::mutex> lock(softwareTrailersMutex);
+    auto found = softwareTrailers.find(id);
+    return found == softwareTrailers.end() ? nullptr : found->second;
+}
+
+// Process exit (disposeAll): stops every hover trailer and waits a moment for its mpv to go, so none is still decoding
+// (hardware decoders included) while exit() unloads libraries, as the players are closed first for the same reason.
+void stopSoftwareTrailers(std::chrono::milliseconds wait) {
+    std::unique_lock<std::mutex> lock(softwareTrailersMutex);
+    for (auto &entry : softwareTrailers) entry.second->stop();
+    softwareTrailers.clear();
+    softwareTrailersIdle.wait_for(lock, wait, [] { return softwareTrailerThreads == 0; });
+}
+
+// ---- Whether Nuvio is the application in front (fork:linux) ---------------------------------------------------------
+// Windows' isForegroundProcess (93ddc8c4) asks which process owns the foreground window. Nuvio is an X11 client (under
+// XWayland on a Wayland desktop), so here it is the window manager's _NET_ACTIVE_WINDOW and that window's _NET_WM_PID.
+// Every window the app shows is this process's: AWT's frames and dialogs, the controls' WebKitGTK HUD (GTK sets the
+// pid on its toplevels) and mpv's video window, a child of the player's Canvas that the walk up reaches the frame from.
+// Under XWayland a native Wayland window in front leaves no X window active (None): that counts as another
+// application. Fails open (in front) whenever it cannot tell, so trailers never stop wrongly: no X display, a window
+// manager without _NET_ACTIVE_WINDOW, or a lost X connection.
+//
+// Its own connection, opened once and kept: polled every 400 ms (DesktopForegroundWatcher), a few round trips each.
+// Like every connection the process makes, it gets the lost-display exit as it opens (xlib_threads.cpp), and an X error
+// on it (a window gone between two reads) goes to the process's handler, which the guard keeps from being Xlib's fatal
+// default (x11_error_handler_guard.cpp); file_chooser_portal's managedAncestor reads windows the same way.
+class LinuxForegroundProbe {
+public:
+    bool inFront() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (linuxX11IoExits().load() > 0) return true; // a lost display: nothing more to ask it
+        if (!open()) return true;
+        const Window root = DefaultRootWindow(display_);
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= supportCheckedUntil_) {
+            // The window manager may be replaced (a desktop restart); its support is re-read now and then.
+            supportCheckedUntil_ = now + std::chrono::seconds(10);
+            supported_ = listsActiveWindow(root);
+            if (!supported_ && !reportedUnsupported_) {
+                reportedUnsupported_ = true;
+                std::fprintf(stderr, "Linux foreground: the window manager has no _NET_ACTIVE_WINDOW; "
+                                     "Nuvio counts as in front\n");
+            }
+        }
+        if (!supported_) return true;
+        unsigned long active = None;
+        if (!item(root, activeWindow_, XA_WINDOW, active)) return true; // not set yet: unknown
+        if (active == None) return false; // nothing of X's in front (a Wayland window, the desktop)
+        return ours(static_cast<Window>(active), root);
+    }
+
+private:
+    std::mutex mutex_;
+    Display *display_ = nullptr;
+    bool openFailed_ = false;
+    bool supported_ = false;
+    bool reportedUnsupported_ = false;
+    std::chrono::steady_clock::time_point supportCheckedUntil_{};
+    Atom supportedAtom_ = None, activeWindow_ = None, wmPid_ = None, clientLeader_ = None;
+
+    bool open() {
+        if (display_) return true;
+        if (openFailed_) return false;
+        display_ = XOpenDisplay(nullptr);
+        if (!display_) {
+            openFailed_ = true;
+            std::fprintf(stderr, "Linux foreground: no X display; Nuvio counts as in front\n");
+            return false;
+        }
+        supportedAtom_ = XInternAtom(display_, "_NET_SUPPORTED", False);
+        activeWindow_ = XInternAtom(display_, "_NET_ACTIVE_WINDOW", False);
+        wmPid_ = XInternAtom(display_, "_NET_WM_PID", False);
+        clientLeader_ = XInternAtom(display_, "WM_CLIENT_LEADER", False);
+        return true;
+    }
+
+    // The first format-32 item of [property] on [window], when it is there with [type].
+    bool item(Window window, Atom property, Atom type, unsigned long &value) {
+        Atom actualType = None;
+        int format = 0;
+        unsigned long count = 0, remaining = 0;
+        unsigned char *data = nullptr;
+        const int status = XGetWindowProperty(display_, window, property, 0, 1, False, type,
+                                              &actualType, &format, &count, &remaining, &data);
+        const bool found = status == Success && actualType == type && format == 32 && count >= 1 && data;
+        if (found) value = reinterpret_cast<const unsigned long *>(data)[0]; // Xlib hands format-32 items as longs.
+        if (data) XFree(data);
+        return found;
+    }
+
+    bool listsActiveWindow(Window root) {
+        Atom actualType = None;
+        int format = 0;
+        unsigned long count = 0, remaining = 0;
+        unsigned char *data = nullptr;
+        const int status = XGetWindowProperty(display_, root, supportedAtom_, 0, 4096, False, XA_ATOM,
+                                              &actualType, &format, &count, &remaining, &data);
+        bool listed = false;
+        if (status == Success && actualType == XA_ATOM && format == 32 && data) {
+            const auto *atoms = reinterpret_cast<const unsigned long *>(data);
+            for (unsigned long index = 0; index < count && !listed; ++index) listed = atoms[index] == activeWindow_;
+        }
+        if (data) XFree(data);
+        return listed;
+    }
+
+    // The first pid found from [active] up to its top-level, on the window itself or on its client leader, decides;
+    // a window with none anywhere can't be told, so it counts as ours (fail open, as everywhere here). Not every X client
+    // sets _NET_WM_PID, and if AWT's frames were among them a "not ours" here would hold the trailers while Nuvio is in
+    // front; the cost the other way is only a trailer that keeps playing behind such an app, as before this existed.
+    bool ours(Window active, Window root) {
+        const unsigned long self = static_cast<unsigned long>(getpid());
+        Window window = active;
+        // Bounded: an X11 window tree is shallow, and reparenting window managers add a level or two.
+        for (int depth = 0; window != None && window != root && depth < 16; ++depth) {
+            unsigned long pid = 0;
+            if (item(window, wmPid_, XA_CARDINAL, pid)) return pid == self;
+            unsigned long leader = None;
+            if (item(window, clientLeader_, XA_WINDOW, leader) && leader != None && leader != window &&
+                item(static_cast<Window>(leader), wmPid_, XA_CARDINAL, pid)) return pid == self;
+            Window rootReturn = None, parent = None, *children = nullptr;
+            unsigned int childCount = 0;
+            const int valid = XQueryTree(display_, window, &rootReturn, &parent, &children, &childCount);
+            if (children) XFree(children);
+            if (!valid) break;
+            window = parent;
+        }
+        return true;
+    }
+};
+}
+
 #define JNI_METHOD(type, name) extern "C" JNIEXPORT type JNICALL \
     Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_##name
 
@@ -1278,6 +1748,8 @@ JNI_METHOD(void, disposeAll)(JNIEnv *env, jobject) {
             players.clear();
         }
         for (auto &player : outgoing) player->close();
+        // fork:linux - and the hover card trailers (SoftwareTrailerPlayer), for the same reason.
+        stopSoftwareTrailers(std::chrono::milliseconds(2000));
     });
 }
 
@@ -1462,6 +1934,107 @@ JNI_METHOD(jboolean, isEnded)(JNIEnv *env, jobject, jlong handle) {
         return p.recoveryEvents.ended(p.ended || p.flag("eof-reached"));
     });
 }
+// fork:linux - Windows 93ddc8c4. Hero trailers: true once the quick Auto Crop has locked and is on screen, or when
+// Auto Crop is off or not quick (nothing to wait for), and for a player that is gone, as Windows answers.
+JNI_METHOD(jboolean, isAutoCropSettled)(JNIEnv *, jobject, jlong handle) {
+    auto player = playerFromHandle(handle);
+    return !player || player->stopping || player->autoCropSettled.load() ? JNI_TRUE : JNI_FALSE;
+}
+
+// ---- Software-rendered hover trailer (SoftwareTrailerPlayer; fork:linux, Windows 93ddc8c4). Options are "name=value"
+// mpv options. Ids are the bridge's own, separate from player handles.
+JNI_METHOD(jlong, swTrailerCreate)(JNIEnv *env, jobject, jstring url, jobjectArray options) {
+    // Not guarded: the card calls this from composition, which a Java exception would end. 0 is the card's "no
+    // trailer" (it gives up at once), the same answer as a bridge without the call.
+    try {
+        std::vector<std::pair<std::string, std::string>> parsed;
+        for (const auto &entry : strings(env, options)) {
+            const size_t equals = entry.find('=');
+            if (equals == std::string::npos || equals == 0) continue;
+            parsed.emplace_back(entry.substr(0, equals), entry.substr(equals + 1));
+        }
+        const std::string source = text(env, url);
+        if (source.empty()) return 0;
+        // mpv refuses a non-C numeric locale; set as the players' create does.
+        std::setlocale(LC_NUMERIC, "C");
+        auto player = std::make_shared<SoftwareTrailerPlayer>(source, std::move(parsed));
+        int64_t id;
+        {
+            std::lock_guard<std::mutex> lock(softwareTrailersMutex);
+            id = nextSoftwareTrailerId++;
+            softwareTrailers[id] = player;
+        }
+        try {
+            player->start(player);
+        } catch (...) {
+            std::lock_guard<std::mutex> lock(softwareTrailersMutex);
+            softwareTrailers.erase(id);
+            throw;
+        }
+        return static_cast<jlong>(id);
+    } catch (const std::exception &error) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        std::fprintf(stderr, "Linux hover trailer: create failed: %s\n", error.what());
+        return 0;
+    }
+}
+
+JNI_METHOD(void, swTrailerSetSize)(JNIEnv *, jobject, jlong id, jint width, jint height) {
+    if (auto player = softwareTrailer(id)) player->setSize(width, height);
+}
+
+JNI_METHOD(jlong, swTrailerCopyFrame)(JNIEnv *, jobject, jlong id, jlong address, jint width, jint height, jlong stride,
+                                      jlong lastSerial) {
+    auto player = softwareTrailer(id);
+    if (!player || address == 0) return 0;
+    return static_cast<jlong>(player->copyFrame(reinterpret_cast<uint8_t *>(address), width, height, stride, lastSerial));
+}
+
+JNI_METHOD(jint, swTrailerState)(JNIEnv *, jobject, jlong id) {
+    auto player = softwareTrailer(id);
+    return player ? player->state() : SoftwareTrailerPlayer::Failed;
+}
+
+JNI_METHOD(jlong, swTrailerPositionMs)(JNIEnv *, jobject, jlong id) {
+    auto player = softwareTrailer(id);
+    return player ? static_cast<jlong>(player->positionMs()) : 0;
+}
+
+JNI_METHOD(jboolean, swTrailerCropSettled)(JNIEnv *, jobject, jlong id) {
+    auto player = softwareTrailer(id);
+    return !player || player->cropSettled() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNI_METHOD(void, swTrailerSetProperty)(JNIEnv *env, jobject, jlong id, jstring name, jstring value) {
+    guarded(env, [&] {
+        if (auto player = softwareTrailer(id)) player->setProperty(text(env, name), text(env, value));
+    });
+}
+
+// The player's thread holds its own reference and tears mpv down when it sees the stop.
+JNI_METHOD(void, swTrailerDestroy)(JNIEnv *, jobject, jlong id) {
+    std::shared_ptr<SoftwareTrailerPlayer> player;
+    {
+        std::lock_guard<std::mutex> lock(softwareTrailersMutex);
+        auto found = softwareTrailers.find(id);
+        if (found == softwareTrailers.end()) return;
+        player = found->second;
+        softwareTrailers.erase(found);
+    }
+    player->stop();
+}
+
+// fork:linux - Windows 93ddc8c4: whether the window in front belongs to this process (LinuxForegroundProbe). True
+// whenever that cannot be told.
+JNI_METHOD(jboolean, isForegroundProcess)(JNIEnv *, jobject) {
+    // Never destroyed: at exit its display may be the lost one, and nothing needs it closed.
+    static LinuxForegroundProbe &probe = *new LinuxForegroundProbe();
+    try {
+        return probe.inFront() ? JNI_TRUE : JNI_FALSE;
+    } catch (...) {
+        return JNI_TRUE;
+    }
+}
 JNI_METHOD(jboolean, isLoading)(JNIEnv *env, jobject, jlong handle) {
     return withPlayer(env, handle, [](Player &p) -> jboolean {
         return !p.fileReady || p.flag("seeking") || p.flag("paused-for-cache") ||
@@ -1484,7 +2057,9 @@ JNI_METHOD(void, setResizeMode)(JNIEnv *env, jobject, jlong handle, jint mode) {
         // video-crop has trimmed the bars, then only as far as the window needs (auto_crop.h).
         const bool autoCrop = mode == 3 || mode == 4;
         if (!autoCrop) p.property("panscan", mode == 2 ? "1" : "0");
-        p.autoCrop.setEnabled(autoCrop, LinuxAutoCrop::Clock::now(), mode == 4);
+        const auto now = LinuxAutoCrop::Clock::now();
+        p.autoCrop.setEnabled(autoCrop, now, mode == 4);
+        p.publishAutoCrop(now); // fork:linux
     });
 }
 

@@ -642,6 +642,10 @@
     <string name="settings_debrid_disconnect_provider">Déconnecter %1$s</string>
     <string name="settings_debrid_disconnect">Déconnecter</string>
     <string name="settings_debrid_device_auth_connected">%1$s est connecté sur cet appareil.</string>
+    <string name="debrid_key_rejected_toast">%1$s n’accepte plus la clé enregistrée. Reconnectez-la dans les Paramètres.</string>
+    <string name="settings_debrid_key_rejected">Clé refusée</string>
+    <string name="settings_debrid_device_auth_rejected">%1$s n’accepte plus cette connexion, généralement parce que la clé API a été réinitialisée sur le site de %1$s. Reconnectez-vous pour corriger cela.</string>
+    <string name="settings_debrid_reconnect">Reconnecter</string>
     <string name="settings_debrid_device_auth_starting">Démarrage de la connexion sécurisée…</string>
     <string name="settings_debrid_device_auth_instructions">Ouvre le lien et saisis ce code pour approuver Nuvio.</string>
     <string name="settings_debrid_device_auth_code_copied">Code copié.</string>
@@ -3756,6 +3760,8 @@
     <string name="settings_home_see_more_arrows_description">Icône d’ouverture du catalogue plutôt que défilement infini.</string>
     <string name="settings_home_hover_preview">Aperçu au survol</string>
     <string name="settings_home_hover_preview_description">Laisse le pointeur sur une affiche pour ouvrir une carte avec son fond, sa description et des actions rapides. Mémorisé séparément pour chaque mode d’affichage.</string>
+    <string name="settings_home_hover_preview_trailer">Lire la bande-annonce dans l’aperçu</string>
+    <string name="settings_home_hover_preview_trailer_description">Une fois la carte ouverte, son image lit la bande-annonce du titre, avec le son réglé pour les bandes-annonces. Basic uniquement.</string>
     <string name="settings_home_smooth_scrolling">Défilement fluide</string>
     <string name="settings_home_smooth_scrolling_description">Défilement fluide à la molette dans les modes Basique et Adaptatif.</string>
     <string name="settings_home_wheel_scrolling">Molette de la souris</string>

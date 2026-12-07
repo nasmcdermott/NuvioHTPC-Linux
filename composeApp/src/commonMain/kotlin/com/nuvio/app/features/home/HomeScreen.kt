@@ -750,6 +750,37 @@ fun HomeScreen(
         if (contentMode !is HomeContentMode.Library) return@LaunchedEffect
         libraryServerSections = loadLibraryServerSections()
     }
+    // Load-more for the rows Search, Library and Discover draw: a media-server row in Library reads
+    // its server's next page here (Library has no catalog pager of its own); anything else goes to
+    // the caller's pager as before.
+    val libraryServerRowScope = rememberCoroutineScope()
+    val onLoadMoreResultRow: ((HomeCatalogSection) -> Unit)? = if (contentMode is HomeContentMode.Library) {
+        { section ->
+            if (section.isLibraryServerRow()) {
+                val current = libraryServerSections.firstOrNull { it.key == section.key }
+                if (current != null && current.hasMore && !current.isLoadingMore) {
+                    libraryServerSections = libraryServerSections.map { row ->
+                        if (row.key == current.key) row.copy(isLoadingMore = true) else row
+                    }
+                    libraryServerRowScope.launch {
+                        val next = loadMoreLibraryServerSection(current)
+                        libraryServerSections = libraryServerSections.map { row ->
+                            when {
+                                row.key != current.key -> row
+                                next != null -> next
+                                // Failed: stop here rather than asking again at every scroll to the end.
+                                else -> row.copy(isLoadingMore = false, hasMore = false)
+                            }
+                        }
+                    }
+                }
+            } else {
+                onLoadMoreCatalog?.invoke(section)
+            }
+        }
+    } else {
+        onLoadMoreCatalog
+    }
 
     // Compute effective sections and hero items based on content mode.
     val effectiveSections: List<HomeCatalogSection> = remember(
@@ -2905,7 +2936,7 @@ fun HomeScreen(
                                 // supplies, so in TV mode this row used to stop at page one.
                                 section.key == DISCOVER_BROWSER_ROW_KEY ->
                                     { { SearchRepository.loadMoreDiscover() } }
-                                else -> onLoadMoreCatalog?.let { callback -> { callback(section) } }
+                                else -> onLoadMoreResultRow?.let { callback -> { callback(section) } }
                             },
                             onRightAtEnd = if (
                                 !usesInfiniteScroll && section.canOpenCatalog(HOME_CATALOG_PREVIEW_LIMIT)
@@ -5201,7 +5232,7 @@ fun HomeScreen(
                                         isDiscoverBrowserRow && usesInfiniteScroll && section.hasMore ->
                                             { { SearchRepository.loadMoreDiscover() } }
                                         usesInfiniteScroll && section.hasMore ->
-                                            onLoadMoreCatalog?.let { callback -> { callback(section) } }
+                                            onLoadMoreResultRow?.let { callback -> { callback(section) } }
                                         else -> null
                                     },
                                     isLoadingMore = section.isLoadingMore,
@@ -5469,7 +5500,7 @@ fun HomeScreen(
                                                             // has its own pager.
                                                             section.key == DISCOVER_BROWSER_ROW_KEY && section.hasMore ->
                                                                 { { SearchRepository.loadMoreDiscover() } }
-                                                            else -> onLoadMoreCatalog?.let { callback -> { callback(section) } }
+                                                            else -> onLoadMoreResultRow?.let { callback -> { callback(section) } }
                                                         },
                                                         isLoadingMore = section.isLoadingMore,
                                                         watchedKeys = watchedUiState.watchedKeys,

@@ -291,7 +291,9 @@ actual fun HeroTrailerPlayerSurface(
                 (firstPaintComplete || hasPaintedOnce) &&
                 !readyReported &&
                 snapshot.isPlaying &&
-                snapshot.positionMs >= 150L
+                snapshot.positionMs >= 150L &&
+                // Appear already cropped rather than zoom in once Auto Crop settles.
+                com.nuvio.app.features.home.components.heroTrailerCropReady(controller, snapshot.positionMs)
             ) {
                 // From the moment the trailer could have revealed, wait at most for the crop: the
                 // bars baked into the video are still on screen until the decision is made, and a

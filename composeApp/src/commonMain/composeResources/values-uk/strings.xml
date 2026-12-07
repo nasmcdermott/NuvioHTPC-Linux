@@ -1399,6 +1399,10 @@
     <string name="settings_debrid_disconnect_provider">Відключити %1$s</string>
     <string name="settings_debrid_disconnect">Відключити</string>
     <string name="settings_debrid_device_auth_connected">%1$s підключено на цьому пристрої.</string>
+    <string name="debrid_key_rejected_toast">%1$s більше не приймає збережений ключ. Підключіть його знову в налаштуваннях.</string>
+    <string name="settings_debrid_key_rejected">Ключ відхилено</string>
+    <string name="settings_debrid_device_auth_rejected">%1$s більше не приймає це підключення — зазвичай тому, що API-ключ було скинуто на сайті %1$s. Підключіться знову, щоб це виправити.</string>
+    <string name="settings_debrid_reconnect">Перепідключити</string>
     <string name="settings_debrid_device_auth_starting">Запуск безпечного входу...</string>
     <string name="settings_debrid_device_auth_instructions">Відкрийте посилання та введіть цей код, щоб підтвердити Nuvio.</string>
     <string name="settings_debrid_device_auth_code_copied">Код скопійовано.</string>
@@ -3885,6 +3889,8 @@
     <string name="settings_home_see_more_arrows_description">Піктограма відкриття каталогу замість нескінченної прокрутки.</string>
     <string name="settings_home_hover_preview">Попередній перегляд при наведенні</string>
     <string name="settings_home_hover_preview_description">Затримайте вказівник на постері, щоб відкрити картку з його фоном, описом і швидкими діями. Запам’ятовується окремо для кожного режиму відображення.</string>
+    <string name="settings_home_hover_preview_trailer">Трейлер у картці під час наведення</string>
+    <string name="settings_home_hover_preview_trailer_description">Коли картка відкрита, на місці зображення грає трейлер, зі звуком, заданим для трейлерів. Лише в режимі Basic.</string>
     <string name="settings_home_smooth_scrolling">Плавна прокрутка</string>
     <string name="settings_home_smooth_scrolling_description">Плавна прокрутка колесом миші в базовому й адаптивному режимах.</string>
     <string name="settings_home_wheel_scrolling">Колесо миші</string>

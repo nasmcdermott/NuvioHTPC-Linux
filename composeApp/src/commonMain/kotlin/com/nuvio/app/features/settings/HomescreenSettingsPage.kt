@@ -492,6 +492,21 @@ internal fun LazyListScope.homescreenSettingsContent(
                                 HomeCatalogSettingsRepository.setHoverPreviewEnabled(currentMode, enabled)
                             },
                         )
+                        // Basic only: Adaptive's hero already plays the trailer of the row under the pointer.
+                        if (currentMode == HomeDisplayMode.Basic && platformOffersHoverPreviewTrailer) { // fork:linux
+                            SettingsGroupDivider(isTablet = isTablet)
+                            SettingsSwitchRow(
+                                title = stringResource(Res.string.settings_home_hover_preview_trailer),
+                                description = stringResource(Res.string.settings_home_hover_preview_trailer_description),
+                                checked = homeSettings.hoverPreviewTrailerEnabled,
+                                enabled = homeSettings.hoverPreviewEnabledFor(currentMode),
+                                isTablet = isTablet,
+                                modifier = Modifier.settingsScrollAnchor(
+                                    SettingsScrollAnchor.searchKey("home-hover-preview-trailer"),
+                                ),
+                                onCheckedChange = HomeCatalogSettingsRepository::setHoverPreviewTrailerEnabled,
+                            )
+                        }
                     }
                     SettingsGroupDivider(isTablet = isTablet)
                     SettingsSwitchRow(

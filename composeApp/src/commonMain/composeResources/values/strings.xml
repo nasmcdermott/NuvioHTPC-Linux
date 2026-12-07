@@ -1445,6 +1445,10 @@
     <string name="settings_debrid_disconnect_provider">Disconnect %1$s</string>
     <string name="settings_debrid_disconnect">Disconnect</string>
     <string name="settings_debrid_device_auth_connected">%1$s is connected on this device.</string>
+    <string name="debrid_key_rejected_toast">%1$s no longer accepts the saved key. Reconnect it in Settings.</string>
+    <string name="settings_debrid_key_rejected">Key rejected</string>
+    <string name="settings_debrid_device_auth_rejected">%1$s no longer accepts this connection, usually because the API key was reset on the %1$s site. Reconnect to fix it.</string>
+    <string name="settings_debrid_reconnect">Reconnect</string>
     <string name="settings_debrid_device_auth_starting">Starting secure sign-in...</string>
     <string name="settings_debrid_device_auth_instructions">Open the link and enter this code to approve Nuvio.</string>
     <string name="settings_debrid_device_auth_code_copied">Code copied.</string>
@@ -3972,6 +3976,8 @@
     <string name="settings_home_see_more_arrows_description">Open catalog icon rather than infinite scroll.</string>
     <string name="settings_home_hover_preview">Hover preview</string>
     <string name="settings_home_hover_preview_description">Rest the pointer on a poster to open a card with its backdrop, description and quick actions. Remembered separately for each display mode.</string>
+    <string name="settings_home_hover_preview_trailer">Play trailer in hover preview</string>
+    <string name="settings_home_hover_preview_trailer_description">Once the card is open, its picture plays the title’s trailer, with the sound you set for trailers. Basic only.</string>
     <string name="settings_home_smooth_scrolling">Smooth scrolling</string>
     <string name="settings_home_smooth_scrolling_description">Smooth mouse-wheel scrolling in Basic and Adaptive modes.</string>
     <string name="settings_home_wheel_scrolling">Mouse wheel</string>

@@ -1318,6 +1318,10 @@
   <string name="settings_debrid_disconnect_provider">Rozłącz %1$s</string>
   <string name="settings_debrid_disconnect">Rozłącz</string>
   <string name="settings_debrid_device_auth_connected">%1$s jest połączony na tym urządzeniu.</string>
+  <string name="debrid_key_rejected_toast">%1$s nie akceptuje już zapisanego klucza. Połącz ponownie w Ustawieniach.</string>
+  <string name="settings_debrid_key_rejected">Klucz odrzucony</string>
+  <string name="settings_debrid_device_auth_rejected">%1$s nie akceptuje już tego połączenia, zwykle dlatego, że klucz API został zresetowany na stronie %1$s. Połącz ponownie, aby to naprawić.</string>
+  <string name="settings_debrid_reconnect">Połącz ponownie</string>
   <string name="settings_debrid_device_auth_starting">Rozpoczynanie bezpiecznego logowania...</string>
   <string name="settings_debrid_device_auth_instructions">Otwórz link i wprowadź ten kod, aby zatwierdzić Nuvio.</string>
   <string name="settings_debrid_device_auth_code_copied">Kod skopiowany.</string>
@@ -3762,6 +3766,8 @@
   <string name="settings_home_see_more_arrows_description">Ikona otwarcia katalogu zamiast nieskończonego przewijania.</string>
   <string name="settings_home_hover_preview">Podgląd po najechaniu</string>
   <string name="settings_home_hover_preview_description">Zatrzymaj wskaźnik na plakacie, aby otworzyć kartę z tłem, opisem i szybkimi akcjami. Zapamiętywane osobno dla każdego trybu wyświetlania.</string>
+    <string name="settings_home_hover_preview_trailer">Odtwarzaj zwiastun w podglądzie</string>
+    <string name="settings_home_hover_preview_trailer_description">Po otwarciu karty jej obraz odtwarza zwiastun tytułu z dźwiękiem ustawionym dla zwiastunów. Tylko w trybie Basic.</string>
   <string name="settings_home_smooth_scrolling">Płynne przewijanie</string>
   <string name="settings_home_smooth_scrolling_description">Płynne przewijanie kółkiem myszy w trybach Podstawowy i Adaptacyjny.</string>
   <string name="settings_home_wheel_scrolling">Kółko myszy</string>

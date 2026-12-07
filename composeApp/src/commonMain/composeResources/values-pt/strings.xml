@@ -1318,6 +1318,10 @@
   <string name="settings_debrid_disconnect_provider">Desligar %1$s</string>
   <string name="settings_debrid_disconnect">Desligar</string>
   <string name="settings_debrid_device_auth_connected">O %1$s está ligado neste dispositivo.</string>
+  <string name="debrid_key_rejected_toast">O %1$s já não aceita a chave guardada. Volte a ligá-la nas Definições.</string>
+  <string name="settings_debrid_key_rejected">Chave recusada</string>
+  <string name="settings_debrid_device_auth_rejected">O %1$s já não aceita esta ligação, normalmente porque a chave da API foi reposta no site do %1$s. Volte a ligar para corrigir.</string>
+  <string name="settings_debrid_reconnect">Voltar a ligar</string>
   <string name="settings_debrid_device_auth_starting">A iniciar início de sessão seguro...</string>
   <string name="settings_debrid_device_auth_instructions">Abre o link e introduz este código para aprovares o Nuvio.</string>
   <string name="settings_debrid_device_auth_code_copied">Código copiado.</string>
@@ -3752,6 +3756,8 @@
   <string name="settings_home_see_more_arrows_description">Abre o ícone de catálogo em vez de deslocamento infinito.</string>
   <string name="settings_home_hover_preview">Pré-visualização ao passar o rato</string>
   <string name="settings_home_hover_preview_description">Pousa o ponteiro num póster para abrir um cartão com o fundo, a descrição e ações rápidas. Memorizado separadamente para cada modo de apresentação.</string>
+    <string name="settings_home_hover_preview_trailer">Reproduzir trailer na pré-visualização</string>
+    <string name="settings_home_hover_preview_trailer_description">Quando o cartão abre, a imagem reproduz o trailer do título, com o som definido para trailers. Apenas no Basic.</string>
   <string name="settings_home_smooth_scrolling">Deslocamento suave</string>
   <string name="settings_home_smooth_scrolling_description">Deslocamento suave com a roda do rato nos modos Básico e Adaptativo.</string>
   <string name="settings_home_wheel_scrolling">Roda do rato</string>

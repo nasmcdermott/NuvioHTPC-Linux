@@ -191,6 +191,15 @@ public:
     const std::string &appliedCrop() const { return applied; }
     double appliedPanscan() const { return panscan; }
     double appliedZoom() const { return zoom; }
+    // fork:linux - Windows' isAutoCropSettled (93ddc8c4): true when Auto Crop is off or not the
+    // trailer's (nothing to wait for), or once its quick crop has locked and is on screen. The hero
+    // trailer keeps its artwork up until then, so the video appears already cropped.
+    bool settled() const { return !isEnabled || !quick || isSettled; }
+    // fork:linux - whether checks are due every kQuickFastInterval now (see check), so the caller's
+    // event loop can tick that often; the bridge's idle wait is longer.
+    bool wantsFastTicks(Clock::time_point now) const {
+        return isEnabled && quick && !isSettled && (quickFastUntil == Clock::time_point{} || now < quickFastUntil);
+    }
 
     // Resize mode 3 or 4 selected (true) or any other mode (false). `quick` is mode 4, the hero
     // trailer's: same crop, decided in about two seconds. Mode 3 starts as Fit and updatePanscan
@@ -228,7 +237,7 @@ public:
     void fileLoaded(Clock::time_point now) {
         reset();
         // Quick: start as soon as there is a frame (a check without one just waits for the next).
-        nextCheckAt = now + (quick ? kQuickInterval : std::chrono::milliseconds(2000));
+        nextCheckAt = now + (quick ? kQuickFastInterval : std::chrono::milliseconds(2000));
     }
 
     // After a seek the scene (and, while still learning, the bars) may differ. Also the first frame
@@ -248,6 +257,8 @@ public:
             panscanHoldUntil = Clock::time_point{};
             updatePanscan(now);
         }
+        // fork:linux - the quick crop check asked to settle once its crop is on screen (see check).
+        if (quick && settleWanted) isSettled = true;
         if (applied.empty()) return;
         const int64_t frameWidth = host.frameWidth();
         const int64_t frameHeight = host.frameHeight();
@@ -280,6 +291,10 @@ private:
     };
 
     static constexpr std::chrono::milliseconds kQuickInterval{400};
+    // fork:linux - Windows 93ddc8c4. Quick, until settled: a grab every 100 ms for at most
+    // kQuickFastWindow from the first check of a file that has a frame; then kQuickInterval.
+    static constexpr std::chrono::milliseconds kQuickFastInterval{100};
+    static constexpr std::chrono::milliseconds kQuickFastWindow{3000};
     static constexpr size_t kQuickSamples = 4;
     static constexpr double kQuickTolerance = 0.015;
     // Learning: this many consecutive checks agreeing on larger bars replace older, smaller ones.
@@ -305,6 +320,11 @@ private:
     Host &host;
     bool isEnabled = false;
     bool quick = false;
+    // fork:linux - quick only: the crop has locked (or two grabs agree there are no bars) and the
+    // frame showing it is on screen; settleWanted waits for that frame (videoReconfig).
+    bool isSettled = false;
+    bool settleWanted = false;
+    Clock::time_point quickFastUntil{}; // Zero until the first check of a file that has a frame.
     Clock::time_point nextCheckAt{};
     std::deque<Sample> history;
     AutoCropBars appliedBars; // the bars as measured
@@ -333,6 +353,9 @@ private:
     Clock::time_point panscanHoldUntil{};
 
     void reset() {
+        isSettled = false; // fork:linux
+        settleWanted = false;
+        quickFastUntil = Clock::time_point{};
         history.clear();
         appliedBars = AutoCropBars{};
         appliedTrim = AutoCropBars{};
@@ -387,6 +410,10 @@ private:
             const double frameWidth = host.displayWidth();
             const double frameHeight = host.displayHeight();
             if (frameWidth <= 0.0 || frameHeight <= 0.0 || windowWidth <= 0.0 || windowHeight <= 0.0) return;
+            // fork:linux - Windows 93ddc8c4: a hero trailer parked at 1-2 px before its reveal got a
+            // zoom fitted to a square speck, undone 300-800 ms after the reveal (a visible hop). The
+            // 250 ms re-fit (tick) fits it once the window has its real size.
+            if (windowWidth < 16.0 || windowHeight < 16.0) return;
             const double pictureWidth = frameWidth * (1.0 - appliedBars.left - appliedBars.right);
             const double pictureHeight = frameHeight * (1.0 - appliedBars.top - appliedBars.bottom);
             const double cropWidth = frameWidth * (1.0 - appliedTrim.left - appliedTrim.right);
@@ -466,25 +493,34 @@ private:
         // taller picture after the learning minute (IMAX sequences) gets those scenes back uncut,
         // while a dark or black frame can't tighten anything.
         const bool loosenOnly = isLocked && !variableAspect;
+        // fork:linux - Windows 93ddc8c4. The fast window starts with the file's first frame (set
+        // below), not with the request.
+        const bool quickFast = quick && !isSettled &&
+            (quickFastUntil == Clock::time_point{} || now < quickFastUntil);
         // Variable-aspect films are checked every second, so a return to a shape already trusted
         // (two agreeing grabs, see below) takes about two seconds.
         nextCheckAt = now + (loosenOnly ? std::chrono::milliseconds(30000)
+            : quickFast ? kQuickFastInterval
             : quick ? kQuickInterval
             : variableAspect ? kVariableInterval : std::chrono::milliseconds(3000));
         // The re-measure after zooming out for an IMAX scene: a dark or unjudgeable grab tries again
         // in a second rather than leaving the opened-up crop on screen for the locked film's 30 s.
         if (reopenPending) nextCheckAt = now + kVariableInterval;
         if (host.pausedOrSeeking()) {
-            nextCheckAt = now + (quick ? kQuickInterval : std::chrono::milliseconds(1000));
+            nextCheckAt = now + (quickFast ? kQuickFastInterval
+                : quick ? kQuickInterval : std::chrono::milliseconds(1000));
             return;
         }
         const double frameWidth = host.displayWidth();
         const double frameHeight = host.displayHeight();
         if (frameWidth <= 0.0 || frameHeight <= 0.0) return;
+        if (quick && quickFastUntil == Clock::time_point{}) quickFastUntil = now + kQuickFastWindow;
 
         // A film too dark to ever give 20 usable frames still stops grabbing after ~2 minutes,
         // keeping whatever it has applied by then.
-        if (!loosenOnly && !variableAspect && ++attempts > 40) {
+        // fork:linux - the 100 ms grabs of a quick start don't count: they would spend the budget in
+        // four seconds.
+        if (!loosenOnly && !variableAspect && !quickFast && ++attempts > 40) {
             isLocked = true;
             host.log("auto crop: too few usable frames, locked as applied");
             return;
@@ -670,7 +706,23 @@ private:
             // learning was most of what someone watched of it zoomed out.
             ready = false;
             smallest = AutoCropBars{1.0, 1.0, 1.0, 1.0};
-            if (history.size() >= kQuickSamples) {
+            // fork:linux - Windows 93ddc8c4. Faster still, since the hero keeps its artwork up until
+            // this settles: the first grab of a trailer already measures its bars exactly, so two
+            // grabs ~100 ms apart that agree on a usual film shape with bars are enough. An odd
+            // shape, more likely a dark scene, still waits for the four. No bars never locks this
+            // way (see below), as a full-frame studio card often comes before a scope trailer.
+            const size_t count = history.size();
+            if (count >= 2) {
+                const AutoCropBars &last = history[count - 1].bars;
+                const AutoCropBars &previous = history[count - 2].bars;
+                if (sameShape(last, previous) && (last.top > 0.0 || last.left > 0.0) &&
+                    knownShape(last, frameAspect)) {
+                    smallest.top = smallest.bottom = std::min(last.top, previous.top);
+                    smallest.left = smallest.right = std::min(last.left, previous.left);
+                    ready = true;
+                }
+            }
+            if (!ready && history.size() >= kQuickSamples) {
                 AutoCropBars largest{};
                 for (auto it = history.end() - (std::ptrdiff_t)kQuickSamples; it != history.end(); ++it) {
                     smallest.top = std::min(smallest.top, it->bars.top);
@@ -705,6 +757,20 @@ private:
         // A film shape that passed the full wait becomes one the fast path above can return to.
         if (ready && knownApplied && (target.top > 0.0 || target.left > 0.0)) rememberShape(target, frameAspect);
         apply(target, now);
+        // fork:linux - Windows 93ddc8c4. The hero may show the trailer once the crop is locked, or
+        // once two grabs agree there are no bars: that one isn't locked (a scope picture may follow a
+        // full-frame card, and the four-sample rule above can still crop it), but there is nothing
+        // to wait for now.
+        if (quick && !settleWanted) {
+            const size_t count = history.size();
+            const bool noBars = count >= 2 && target.top <= 0.0 && target.left <= 0.0 &&
+                history[count - 1].bars.top <= 0.0 && history[count - 1].bars.left <= 0.0 &&
+                history[count - 2].bars.top <= 0.0 && history[count - 2].bars.left <= 0.0;
+            settleWanted = isLocked || noBars;
+        }
+        // A crop that changed is only on screen at the next reconfig, which settles it instead
+        // (videoReconfig); one that didn't (no bars, or already applied) is there now.
+        if (settleWanted && panscanHoldUntil == Clock::time_point{}) isSettled = true;
     }
 
     // Trims the bars off the frame itself with video-crop; updatePanscan then places what is left

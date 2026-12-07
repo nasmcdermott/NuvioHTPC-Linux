@@ -161,7 +161,9 @@ void testLearningAppliesThenLocks() {
     require(host.crops.size() == 1, "the same crop is not set again");
 }
 
-// Mode 4, the hero trailer's: four agreeing samples 400 ms apart decide it, once.
+// Mode 4, the hero trailer's: decided once, from grabs 100 ms apart while it is new.
+// fork:linux - Windows 93ddc8c4: two agreeing grabs on a usual film shape with bars lock it; the
+// crop counts as settled once the frame showing it is on screen (the next video reconfig).
 void testQuickDecision() {
     FakeHost host;
     host.scene = letterbox(140.0 / 1080);
@@ -169,21 +171,30 @@ void testQuickDecision() {
     Clock::time_point now{};
     crop.setEnabled(true, now, true);
     require(host.last("panscan") == "1.0", "mode 4 always fills");
-    run(crop, now, 1s);
-    require(host.crops.empty(), "no zoom before four samples");
-    run(crop, now, 1s);
-    require(host.crops == std::vector<std::string>{kScope}, "quick crop within two seconds");
+    require(!crop.settled(), "a quick crop starts unsettled");
+    run(crop, now, 200ms); // grabs at 0 and 100 ms
+    require(host.captures == 2, "a grab every 100 ms: " + std::to_string(host.captures));
+    require(host.crops == std::vector<std::string>{kScope}, "two agreeing 2.40 grabs crop at once");
     require(crop.locked(), "quick decides once");
+    require(!crop.settled(), "not settled before the cropped frame is on screen");
+    crop.videoReconfig(now); // the cropped frame reaches the screen
+    require(crop.settled(), "settled once the crop is on screen");
+    const int captures = host.captures;
+    run(crop, now, 2s);
+    require(host.captures == captures + 1, "a locked quick crop is only re-checked every 30 s: " +
+        std::to_string(host.captures - captures) + " grabs in 2 s");
+    require(host.crops.size() == 1 && crop.settled(), "and keeps its crop");
 
-    // Samples that disagree by more than 1.5% of the frame do not zoom in until they settle.
+    // Samples that disagree by more than 1.5% of the frame (both odd shapes, so the two-grab rule
+    // never applies) do not zoom in until they settle; four agreeing ones then decide.
     FakeHost shifting;
     LinuxAutoCrop unsettled(shifting);
     Clock::time_point later{};
     unsettled.setEnabled(true, later, true);
     int ticks = 0;
-    run(unsettled, later, 3s, [&] { shifting.scene = letterbox(ticks++ / 4 % 2 ? 0.10 : 0.12); });
-    require(shifting.crops.empty() && !unsettled.locked(), "unsettled samples never zoom in");
-    shifting.scene = letterbox(0.11);
+    run(unsettled, later, 3s, [&] { shifting.scene = letterbox(ticks++ % 2 ? 0.065 : 0.085); });
+    require(shifting.crops.empty() && !unsettled.locked() && !unsettled.settled(), "unsettled samples never zoom in");
+    shifting.scene = letterbox(0.075);
     run(unsettled, later, 2s);
     require(!shifting.crops.empty() && unsettled.locked(), "settled samples decide");
 
@@ -197,6 +208,80 @@ void testQuickDecision() {
     again.setEnabled(true, start);
     run(again, start, 4s);
     require(plain.crops.empty(), "mode 3 keeps its learning time after mode 4");
+    require(again.settled(), "mode 3 has nothing to wait for");
+}
+
+// fork:linux - Windows 93ddc8c4. An odd shape (2.09:1, more likely a dark scene than bars) is not
+// trusted on two grabs: it still needs the four agreeing samples.
+void testQuickOddShapeNeedsFourSamples() {
+    FakeHost host;
+    host.scene = letterbox(0.075);
+    LinuxAutoCrop crop(host);
+    Clock::time_point now{};
+    crop.setEnabled(true, now, true);
+    run(crop, now, 300ms); // grabs at 0, 100 and 200 ms
+    require(host.captures == 3 && host.crops.empty() && !crop.settled(), "no crop on three grabs of an odd shape");
+    run(crop, now, 100ms); // the fourth
+    require(host.crops.size() == 1 && crop.locked(), "four agreeing samples decide: " +
+        (host.crops.empty() ? std::string("none") : host.crops.back()));
+    require(!crop.settled(), "not before the cropped frame is on screen");
+    crop.videoReconfig(now);
+    require(crop.settled(), "settled once the crop is on screen");
+}
+
+// fork:linux - Windows 93ddc8c4. Two grabs agreeing there are no bars settle at once without locking
+// (a full-frame studio card often comes before a scope trailer), and the scope picture after it is
+// still cropped.
+void testQuickNoBarsSettlesWithoutLocking() {
+    FakeHost host;
+    host.scene = AutoCropBars{};
+    LinuxAutoCrop crop(host);
+    Clock::time_point now{};
+    crop.setEnabled(true, now, true);
+    run(crop, now, 100ms);
+    require(!crop.settled(), "one grab is not enough");
+    run(crop, now, 100ms);
+    require(crop.settled() && !crop.locked() && host.crops.empty(), "two no-bar grabs settle, unlocked");
+    host.scene = letterbox(140.0 / 1080);
+    run(crop, now, 1s);
+    require(crop.appliedCrop() == kScope && crop.locked(), "a scope picture after the card is still cropped: " +
+        crop.appliedCrop());
+    require(crop.settled(), "stays settled");
+}
+
+// fork:linux - Windows 93ddc8c4. The 100 ms grabs last 3 s from the first frame, then 400 ms; they
+// don't count toward the 40-grab budget of a film too dark to judge.
+void testQuickFastWindowEnds() {
+    FakeHost host;
+    LinuxAutoCrop crop(host);
+    Clock::time_point now{};
+    crop.setEnabled(true, now, true);
+    // Three odd shapes in turn: no two grabs in a row agree, and any four span 2% of the frame,
+    // whether the grabs are one tick or four apart.
+    const double odd[] = {0.065, 0.075, 0.085};
+    int ticks = 0;
+    const auto shifting = [&] { host.scene = letterbox(odd[ticks++ % 3]); };
+    run(crop, now, 3s, shifting);
+    require(host.captures == 30, "a grab every 100 ms for 3 s: " + std::to_string(host.captures));
+    run(crop, now, 2s, shifting);
+    require(host.captures == 35, "then every 400 ms: " + std::to_string(host.captures - 30) + " grabs in 2 s");
+    // 25 more counted grabs: past 40 had the fast ones counted.
+    run(crop, now, 10s, shifting);
+    require(!crop.locked(), "the fast grabs did not spend the budget");
+    require(!crop.settled() && host.crops.empty(), "never settled on disagreeing samples");
+
+    // Paused before the first frame: the window has not started yet.
+    FakeHost paused;
+    paused.scene = letterbox(140.0 / 1080);
+    paused.paused = true;
+    LinuxAutoCrop waiting(paused);
+    Clock::time_point start{};
+    waiting.setEnabled(true, start, true);
+    run(waiting, start, 5s);
+    require(paused.captures == 0, "no grabs while paused");
+    paused.paused = false;
+    run(waiting, start, 300ms);
+    require(waiting.settled() && paused.crops == std::vector<std::string>{kScope}, "fast after a late start");
 }
 
 void testDarkScenesNeverTighten() {
@@ -442,6 +527,9 @@ int main(int argc, char **argv) {
         testDetection();
         testLearningAppliesThenLocks();
         testQuickDecision();
+        testQuickOddShapeNeedsFourSamples();
+        testQuickNoBarsSettlesWithoutLocking();
+        testQuickFastWindowEnds();
         testDarkScenesNeverTighten();
         testImaxSceneOpensUpAndReturns();
         testSlightlyTightCropLoosens();

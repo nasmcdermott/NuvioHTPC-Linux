@@ -723,6 +723,22 @@ fun StreamsScreen(
         downloadScope.launch {
             NuvioToastController.show(getString(Res.string.streams_download_pack_inspecting))
             suspend fun failed(message: String) {
+                // A refused key fails the listing, and for a torrent only Nuvio's key can resolve it
+                // fails each episode the search would queue too, later and with nothing said about
+                // the key. Say it and stop. An addon-resolved row can still go the search's way.
+                val rejected = if (stream.needsLocalDebridResolve) {
+                    com.nuvio.app.features.debrid.DebridKeyHealth.rejectedActiveResolver()
+                } else {
+                    null
+                }
+                rejected?.let { provider ->
+                    NuvioToastController.show(
+                        getString(Res.string.debrid_key_rejected_toast, provider.displayName),
+                        durationMillis = 8_000L,
+                        title = provider.displayName,
+                    )
+                    return
+                }
                 if (fallbackToSeasonSearch) {
                     NuvioToastController.show(getString(Res.string.streams_download_season_pack_fallback))
                     startSeasonDownload(stream, folder)

@@ -1399,6 +1399,10 @@
     <string name="settings_debrid_disconnect_provider">Desconectar %1$s</string>
     <string name="settings_debrid_disconnect">Desconectar</string>
     <string name="settings_debrid_device_auth_connected">O %1$s está conectado neste dispositivo.</string>
+    <string name="debrid_key_rejected_toast">O %1$s não aceita mais a chave salva. Conecte novamente em Configurações.</string>
+    <string name="settings_debrid_key_rejected">Chave recusada</string>
+    <string name="settings_debrid_device_auth_rejected">O %1$s não aceita mais esta conexão, geralmente porque a chave de API foi redefinida no site do %1$s. Conecte novamente para corrigir.</string>
+    <string name="settings_debrid_reconnect">Reconectar</string>
     <string name="settings_debrid_device_auth_starting">Iniciando login seguro…</string>
     <string name="settings_debrid_device_auth_instructions">Abra o link e insira este código para aprovar o Nuvio.</string>
     <string name="settings_debrid_device_auth_code_copied">Código copiado.</string>
@@ -3871,6 +3875,8 @@
     <string name="settings_home_see_more_arrows_description">Ícone de abrir catálogo em vez de rolagem infinita.</string>
     <string name="settings_home_hover_preview">Prévia ao passar o mouse</string>
     <string name="settings_home_hover_preview_description">Pare o ponteiro sobre um pôster para abrir um cartão com o fundo, a descrição e ações rápidas. Lembrado separadamente para cada modo de exibição.</string>
+    <string name="settings_home_hover_preview_trailer">Reproduzir trailer na prévia</string>
+    <string name="settings_home_hover_preview_trailer_description">Quando o cartão abre, a imagem reproduz o trailer do título, com o som definido para trailers. Somente no Basic.</string>
     <string name="settings_home_smooth_scrolling">Rolagem suave</string>
     <string name="settings_home_smooth_scrolling_description">Rolagem suave com a roda do mouse nos modos Básico e Adaptável.</string>
     <string name="settings_home_wheel_scrolling">Roda do mouse</string>

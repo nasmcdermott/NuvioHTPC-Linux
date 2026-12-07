@@ -15,6 +15,11 @@ data class IptvStreamCandidate(
     val url: String,
     val format: String,
     val headers: Map<String, String> = emptyMap(),
+    /** fork:live-tv-stream-picker - an add-on stream's own name and description, for the player's Sources panel. */
+    val label: String = "",
+    val detail: String = "",
+    /** False for a stream only offered in the Sources panel: failover stops before it. */
+    val autoTry: Boolean = true,
 ) {
     val isHls: Boolean get() = format == IptvStreamFormat.HLS
     val isDash: Boolean get() = format == IptvStreamFormat.DASH

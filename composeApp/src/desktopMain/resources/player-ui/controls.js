@@ -9503,8 +9503,9 @@ document.querySelectorAll("[data-command]").forEach(button => {
       return;
     }
     if (command === "sources") {
-      // Live TV's Sources notch is the channel switcher's: same edge, same hover rule.
-      if (state.iptv) {
+      // Live TV's Sources notch is the channel switcher's: same edge, same hover rule. The Sources button itself only
+      // shows for an add-on channel with several streams, and opens the list of them (fork:live-tv-stream-picker).
+      if (state.iptv && button !== sourcesButton) {
         if (activeModal !== "iptvChannels") openIptvPanel(false);
         return;
       }

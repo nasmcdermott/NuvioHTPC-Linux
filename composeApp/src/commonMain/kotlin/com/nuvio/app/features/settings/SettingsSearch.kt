@@ -2473,6 +2473,7 @@ private fun settingsSearchEntries(
         PlaybackSearchRow("home-adaptive-source-picker", resolve(Res.string.settings_home_adaptive_source_picker), resolve(Res.string.settings_home_adaptive_source_picker_hero_description)),
         PlaybackSearchRow("home-smooth-scrolling", resolve(Res.string.settings_home_wheel_scrolling), resolve(Res.string.settings_home_wheel_snap_description)),
         PlaybackSearchRow("home-hover-preview", resolve(Res.string.settings_home_hover_preview), resolve(Res.string.settings_home_hover_preview_description)),
+        PlaybackSearchRow("home-hover-preview-trailer", resolve(Res.string.settings_home_hover_preview_trailer), resolve(Res.string.settings_home_hover_preview_trailer_description)),
         PlaybackSearchRow("home-catalog-see-more", resolve(Res.string.settings_home_see_more_arrows), resolve(Res.string.settings_home_see_more_arrows_description)),
         PlaybackSearchRow("home-catalog-row-numbers", resolve(Res.string.settings_home_number_catalog_rows), resolve(Res.string.settings_search_append_each_rows_position_to_its)),
         PlaybackSearchRow("home-collection-gifs-on-focus", resolve(Res.string.settings_search_animate_collection_gifs_on_focus_only), resolve(Res.string.settings_search_collection_gifs_play_only_on_the)),
@@ -2485,7 +2486,7 @@ private fun settingsSearchEntries(
         PlaybackSearchRow("home-tv-row-dots-anchor", resolve(Res.string.settings_home_row_jump_dot_position), resolve(Res.string.settings_search_put_the_tv_mode_jump_dots)),
         PlaybackSearchRow("home-hero-sources", resolve(Res.string.settings_homescreen_section_hero_sources)),
         PlaybackSearchRow("home-catalogs", resolve(Res.string.settings_homescreen_section_catalogs)),
-    ).forEach { row ->
+    ).filter { platformOffersHoverPreviewTrailer || it.key != "home-hover-preview-trailer" }.forEach { row -> // fork:linux
         val section = when (row.key) {
             "home-hero",
             "home-hero-badge-count",

@@ -1318,6 +1318,10 @@
   <string name="settings_debrid_disconnect_provider">Putuskan %1$s</string>
   <string name="settings_debrid_disconnect">Terputus</string>
   <string name="settings_debrid_device_auth_connected">%1$s telah terhubung di perangkat ini.</string>
+  <string name="debrid_key_rejected_toast">%1$s tidak lagi menerima kunci yang tersimpan. Hubungkan ulang di Pengaturan.</string>
+  <string name="settings_debrid_key_rejected">Kunci ditolak</string>
+  <string name="settings_debrid_device_auth_rejected">%1$s tidak lagi menerima koneksi ini, biasanya karena kunci API direset di situs %1$s. Hubungkan ulang untuk memperbaikinya.</string>
+  <string name="settings_debrid_reconnect">Hubungkan ulang</string>
   <string name="settings_debrid_device_auth_starting">Memulai sign-in dengan aman...</string>
   <string name="settings_debrid_device_auth_instructions">Buka browser dan masukkan kode ini untuk untuk mengizinkan Nuvio.</string>
   <string name="settings_debrid_device_auth_code_copied">Kode tersalin.</string>
@@ -3749,6 +3753,8 @@
   <string name="settings_home_see_more_arrows_description">Buka ikon katalog, bukan gulir tanpa batas.</string>
   <string name="settings_home_hover_preview">Pratinjau saat diarahkan</string>
   <string name="settings_home_hover_preview_description">Diamkan penunjuk di atas poster untuk membuka kartu berisi latar belakang, deskripsi, dan aksi cepat. Diingat secara terpisah untuk setiap mode tampilan.</string>
+    <string name="settings_home_hover_preview_trailer">Putar trailer di pratinjau</string>
+    <string name="settings_home_hover_preview_trailer_description">Setelah kartu terbuka, gambarnya memutar trailer judul, dengan suara yang Anda atur untuk trailer. Hanya Basic.</string>
   <string name="settings_home_smooth_scrolling">Gulir halus</string>
   <string name="settings_home_smooth_scrolling_description">Gulir roda mouse yang halus di mode Dasar dan Adaptif.</string>
   <string name="settings_home_wheel_scrolling">Roda mouse</string>

@@ -13,6 +13,21 @@ import kotlin.test.assertTrue
 class HoverPreviewModeGateTest {
 
     @Test
+    fun `hover trailer is off by default and basic only`() {
+        assertFalse(HomeCatalogSettingsUiState().hoverPreviewTrailerActive(HomeDisplayMode.Basic))
+        val on = HomeCatalogSettingsUiState(
+            hoverPreviewBasicEnabled = true,
+            hoverPreviewAdaptiveEnabled = true,
+            hoverPreviewTrailerEnabled = true,
+        )
+        assertTrue(on.hoverPreviewTrailerActive(HomeDisplayMode.Basic))
+        assertFalse(on.hoverPreviewTrailerActive(HomeDisplayMode.Adaptive))
+        assertFalse(on.hoverPreviewTrailerActive(HomeDisplayMode.TvMode))
+        // No preview, no trailer in it.
+        assertFalse(on.copy(hoverPreviewBasicEnabled = false).hoverPreviewTrailerActive(HomeDisplayMode.Basic))
+    }
+
+    @Test
     fun `defaults are on for basic and off for adaptive`() {
         val defaults = HomeCatalogSettingsUiState()
         assertTrue(defaults.hoverPreviewEnabledFor(HomeDisplayMode.Basic))

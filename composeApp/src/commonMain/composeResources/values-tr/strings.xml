@@ -1318,6 +1318,10 @@
   <string name="settings_debrid_disconnect_provider">%1$s Bağlantısını Kes</string>
   <string name="settings_debrid_disconnect">Bağlantıyı Kes</string>
   <string name="settings_debrid_device_auth_connected">%1$s bu cihazda bağlı.</string>
+  <string name="debrid_key_rejected_toast">%1$s kayıtlı anahtarı artık kabul etmiyor. Ayarlar’dan yeniden bağlayın.</string>
+  <string name="settings_debrid_key_rejected">Anahtar reddedildi</string>
+  <string name="settings_debrid_device_auth_rejected">%1$s bu bağlantıyı artık kabul etmiyor; genellikle API anahtarı %1$s sitesinde sıfırlandığı için. Düzeltmek için yeniden bağlanın.</string>
+  <string name="settings_debrid_reconnect">Yeniden bağlan</string>
   <string name="settings_debrid_device_auth_starting">Güvenli giriş başlatılıyor...</string>
   <string name="settings_debrid_device_auth_instructions">Bağlantıyı aç ve Nuvio'yu onaylamak için bu kodu gir.</string>
   <string name="settings_debrid_device_auth_code_copied">Kod kopyalandı.</string>
@@ -3751,6 +3755,8 @@
   <string name="settings_home_see_more_arrows_description">Sonsuz kaydırma yerine kataloğu aç simgesi.</string>
   <string name="settings_home_hover_preview">Üzerine gelince önizleme</string>
   <string name="settings_home_hover_preview_description">İşaretçiyi bir posterin üzerinde beklet; arka planı, açıklaması ve hızlı eylemleriyle bir kart açılır. Her görüntüleme modu için ayrı hatırlanır.</string>
+    <string name="settings_home_hover_preview_trailer">Önizlemede fragman oynat</string>
+    <string name="settings_home_hover_preview_trailer_description">Kart açıldığında, görselinde başlığın fragmanı fragmanlar için ayarladığınız sesle oynatılır. Yalnızca Basic.</string>
   <string name="settings_home_smooth_scrolling">Yumuşak kaydırma</string>
   <string name="settings_home_smooth_scrolling_description">Temel ve Uyarlanabilir modlarda yumuşak fare tekerleği kaydırması.</string>
   <string name="settings_home_wheel_scrolling">Fare tekerleği</string>

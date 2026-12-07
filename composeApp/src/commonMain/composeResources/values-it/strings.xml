@@ -1318,6 +1318,10 @@
   <string name="settings_debrid_disconnect_provider">Disconnetti %1$s</string>
   <string name="settings_debrid_disconnect">Disconnetti</string>
   <string name="settings_debrid_device_auth_connected">%1$s è connesso su questo dispositivo.</string>
+  <string name="debrid_key_rejected_toast">%1$s non accetta più la chiave salvata. Ricollegala nelle Impostazioni.</string>
+  <string name="settings_debrid_key_rejected">Chiave rifiutata</string>
+  <string name="settings_debrid_device_auth_rejected">%1$s non accetta più questa connessione, di solito perché la chiave API è stata reimpostata sul sito di %1$s. Ricollegati per risolvere.</string>
+  <string name="settings_debrid_reconnect">Ricollega</string>
   <string name="settings_debrid_device_auth_starting">Avvio dell'accesso sicuro...</string>
   <string name="settings_debrid_device_auth_instructions">Apri il link e inserisci questo codice per approvare Nuvio.</string>
   <string name="settings_debrid_device_auth_code_copied">Codice copiato.</string>
@@ -3754,6 +3758,8 @@
   <string name="settings_home_see_more_arrows_description">Icona per aprire il catalogo invece dello scorrimento infinito.</string>
   <string name="settings_home_hover_preview">Anteprima al passaggio del mouse</string>
   <string name="settings_home_hover_preview_description">Appoggia il puntatore su una locandina per aprire una scheda con sfondo, descrizione e azioni rapide. Ricordata separatamente per ogni modalità di visualizzazione.</string>
+    <string name="settings_home_hover_preview_trailer">Riproduci il trailer nell’anteprima</string>
+    <string name="settings_home_hover_preview_trailer_description">Quando la scheda è aperta, la sua immagine riproduce il trailer del titolo, con l’audio impostato per i trailer. Solo in Basic.</string>
   <string name="settings_home_smooth_scrolling">Scorrimento fluido</string>
   <string name="settings_home_smooth_scrolling_description">Scorrimento fluido con la rotellina del mouse nelle modalità Base e Adattiva.</string>
   <string name="settings_home_wheel_scrolling">Rotella del mouse</string>

@@ -1399,6 +1399,10 @@
     <string name="settings_debrid_disconnect_provider">断开 %1$s</string>
     <string name="settings_debrid_disconnect">断开连接</string>
     <string name="settings_debrid_device_auth_connected">%1$s 已在此设备上连接。</string>
+    <string name="debrid_key_rejected_toast">%1$s 不再接受已保存的密钥。请在设置中重新连接。</string>
+    <string name="settings_debrid_key_rejected">密钥被拒绝</string>
+    <string name="settings_debrid_device_auth_rejected">%1$s 不再接受此连接，通常是因为 API 密钥已在 %1$s 网站上重置。重新连接即可修复。</string>
+    <string name="settings_debrid_reconnect">重新连接</string>
     <string name="settings_debrid_device_auth_starting">正在启动安全登录…</string>
     <string name="settings_debrid_device_auth_instructions">打开链接并输入此验证码，以授权 Nuvio。</string>
     <string name="settings_debrid_device_auth_code_copied">验证码已复制。</string>
@@ -3865,6 +3869,8 @@
     <string name="settings_home_see_more_arrows_description">显示打开目录的图标，而不是无限滚动。</string>
     <string name="settings_home_hover_preview">悬停预览</string>
     <string name="settings_home_hover_preview_description">将指针停在海报上，即可打开包含背景图、简介和快捷操作的卡片。每种显示模式单独记忆。</string>
+    <string name="settings_home_hover_preview_trailer">在悬停预览中播放预告片</string>
+    <string name="settings_home_hover_preview_trailer_description">卡片打开后，图片区域会播放该作品的预告片，声音遵循预告片设置。仅限 Basic。</string>
     <string name="settings_home_smooth_scrolling">平滑滚动</string>
     <string name="settings_home_smooth_scrolling_description">在基础和自适应模式下平滑滚动鼠标滚轮。</string>
     <string name="settings_home_wheel_scrolling">鼠标滚轮</string>

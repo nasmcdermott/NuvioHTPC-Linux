@@ -262,10 +262,26 @@ object IptvPlaybackSession {
         val current = _active.value ?: return null
         val failedIndex = current.candidates.indexOfFirst { it.url == failedUrl }.takeIf { it >= 0 } ?: return null
         val next = failedIndex + 1
-        if (next >= current.candidates.size) return null
+        // Past the streams failover tries on its own, the rest are only for the Sources panel.
+        if (next >= current.candidates.size || !current.candidates[next].autoTry) return null
         // Past a recording that would not open, what plays is the live channel.
         _active.value = current.copy(index = next, catchup = null)
         return current.candidates[next]
+    }
+
+    /**
+     * fork:live-tv-stream-picker - an add-on channel's streams to choose between in the player's Sources panel: the
+     * add-on's links when it gave more than one, and nothing while a recording plays or for any other kind of playlist.
+     */
+    fun streamChoices(active: Active? = _active.value): List<IptvStreamCandidate> =
+        active?.takeIf { it.playlist.type == IptvPlaylistType.Addon && it.catchup == null && it.candidates.size > 1 }?.candidates.orEmpty()
+
+    /** Makes the [index]th of [streamChoices] the playing link; returns it, or null when there is none. */
+    fun selectCandidate(index: Int): IptvStreamCandidate? {
+        val current = _active.value ?: return null
+        val choice = streamChoices(current).getOrNull(index) ?: return null
+        _active.value = current.copy(index = index)
+        return choice
     }
 
     /** The channel [delta] steps from the playing one in the zap list, wrapping round; null if none. */

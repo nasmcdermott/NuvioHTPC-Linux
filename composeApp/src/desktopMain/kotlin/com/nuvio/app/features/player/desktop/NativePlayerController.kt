@@ -1208,6 +1208,20 @@ internal class NativePlayerController(
         }
     }
 
+    /**
+     * Hero trailers: whether the quick Auto Crop has decided the bars and its crop is on screen, so the reveal can wait
+     * for it and the trailer appears at its cropped size instead of zooming in about 1.5 s later. False with no player
+     * yet; true on a bridge without the call (an older DLL, macOS), where there is nothing to wait for.
+     */
+    fun isAutoCropSettled(): Boolean {
+        val current = handle.takeIf { it != 0L } ?: return false
+        return try {
+            NativePlayerBridge.isAutoCropSettled(current)
+        } catch (_: UnsatisfiedLinkError) {
+            true
+        }
+    }
+
     fun setMpvProperty(key: String, value: String) {
         if (key == "vf") mayHostVapourSynth = true
         videoProfileBatch.get()?.let { it.properties[key] = value; return }

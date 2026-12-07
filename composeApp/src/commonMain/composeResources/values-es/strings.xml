@@ -2019,6 +2019,10 @@
     <string name="settings_debrid_disconnect_provider">Desconectar %1$s</string>
     <string name="settings_debrid_disconnect">Desconectar</string>
     <string name="settings_debrid_device_auth_connected">%1$s está conectado en este dispositivo.</string>
+    <string name="debrid_key_rejected_toast">%1$s ya no acepta la clave guardada. Vuelve a conectarla en Ajustes.</string>
+    <string name="settings_debrid_key_rejected">Clave rechazada</string>
+    <string name="settings_debrid_device_auth_rejected">%1$s ya no acepta esta conexión, normalmente porque la clave de API se restableció en el sitio de %1$s. Vuelve a conectar para solucionarlo.</string>
+    <string name="settings_debrid_reconnect">Volver a conectar</string>
     <string name="settings_debrid_device_auth_starting">Iniciando inicio de sesión seguro...</string>
     <string name="settings_debrid_device_auth_instructions">Abre el enlace e ingresa este código para aprobar Nuvio.</string>
     <string name="settings_debrid_device_auth_code_copied">Código copiado.</string>
@@ -3756,6 +3760,8 @@
     <string name="settings_home_see_more_arrows_description">Icono para abrir el catálogo en lugar de desplazamiento infinito.</string>
     <string name="settings_home_hover_preview">Vista previa al pasar el puntero</string>
     <string name="settings_home_hover_preview_description">Deja el puntero sobre un póster para abrir una tarjeta con su fondo, descripción y acciones rápidas. Se recuerda por separado para cada modo de visualización.</string>
+    <string name="settings_home_hover_preview_trailer">Reproducir tráiler en la vista previa</string>
+    <string name="settings_home_hover_preview_trailer_description">Al abrirse la tarjeta, su imagen reproduce el tráiler del título, con el sonido configurado para los tráileres. Solo en Basic.</string>
     <string name="settings_home_smooth_scrolling">Desplazamiento suave</string>
     <string name="settings_home_smooth_scrolling_description">Desplazamiento suave con la rueda del ratón en los modos Básico y Adaptable.</string>
     <string name="settings_home_wheel_scrolling">Rueda del ratón</string>

@@ -1276,6 +1276,8 @@ fun main(args: Array<String>) {
                 }
                 window.addWindowFocusListener(windowFocusListener)
                 window.addWindowStateListener(windowStateListener)
+                // Home trailers hold while another application is in front, not only while minimised.
+                com.nuvio.app.features.player.desktop.DesktopForegroundWatcher.start()
                 // Gamepad support replays XInput as synthetic key events, so it has to be live
                 // wherever the keyboard is — not only in the player. Starting it here ties it to
                 // the window: the poll thread parks immediately unless the user enabled it.

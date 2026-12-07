@@ -17,13 +17,16 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -171,9 +174,30 @@ internal object IptvAddonClient {
     private const val GUIDE_PAGE_LIMIT = 1000
     private const val MAX_GUIDE_DAYS = 3
     private const val PARALLEL_GROUPS = 4
+    /** Lists of one add-on read side by side; each reads up to [PARALLEL_GROUPS] genres at once as well. */
+    private const val PARALLEL_LISTS = 3
     private const val LINKS_TTL_MS = 3 * 60_000L
-    /** As long as a Stalker portal gets for a link: past it the click says the channel has no stream. */
-    private const val LINK_TIMEOUT_MS = 10_000L
+    /**
+     * How long a channel's link may take, retries included, before the click says the channel has no stream. It was
+     * the 10 s a Stalker portal gets, but an add-on builds its answer on demand: PenguPlay's took 2-20 s on
+     * 2026-12-06, and about one in four came back 502 after ~38 s, which a retry usually got past.
+     */
+    private const val LINK_TIMEOUT_MS = 60_000L
+    /** One try at a link: past it, the request is given up and tried again. */
+    private const val LINK_ATTEMPT_MS = 25_000L
+    /**
+     * One try at a manifest, list page or guide page. OkHttp's read timeout (90 s) only counts silence, so a server
+     * that never answers held Live TV's test for the whole 90 s and then failed it.
+     */
+    private const val REQUEST_ATTEMPT_MS = 45_000L
+    /** Tries per request, and the pauses between them. */
+    private const val ATTEMPTS = 3
+    private val RETRY_PAUSES_MS = longArrayOf(1_500L, 4_000L)
+    /** How many of a channel's streams playback tries before it gives up (an event can list 300; see [rankStreams]). */
+    internal const val MAX_STREAMS = 8
+
+    /** fork:live-tv-stream-picker - how many of an event's streams the player's Sources panel offers. */
+    internal const val MAX_LISTED = 50
 
     private val log = co.touchlab.kermit.Logger.withTag("IptvAddon")
 
@@ -263,9 +287,13 @@ internal object IptvAddonClient {
             )
         }
 
-        // One list after another, in the add-on's order: the channel cap counts across them all.
+        // A few lists at a time; awaitAll keeps the add-on's order, which is what de-duplication and grouping follow.
+        // The channel cap counts across them all, so with lists side by side the first to arrive fill it first.
         val seenTotal = ConcurrentHashMap.newKeySet<String>()
-        val loads = catalogs.map { loadCatalog(baseUrl, it, seenTotal) }
+        val listGate = Semaphore(PARALLEL_LISTS)
+        val loads = coroutineScope {
+            catalogs.map { catalog -> async { listGate.withPermit { loadCatalog(baseUrl, catalog, seenTotal) } } }.awaitAll()
+        }
         if (loads.all { load -> load.groups.all { it.second.isEmpty() } }) {
             loads.firstNotNullOfOrNull { it.error }?.let { throw it.asIptvError() }
             throw IptvSourceException(IptvSourceException.Kind.BadResponse, "No channels found in add-on catalog")
@@ -421,7 +449,9 @@ internal object IptvAddonClient {
             val host = IptvAddonUrls.host(ref.base)
 
             val obj = try {
-                withTimeoutOrNull(LINK_TIMEOUT_MS) { fetchJsonObject(IptvAddonUrls.streamUrl(ref.base, ref.type, ref.id)) }
+                withTimeoutOrNull(LINK_TIMEOUT_MS) {
+                    fetchJsonObject(IptvAddonUrls.streamUrl(ref.base, ref.type, ref.id), attemptMs = LINK_ATTEMPT_MS)
+                }
                     ?: run {
                         log.w { "$host: no answer for '${channel.name}' in ${LINK_TIMEOUT_MS / 1000}s" }
                         return@withContext emptyList()
@@ -436,14 +466,25 @@ internal object IptvAddonClient {
                 log.w { "$host: answer for '${channel.name}' has no streams list" }
                 return@withContext emptyList()
             }
-            val candidates = streams.mapNotNull { el ->
+            val offered = streams.mapNotNull { el ->
                 val s = el as? JsonObject ?: return@mapNotNull null
                 val link = s.str("url").trim().takeIf { it.startsWith("http://") || it.startsWith("https://") }
                     ?: return@mapNotNull null
                 val info = listOf(s.str("name"), s.str("title"), s.str("description")).joinToString(" ")
                 if (NOT_A_STREAM.containsMatchIn(info)) return@mapNotNull null
-                IptvStreamCandidate(link, inferFormat(link), proxyRequestHeaders(s))
-            }.distinctBy { it.url }
+                val text = s.str("title").ifBlank { s.str("description") }.oneLine()
+                val name = s.str("name").oneLine()
+                IptvStreamCandidate(
+                    link, inferFormat(link), proxyRequestHeaders(s),
+                    label = text.ifBlank { name },
+                    detail = name.takeIf { text.isNotBlank() && it != text }.orEmpty(),
+                ) to info
+            }.distinctBy { it.first.url }
+            val candidates = rankStreams(channel.name, offered)
+            val tried = candidates.count { it.autoTry }
+            if (offered.size > tried) {
+                log.i { "$host: '${channel.name}' offered ${offered.size} streams; trying $tried, listing ${candidates.size}" }
+            }
 
             if (candidates.isEmpty()) {
                 log.w { "$host: ${streams.size} stream(s) for '${channel.name}', none a playable http(s) link" }
@@ -622,7 +663,74 @@ internal object IptvAddonClient {
         return list
     }
 
-    private suspend fun fetchJsonObject(url: String): JsonObject = IptvHttp.get(url, IPTV_DEFAULT_HEADERS) { input ->
+    /**
+     * [readJsonObject], tried up to [ATTEMPTS] times, each try given [attemptMs]. Only a failure that can pass is
+     * tried again: no answer, a dropped connection, 429 or a 5xx. A 404 or an answer that is not JSON is final.
+     */
+    private suspend fun fetchJsonObject(url: String, attemptMs: Long = REQUEST_ATTEMPT_MS): JsonObject {
+        var last: IptvSourceException? = null
+        for (attempt in 0 until ATTEMPTS) {
+            if (attempt > 0) {
+                delay(RETRY_PAUSES_MS[attempt - 1])
+                log.i { "${IptvAddonUrls.host(url)}: trying again (${attempt + 1}/$ATTEMPTS) after ${last?.let(::describeIptvFailure)}" }
+            }
+            try {
+                return withTimeout(attemptMs) { readJsonObject(url) }
+            } catch (e: TimeoutCancellationException) {
+                coroutineContext.ensureActive()
+                last = IptvSourceException(IptvSourceException.Kind.Network, "No answer in ${attemptMs / 1000}s", cause = e)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IptvSourceException) {
+                if (!isTransient(e)) throw e
+                last = e
+            }
+        }
+        throw checkNotNull(last)
+    }
+
+    internal fun isTransient(e: IptvSourceException): Boolean = when (e.kind) {
+        IptvSourceException.Kind.Network -> true
+        IptvSourceException.Kind.Http -> e.httpCode == 408 || e.httpCode == 429 || (e.httpCode ?: 0) in 500..599
+        else -> false
+    }
+
+    /** Words that mark one of an event's streams as a game that is over ("ENDED | ...", "End | Getafe vs. Valencia"). */
+    private val ENDED = Regex("""(?i)(?:^|[^\p{L}])(?:ended|finished|end)\s*[|:]""")
+
+    /**
+     * The streams offered, best first: at most [MAX_LISTED] for the player's Sources panel, of which playback tries the
+     * first [MAX_STREAMS] on its own (the rest have [IptvStreamCandidate.autoTry] off). Add-ons such as PenguPlay answer an event with
+     * every feed they found for it (6 to 297 on 2026-12-06, from other broadcasters, other games and games already
+     * over), and playback walked them in the add-on's order: the first could be a finished game, and a list of
+     * hundreds never ran out. Games marked over are left out while anything else is offered; the rest are ordered by
+     * how many words of [channelName] their description shares (the event's teams), then as the add-on gave them.
+     */
+    internal fun rankStreams(channelName: String, offered: List<Pair<IptvStreamCandidate, String>>): List<IptvStreamCandidate> {
+        val notOver = offered.filterNot { (_, info) -> ENDED.containsMatchIn(info) }.ifEmpty { offered }
+        val wanted = IptvSportMatch.words(channelName).filter { it.length >= 3 && it !in RANK_IGNORED && it.any(Char::isLetter) }.toSet()
+        val ranked = if (wanted.isEmpty()) {
+            notOver.map { it.first }
+        } else {
+            notOver
+                .withIndex()
+                .sortedWith(compareByDescending<IndexedValue<Pair<IptvStreamCandidate, String>>> { (_, pair) ->
+                    val words = IptvSportMatch.words(pair.second).toSet()
+                    wanted.count { it in words }
+                }.thenBy { it.index })
+                .map { it.value.first }
+        }
+        // fork:live-tv-stream-picker - the Sources panel lists more than failover tries on its own.
+        return ranked.take(MAX_LISTED).mapIndexed { i, candidate -> if (i < MAX_STREAMS) candidate else candidate.copy(autoTry = false) }
+    }
+
+    /** One line for the Sources panel: an add-on's line breaks become " · ". */
+    private fun String.oneLine(): String = lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" · ")
+
+    /** Words in an event's name that say nothing about which stream is the event's. */
+    private val RANK_IGNORED = setOf("live", "the", "and", "tv", "hd", "fhd", "uhd", "event", "vs", "versus")
+
+    private suspend fun readJsonObject(url: String): JsonObject = IptvHttp.get(url, IPTV_DEFAULT_HEADERS) { input ->
         val text = input.gunzipIfNeeded().bufferedReader(Charsets.UTF_8).readTextAtMost(MAX_ADDON_ANSWER_CHARS)
             ?.removePrefix("﻿")
             ?: throw IptvSourceException(IptvSourceException.Kind.BadResponse, "Add-on answer is too large")

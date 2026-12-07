@@ -263,8 +263,14 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi() {
             playerSettingsUiState.desktopSeekThumbnailMode != DesktopSeekThumbnailMode.Off &&
             playerSettingsUiState.desktopBufferPreset != DesktopBufferPreset.Metered
     }
+    // fork:live-tv-stream-picker - an add-on channel's streams. A plain read: rememberIptvControlState already collects
+    // the session, so this recomposes with it. Not a composable call of its own: one called only for IPTV would shift
+    // the player surface's group and restart playback.
+    val iptvStreamItems = if (isIptvPlayback) iptvStreamSourceItems(com.nuvio.app.features.iptv.IptvPlaybackSession.active.value) else emptyList()
     val sourceItems = if (youTubeVideo) {
         youTubeCommentSourceItems()
+    } else if (isIptvPlayback) {
+        iptvStreamItems
     } else {
         buildPlayerControlSourceItems(
             sortOrder = streamBadgeSettings.listSortOrder,
@@ -742,7 +748,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi() {
                 ) &&
             !activeSubmitIntroImdbId().isNullOrBlank(),
         showVideoSettings = isIos,
-        showSources = activeVideoId != null && !isIptvPlayback,
+        showSources = activeVideoId != null && (!isIptvPlayback || iptvStreamItems.isNotEmpty()),
         showEpisodes = (isSeries && !isIptvPlayback) || (youTubeVideo && youTubeRelated.isNotEmpty()),
         // A YouTube tab video's picture and sound are two streams another player would not be handed together.
         showExternalPlayer = args.onOpenInExternalPlayer != null && ExternalPlayerPlatform.supported && !youTubeVideo,

@@ -1318,6 +1318,10 @@
   <string name="settings_debrid_disconnect_provider">Odpojit %1$s</string>
   <string name="settings_debrid_disconnect">Odpojit</string>
   <string name="settings_debrid_device_auth_connected">%1$s je připojen na tomto zařízení.</string>
+  <string name="debrid_key_rejected_toast">%1$s už nepřijímá uložený klíč. Znovu jej připojte v Nastavení.</string>
+  <string name="settings_debrid_key_rejected">Klíč odmítnut</string>
+  <string name="settings_debrid_device_auth_rejected">%1$s už toto připojení nepřijímá, obvykle proto, že byl klíč API resetován na webu %1$s. Opravíte to opětovným připojením.</string>
+  <string name="settings_debrid_reconnect">Znovu připojit</string>
   <string name="settings_debrid_device_auth_starting">Spouští se zabezpečené přihlášení...</string>
   <string name="settings_debrid_device_auth_instructions">Otevřete odkaz a zadejte tento kód pro schválení Nuvio.</string>
   <string name="settings_debrid_device_auth_code_copied">Kód zkopírován.</string>
@@ -3762,6 +3766,8 @@
   <string name="settings_home_see_more_arrows_description">Ikona otevření katalogu místo nekonečného posouvání.</string>
   <string name="settings_home_hover_preview">Náhled při najetí</string>
   <string name="settings_home_hover_preview_description">Zastavte ukazatel nad plakátem a otevře se karta s pozadím, popisem a rychlými akcemi. Pamatuje se zvlášť pro každý režim zobrazení.</string>
+    <string name="settings_home_hover_preview_trailer">Přehrát trailer v náhledu</string>
+    <string name="settings_home_hover_preview_trailer_description">Po otevření karty se v jejím obrázku přehraje trailer titulu se zvukem nastaveným pro trailery. Pouze v režimu Basic.</string>
   <string name="settings_home_smooth_scrolling">Plynulé posouvání</string>
   <string name="settings_home_smooth_scrolling_description">Plynulé posouvání kolečkem myši v Základním a Adaptivním režimu.</string>
   <string name="settings_home_wheel_scrolling">Kolečko myši</string>

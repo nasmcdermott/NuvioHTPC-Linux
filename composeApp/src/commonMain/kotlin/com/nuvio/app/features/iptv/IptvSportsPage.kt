@@ -16,7 +16,13 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /*
  * fork:live-tv-sports-hub - the Sports page: a strip of days (yesterday to six days ahead), then the day's matches of
@@ -77,7 +83,8 @@ object IptvSportsPage {
         add(
             IptvWallRow(
                 title = "Sports",
-                note = null,
+                // Some competitions still to answer while others' matches already show.
+                note = if (loading && matches.isNotEmpty() && !noLeagues) "Loading more…" else null,
                 columns = days.size,
                 items = days.map { d ->
                     IptvWallItem.Action("$DAY_PREFIX$d", dayLabel(d, today), daySubLabel(d, today), selected = d == day, enabled = true)
@@ -124,47 +131,73 @@ internal fun rememberIptvSportsRows(
     LaunchedEffect(Unit) { LiveScoreSettingsRepository.ensureLoaded() }
     val leagues = remember(settings.sportLeagues, liveScores.followed) { IptvSportFixtureRules.leagues(settings.sportLeagues, liveScores.followed) }
     LaunchedEffect(leagues, shown) { IptvSportFixtures.keepFresh(leagues, shown) }
-    val loaded by IptvSportFixtures.loaded.collectAsStateWithLifecycle()
+    // The rest of the strip, once the day first shown has answered (or after a few seconds), so moving along it is instant.
+    LaunchedEffect(leagues, today) {
+        withTimeoutOrNull(5_000L) { IptvSportFixtures.loaded.first { IptvSportFixtures.settled(leagues, shown) } }
+        IptvSportFixtures.prefetch(leagues, IptvSportFixtureRules.days(today), shown, zone)
+    }
     val favouriteKeys = remember(liveScores.favourites) { liveScores.favourites.mapTo(HashSet()) { teamNameKey(it.name) } }
     val tick = now / 30_000L
-    val rows by produceState(emptyList<IptvWallRow>(), playlist.id, merged, leagues, shown, loaded, guideVersion, settings.sportLinks, settings.plays.size, favouriteKeys, tick) {
-        value = withContext(Dispatchers.Default) {
-            val at = System.currentTimeMillis()
-            val matches = IptvSportFixtures.day(leagues, shown, zone)
-            val channels = merged.orEmpty()
-            val byRef = HashMap<String, IptvMergedChannel>()
-            channels.forEach { channel -> channel.sources.forEach { byRef[IptvRepository.channelRef(playlist.id, it.key)] = channel } }
-            // Only programmes around a match can show it: a couple of hours either side of the day's kick-offs.
-            val starts = matches.mapNotNull { it.startEpochMs }
-            val programmes = if (starts.isEmpty()) emptyList() else {
-                val from = minOf(starts.min(), at) - 3 * 3_600_000L
-                val to = starts.max() + 3 * 3_600_000L
-                channels.flatMap { channel ->
-                    iptvGuideEntries(playlist, channel).filter { it.endMs > from && it.startMs < to }.map { IptvWallProgramme(channel, it) }
-                }
-            }
-            val prefix = IptvRepository.channelRef(playlist.id, "")
-            val usualUids = (IptvUsuals.rank(settings.plays.filter { it.ref.startsWith(prefix) }, at) + settings.favourites)
-                .asSequence().mapNotNull { byRef[it]?.primary?.uid }.distinct().take(8).toList()
-            val fix = iptvSportFix(playlist, settings, byRef)
-            IptvSportsPage.rows(
-                days = IptvSportFixtureRules.days(today),
-                day = shown,
-                today = today,
-                matches = matches,
-                channelsFor = { match ->
-                    // A finished match has no channel to go to (catch-up comes from its programme page later).
-                    if (match.phase == MatchPhase.Finished) emptyList() else {
-                        val (pinned, excluded) = fix(match)
-                        IptvSportMatch.candidatesFor(match, programmes, at, usualUids, pinned, excluded)
+    val computed by produceState<Pair<LocalDate, List<IptvWallRow>>?>(null, playlist.id, merged, leagues, shown, guideVersion, settings.sportLinks, settings.plays.size, favouriteKeys, tick) {
+        // Rebuilt when one of this day's own fetches lands, not on every fetch (the strip's prefetch lands dozens), and
+        // each build runs to the end before the next starts: restarting on each answer, as before, meant a build that
+        // goes through the whole guide was cancelled over and over and the page said Loading until the fetching stopped.
+        IptvSportFixtures.loaded.map { IptvSportFixtures.dayVersion(leagues, shown, it) }.distinctUntilChanged().conflate().collect {
+            value = shown to withContext(Dispatchers.Default) {
+                val at = System.currentTimeMillis()
+                val matches = IptvSportFixtures.day(leagues, shown, zone)
+                val channels = merged.orEmpty()
+                val byRef = HashMap<String, IptvMergedChannel>()
+                channels.forEach { channel -> channel.sources.forEach { byRef[IptvRepository.channelRef(playlist.id, it.key)] = channel } }
+                // Only programmes around a match can show it: a couple of hours either side of the day's kick-offs.
+                val starts = matches.mapNotNull { it.startEpochMs }
+                val programmes = if (starts.isEmpty()) emptyList() else {
+                    val from = minOf(starts.min(), at) - 3 * 3_600_000L
+                    val to = starts.max() + 3 * 3_600_000L
+                    val found = ArrayList<IptvWallProgramme>()
+                    channels.forEachIndexed { i, channel ->
+                        // A day clicked meanwhile drops this build rather than waiting for it.
+                        if (i % 1_024 == 0) ensureActive()
+                        iptvGuideEntries(playlist, channel).forEach { if (it.endMs > from && it.startMs < to) found += IptvWallProgramme(channel, it) }
                     }
-                },
-                favouriteKeys = favouriteKeys,
-                loading = !IptvSportFixtures.settled(leagues, shown),
-                noLeagues = leagues.isEmpty(),
-                zone = zone,
-            )
+                    found
+                }
+                val prefix = IptvRepository.channelRef(playlist.id, "")
+                val usualUids = (IptvUsuals.rank(settings.plays.filter { it.ref.startsWith(prefix) }, at) + settings.favourites)
+                    .asSequence().mapNotNull { byRef[it]?.primary?.uid }.distinct().take(8).toList()
+                val fix = iptvSportFix(playlist, settings, byRef)
+                // fork:live-tv-sport-names - event channels named for the game, which often have no guide.
+                val names = if (matches.isEmpty()) null else IptvSportMatch.ChannelNames.of(channels)
+                IptvSportsPage.rows(
+                    days = IptvSportFixtureRules.days(today),
+                    day = shown,
+                    today = today,
+                    matches = matches,
+                    channelsFor = { match ->
+                        // A finished match has no channel to go to (catch-up comes from its programme page later).
+                        if (match.phase == MatchPhase.Finished) emptyList() else {
+                            val (pinned, excluded) = fix(match)
+                            IptvSportMatch.candidatesFor(match, programmes, at, usualUids, pinned, excluded, names)
+                        }
+                    },
+                    favouriteKeys = favouriteKeys,
+                    loading = !IptvSportFixtures.settled(leagues, shown),
+                    noLeagues = leagues.isEmpty(),
+                    zone = zone,
+                )
+            }
         }
     }
-    return rows
+    val done = computed
+    if (done != null && done.first == shown) return done.second
+    // A day just picked and not worked out yet: mark it on the strip at once, and say it is loading rather than
+    // leave the last day's matches up under it.
+    return remember(shown, today, leagues, done) {
+        val strip = IptvSportsPage.rows(
+            days = IptvSportFixtureRules.days(today), day = shown, today = today, matches = emptyList(),
+            channelsFor = { emptyList() }, favouriteKeys = emptySet(), loading = true, noLeagues = leagues.isEmpty(), zone = zone,
+        )
+        // Already held (the strip was fetched ahead): keep the last day's rows for the moment it takes, without a flash.
+        if (done != null && IptvSportFixtures.settled(leagues, shown)) strip.take(1) + done.second.drop(1) else strip
+    }
 }

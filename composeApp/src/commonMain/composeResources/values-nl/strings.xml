@@ -1399,6 +1399,10 @@
     <string name="settings_debrid_disconnect_provider">%1$s loskoppelen</string>
     <string name="settings_debrid_disconnect">Loskoppelen</string>
     <string name="settings_debrid_device_auth_connected">%1$s is verbonden op dit apparaat.</string>
+    <string name="debrid_key_rejected_toast">%1$s accepteert de opgeslagen sleutel niet meer. Verbind hem opnieuw in Instellingen.</string>
+    <string name="settings_debrid_key_rejected">Sleutel geweigerd</string>
+    <string name="settings_debrid_device_auth_rejected">%1$s accepteert deze verbinding niet meer, meestal omdat de API-sleutel op de site van %1$s opnieuw is ingesteld. Verbind opnieuw om dit op te lossen.</string>
+    <string name="settings_debrid_reconnect">Opnieuw verbinden</string>
     <string name="settings_debrid_device_auth_starting">Beveiligd inloggen starten...</string>
     <string name="settings_debrid_device_auth_instructions">Open de link en voer deze code in om Nuvio goed te keuren.</string>
     <string name="settings_debrid_device_auth_code_copied">Code gekopieerd.</string>
@@ -3871,6 +3875,8 @@
     <string name="settings_home_see_more_arrows_description">Catalogus-pictogram openen in plaats van oneindig scrollen.</string>
     <string name="settings_home_hover_preview">Voorvertoning bij aanwijzen</string>
     <string name="settings_home_hover_preview_description">Laat de aanwijzer op een poster rusten om een kaart te openen met achtergrond, beschrijving en snelle acties. Wordt per weergavemodus apart onthouden.</string>
+    <string name="settings_home_hover_preview_trailer">Trailer afspelen in hovervoorbeeld</string>
+    <string name="settings_home_hover_preview_trailer_description">Zodra de kaart open is, speelt de afbeelding de trailer van de titel af, met het geluid dat je voor trailers hebt ingesteld. Alleen Basic.</string>
     <string name="settings_home_smooth_scrolling">Soepel scrollen</string>
     <string name="settings_home_smooth_scrolling_description">Soepel scrollen met het muiswiel in de modi Basis en Adaptief.</string>
     <string name="settings_home_wheel_scrolling">Muiswiel</string>

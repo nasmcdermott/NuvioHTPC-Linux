@@ -1399,6 +1399,10 @@
     <string name="settings_debrid_disconnect_provider">Отключить %1$s</string>
     <string name="settings_debrid_disconnect">Отключить</string>
     <string name="settings_debrid_device_auth_connected">К этому устройству подключен %1$s.</string>
+    <string name="debrid_key_rejected_toast">%1$s больше не принимает сохранённый ключ. Подключите его заново в настройках.</string>
+    <string name="settings_debrid_key_rejected">Ключ отклонён</string>
+    <string name="settings_debrid_device_auth_rejected">%1$s больше не принимает это подключение — обычно потому, что API-ключ был сброшен на сайте %1$s. Подключитесь заново, чтобы это исправить.</string>
+    <string name="settings_debrid_reconnect">Переподключить</string>
     <string name="settings_debrid_device_auth_starting">Начинаем безопасный вход...</string>
     <string name="settings_debrid_device_auth_instructions">Откройте ссылку и введите этот код, чтобы одобрить Nuvio.</string>
     <string name="settings_debrid_device_auth_code_copied">Код скопирован.</string>
@@ -3885,6 +3889,8 @@
     <string name="settings_home_see_more_arrows_description">Значок открытия каталога вместо бесконечной прокрутки.</string>
     <string name="settings_home_hover_preview">Предпросмотр при наведении</string>
     <string name="settings_home_hover_preview_description">Задержите указатель на постере, чтобы открыть карточку с фоном, описанием и быстрыми действиями. Запоминается отдельно для каждого режима отображения.</string>
+    <string name="settings_home_hover_preview_trailer">Трейлер в карточке при наведении</string>
+    <string name="settings_home_hover_preview_trailer_description">Когда карточка открыта, на месте изображения играет трейлер, со звуком, заданным для трейлеров. Только в режиме Basic.</string>
     <string name="settings_home_smooth_scrolling">Плавная прокрутка</string>
     <string name="settings_home_smooth_scrolling_description">Плавная прокрутка колесом мыши в базовом и адаптивном режимах.</string>
     <string name="settings_home_wheel_scrolling">Колесо мыши</string>

@@ -1399,6 +1399,10 @@
     <string name="settings_debrid_disconnect_provider">%1$s の連携を解除</string>
     <string name="settings_debrid_disconnect">連携を解除</string>
     <string name="settings_debrid_device_auth_connected">%1$s はこのデバイスで連携済みです。</string>
+    <string name="debrid_key_rejected_toast">%1$s は保存されたキーを受け付けなくなりました。設定で再連携してください。</string>
+    <string name="settings_debrid_key_rejected">キーが拒否されました</string>
+    <string name="settings_debrid_device_auth_rejected">%1$s はこの連携を受け付けなくなりました。多くの場合、%1$s のサイトで API キーがリセットされたためです。再連携すると直ります。</string>
+    <string name="settings_debrid_reconnect">再連携</string>
     <string name="settings_debrid_device_auth_starting">セキュアサインインを開始中...</string>
     <string name="settings_debrid_device_auth_instructions">リンクを開き、このコードを入力してNuvioを承認してください。</string>
     <string name="settings_debrid_device_auth_code_copied">コードをコピーしました。</string>
@@ -3865,6 +3869,8 @@
     <string name="settings_home_see_more_arrows_description">無限スクロールではなく、カタログを開くアイコンを使います。</string>
     <string name="settings_home_hover_preview">ホバープレビュー</string>
     <string name="settings_home_hover_preview_description">ポスターにポインターを置くと、背景画像、説明、クイックアクションを含むカードを開きます。表示モードごとに別々に記憶されます。</string>
+    <string name="settings_home_hover_preview_trailer">ホバープレビューで予告編を再生</string>
+    <string name="settings_home_hover_preview_trailer_description">カードが開くと、画像の部分でタイトルの予告編を再生します。音声は予告編の設定に従います。Basic のみ。</string>
     <string name="settings_home_smooth_scrolling">スムーズスクロール</string>
     <string name="settings_home_smooth_scrolling_description">ベーシックとアダプティブのモードで、マウスホイールのスクロールを滑らかにします。</string>
     <string name="settings_home_wheel_scrolling">マウスホイール</string>

@@ -1199,6 +1199,8 @@ fun App() {
                     if (PlayerSettingsRepository.uiState.value.skipIntroEnabled) {
                         SkipDbDumpRepository.syncInBackground()
                     }
+                    // A debrid key reset on the provider's site still read "Connected" here.
+                    com.nuvio.app.features.debrid.DebridKeyHealth.checkConfiguredKeys()
                 }
             }
         }

@@ -1399,6 +1399,10 @@
     <string name="settings_debrid_disconnect_provider">中斷連接 %1$s</string>
     <string name="settings_debrid_disconnect">中斷連接</string>
     <string name="settings_debrid_device_auth_connected">%1$s 已在此裝置上連接。</string>
+    <string name="debrid_key_rejected_toast">%1$s 不再接受已儲存的金鑰。請在設定中重新連接。</string>
+    <string name="settings_debrid_key_rejected">金鑰被拒絕</string>
+    <string name="settings_debrid_device_auth_rejected">%1$s 不再接受此連接，通常是因為 API 金鑰已在 %1$s 網站上重設。重新連接即可修復。</string>
+    <string name="settings_debrid_reconnect">重新連接</string>
     <string name="settings_debrid_device_auth_starting">正在開始安全登入...</string>
     <string name="settings_debrid_device_auth_instructions">開啟連結並輸入此代碼以核准 Nuvio。</string>
     <string name="settings_debrid_device_auth_code_copied">已複製代碼。</string>
@@ -3865,6 +3869,8 @@
     <string name="settings_home_see_more_arrows_description">以開啟目錄圖示取代無限捲動。</string>
     <string name="settings_home_hover_preview">懸停預覽</string>
     <string name="settings_home_hover_preview_description">將指標停在海報上，會開啟含背景圖、簡介與快速操作的卡片。各顯示模式分別記憶。</string>
+    <string name="settings_home_hover_preview_trailer">在懸停預覽中播放預告片</string>
+    <string name="settings_home_hover_preview_trailer_description">卡片開啟後，圖片區域會播放該作品的預告片，音效依預告片設定。僅限 Basic。</string>
     <string name="settings_home_smooth_scrolling">平滑捲動</string>
     <string name="settings_home_smooth_scrolling_description">在基本與自適應模式下平滑捲動滑鼠滾輪。</string>
     <string name="settings_home_wheel_scrolling">滑鼠滾輪</string>

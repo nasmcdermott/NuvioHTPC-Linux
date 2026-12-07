@@ -384,9 +384,11 @@ internal fun buildIptvStage(
         on.entries.filter { it.endMs > now - 5 * 60_000L && it.startMs < now + 180 * 60_000L }.map { IptvWallProgramme(on.channel, it) }
     }
     val sportFix = iptvSportFix(playlist, settings, byRef)
+    // fork:live-tv-sport-names - event channels named for the game, which often have no guide.
+    val matchNames = if (followedMatches.isEmpty()) null else IptvSportMatch.ChannelNames.of(merged)
     val matchProgrammes = followedMatches.mapNotNull { match ->
         val (pinned, excluded) = sportFix(match)
-        IptvSportMatch.programmeFor(match, matchPool, now, usuals.map { it.primary.uid }, pinned, excluded)?.let { match.id to it }
+        IptvSportMatch.programmeFor(match, matchPool, now, usuals.map { it.primary.uid }, pinned, excluded, matchNames)?.let { match.id to it }
     }.toMap()
     val followedLive = followedMatches.filter { it.phase == MatchPhase.Live || it.phase == MatchPhase.HalfTime }.mapNotNull { matchProgrammes[it.id] }
     val doorCandidates = IptvDoorRules.candidates(picks, settings.follows, followedLive, lineupUids, usuals, now, rank)
@@ -587,8 +589,10 @@ internal fun IptvStageScreen(
             matchShape = matchShape,
         )
     }
+    // Coming back a few minutes later shows the last model at once; the producer below then builds this minute's.
     val cachedStageModel = remember(stageCacheKey, content, merged) {
         IptvStageModelCache.get(stageCacheKey, content, merged)
+            ?: IptvStageModelCache.recent(stageCacheKey, content, merged, System.currentTimeMillis())
     }
     val model by produceState(
         initialValue = cachedStageModel,
@@ -1669,8 +1673,10 @@ internal fun IptvStageScreen(
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                     Text(
                                         text = when {
+                                            // Built Fixtures rows always hold at least a note, so none yet means they are still being worked out.
+                                            current == IptvStage.Fixtures -> "Looking up the fixtures…"
+                                            stageWall == null -> "Reading the guide…"
                                             current == IptvStage.Films -> "No films on right now, or this playlist's guide doesn't say what is a film."
-                                            stageWall == null && current != IptvStage.Fixtures -> "Reading the guide…"
                                             else -> "No sport in the guide right now. Follow teams or competitions under Settings > Live TV > Live scores to see their matches here."
                                         },
                                         style = MaterialTheme.typography.bodyLarge,
@@ -5413,16 +5419,21 @@ private fun StageField(
     height: Dp = 44.dp,
 ) {
     val tokens = MaterialTheme.nuvio
+    // The text field draws its own outline while it has focus; the stage's keyboard outline is only for when it does not.
+    var editing by remember { mutableStateOf(false) }
     Box(
         modifier
             .fillMaxWidth()
             .height(height)
-            .then(if (focused) Modifier.smoothBorder(1.5.dp, tokens.colors.borderFocus, NuvioGlass.Shape) else Modifier),
+            .then(if (focused && !editing) Modifier.smoothBorder(1.5.dp, tokens.colors.borderFocus, NuvioGlass.Shape) else Modifier),
     ) {
         NuvioTextField(
             value = value,
             onValueChange = onValueChange,
-            modifier = Modifier.fillMaxSize().onFocusChanged { if (it.hasFocus) onEditing() },
+            modifier = Modifier.fillMaxSize().onFocusChanged {
+                editing = it.hasFocus
+                if (it.hasFocus) onEditing()
+            },
             placeholder = placeholder,
             focusRequester = focusRequester,
             onImeAction = onSubmit,
@@ -5558,7 +5569,11 @@ internal object IptvStageModelCache {
         val content: IptvPlaylistContent,
         val merged: List<IptvMergedChannel>,
         val value: IptvStageModel,
+        val builtAt: Long,
     )
+
+    /** How old a model may be to show on return while its fresh one is built (it is rebuilt every minute on screen anyway). */
+    const val STALE_SHOWN_MS = 10 * 60_000L
 
     @Volatile
     private var entry: Entry? = null
@@ -5572,8 +5587,20 @@ internal object IptvStageModelCache {
         }
     }
 
+    /**
+     * The last model built for the same playlist and answers when only the clock or the guide has moved on since,
+     * and it is under [STALE_SHOWN_MS] old: what coming back to Live TV shows while the fresh one is built, instead
+     * of "Reading the guide...".
+     */
+    fun recent(key: Key, content: IptvPlaylistContent, merged: List<IptvMergedChannel>, now: Long): IptvStageModel? {
+        val current = entry ?: return null
+        if (current.content !== content || current.merged !== merged || now - current.builtAt > STALE_SHOWN_MS) return null
+        val same = current.key.copy(minuteBucket = 0L, guideVersion = 0) == key.copy(minuteBucket = 0L, guideVersion = 0)
+        return current.value.takeIf { same }
+    }
+
     fun put(key: Key, content: IptvPlaylistContent, merged: List<IptvMergedChannel>, value: IptvStageModel) {
-        entry = Entry(key, content, merged, value)
+        entry = Entry(key, content, merged, value, System.currentTimeMillis())
     }
 
     fun clear() {

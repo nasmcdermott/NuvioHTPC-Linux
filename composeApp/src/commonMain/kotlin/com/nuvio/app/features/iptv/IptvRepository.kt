@@ -852,6 +852,7 @@ object IptvRepository {
             // playlist and merged-channel lists pinned in heap.
             IptvScreenDerivedCache.clear()
             IptvStageModelCache.clear()
+            IptvWallCache.clear()
             log.i { "Evicted idle IPTV in-memory caches (playlists=$evictedPlaylists, guides=$evictedGuides)" }
             return true
         }

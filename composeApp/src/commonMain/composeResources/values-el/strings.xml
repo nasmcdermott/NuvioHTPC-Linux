@@ -1318,6 +1318,10 @@
   <string name="settings_debrid_disconnect_provider">Αποσύνδεση από το %1$s</string>
   <string name="settings_debrid_disconnect">Αποσύνδεση</string>
   <string name="settings_debrid_device_auth_connected">Το %1$s είναι συνδεδεμένο σε αυτή τη συσκευή.</string>
+  <string name="debrid_key_rejected_toast">Το %1$s δεν δέχεται πλέον το αποθηκευμένο κλειδί. Συνδέστε το ξανά στις Ρυθμίσεις.</string>
+  <string name="settings_debrid_key_rejected">Το κλειδί απορρίφθηκε</string>
+  <string name="settings_debrid_device_auth_rejected">Το %1$s δεν δέχεται πλέον αυτή τη σύνδεση, συνήθως επειδή το κλειδί API επαναφέρθηκε στον ιστότοπο του %1$s. Συνδεθείτε ξανά για να διορθωθεί.</string>
+  <string name="settings_debrid_reconnect">Επανασύνδεση</string>
   <string name="settings_debrid_device_auth_starting">Έναρξη ασφαλούς σύνδεσης...</string>
   <string name="settings_debrid_device_auth_instructions">Ανοίξτε τον σύνδεσμο και εισαγάγετε αυτόν τον κωδικό για να εγκρίνετε το Nuvio.</string>
   <string name="settings_debrid_device_auth_code_copied">Ο κωδικός αντιγράφηκε.</string>
@@ -3752,6 +3756,8 @@
   <string name="settings_home_see_more_arrows_description">Άνοιγμα εικονιδίου καταλόγου αντί για άπειρη κύλιση.</string>
   <string name="settings_home_hover_preview">Προεπισκόπηση με αιώρηση</string>
   <string name="settings_home_hover_preview_description">Αφήστε τον δείκτη πάνω σε μια αφίσα για να ανοίξει κάρτα με το backdrop, την περιγραφή και γρήγορες ενέργειες. Διατηρείται ξεχωριστά για κάθε λειτουργία εμφάνισης.</string>
+    <string name="settings_home_hover_preview_trailer">Αναπαραγωγή τρέιλερ στην προεπισκόπηση</string>
+    <string name="settings_home_hover_preview_trailer_description">Μόλις ανοίξει η κάρτα, η εικόνα της παίζει το τρέιλερ του τίτλου, με τον ήχο που έχετε ορίσει για τα τρέιλερ. Μόνο στο Basic.</string>
   <string name="settings_home_smooth_scrolling">Ομαλή κύλιση</string>
   <string name="settings_home_smooth_scrolling_description">Ομαλή κύλιση με τον τροχό του ποντικιού στις λειτουργίες Βασική και Προσαρμοστική.</string>
   <string name="settings_home_wheel_scrolling">Ροδέλα ποντικιού</string>
