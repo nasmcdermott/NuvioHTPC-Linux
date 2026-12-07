@@ -2084,6 +2084,9 @@
   <string name="settings_playback_skip_auto_accept_any_description">Automatycznie pomija też intra i streszczenia na podstawie czasów od społeczności i z API, których dokładność zależy od źródła.</string>
   <string name="settings_playback_skip_auto_accept_outros">Pomijaj też napisy końcowe</string>
   <string name="settings_playback_skip_auto_accept_outros_description">Napisy końcowe są pomijane jak czołówki, z tych samych źródeł. Jeśli nic po nich nie ma, pominięcie kończy odcinek i przechodzi dalej, jak przycisk.</string>
+  <string name="settings_playback_skip_auto_accept_delay">Opóźnienie automatycznego pomijania</string>
+  <string name="settings_playback_skip_auto_accept_delay_description">Jak długo przycisk pomijania jest widoczny, zanim nastąpi automatyczne pominięcie. Zamknięcie przycisku w tym czasie anuluje pominięcie.</string>
+  <string name="settings_playback_skip_auto_accept_delay_value">%1$d s</string>
   <string name="settings_playback_source_scope">Zakres źródeł</string>
   <string name="settings_playback_source_scope_all_addons">Wszystkie dodatki</string>
   <string name="settings_playback_source_scope_all_addons_description">Uwzględnij strumienie ze wszystkich zainstalowanych dodatków.</string>
@@ -2654,6 +2657,14 @@
   <string name="streams_download_folder_sort_library">Kolejność biblioteki</string>
   <string name="streams_download_season_inspecting">Wyszukiwanie pasujących plików odcinków z tego dodatku…</string>
   <string name="streams_download_season_queued">Dodano do kolejki odcinki: %1$d, folder: %2$s</string>
+  <string name="streams_download_season_toast_title">%1$s · Sezon %2$d</string>
+  <string name="streams_download_season_progress">Sprawdzanie odcinka %1$d z %2$d w tym samym wydaniu…</string>
+  <string name="streams_download_season_already_running">Ten sezon jest już wyszukiwany. Poczekaj, aż wyszukiwanie się zakończy.</string>
+  <string name="streams_download_season_queued_of">Dodano do kolejki %1$d z %2$d odcinków w %3$s.</string>
+  <string name="streams_download_season_all_present">Wszystkie odcinki tego sezonu są już w kolejce lub w bibliotece.</string>
+  <string name="streams_download_season_single_release">Ten wiersz to wydanie jednego odcinka, więc nie pochodzą z niego inne odcinki. Na resztę wybierz wiersz z paczką sezonu.</string>
+  <string name="streams_download_season_not_found">Nie znaleziono w tym wydaniu: %1$s.</string>
+  <string name="streams_download_season_already_have">Już w kolejce lub w bibliotece: %1$s.</string>
   <string name="streams_download_season_no_files">W tej paczce nie znaleziono plików odcinków.</string>
   <string name="streams_download_season_not_cached">Ta paczka nie jest w pamięci podręcznej Twojej usługi debrid.</string>
   <string name="streams_download_season_missing_provider">Pobieranie sezonów wymaga TorBox lub Premiumize z włączonym rozwiązywaniem linków.</string>
@@ -2661,6 +2672,7 @@
   <string name="streams_download_season_failed">Nie udało się otworzyć paczki sezonu.</string>
   <string name="streams_download_season_failed_reason">Nie udało się otworzyć paczki sezonu: %1$s</string>
   <string name="streams_inspect_source">Sprawdź zawartość</string>
+  <string name="streams_inspect_needs_link_resolving">Włącz „%1$s” w Ustawienia &gt; Debrid, aby zobaczyć pliki w tym źródle.</string>
   <string name="streams_download_pack_title">Paczka sezonu</string>
   <string name="streams_download_pack_inspecting">Otwieranie tej paczki w Twojej usłudze debrid…</string>
   <string name="streams_download_season_pack_fallback">Nie udało się odczytać zawartości paczki - zamiast tego wyszukiwanie każdego odcinka osobno…</string>
@@ -3374,6 +3386,7 @@
   <string name="plugins_error_enter_valid_url">Wpisz prawidłowy URL wtyczki.</string>
   <string name="plugins_error_install_failed">Nie można zainstalować repozytorium wtyczek</string>
   <string name="plugins_error_provider_not_found">Nie znaleziono dostawcy</string>
+  <string name="plugins_error_repo_needs_https">Repozytoria wtyczek wymagają HTTPS. Zwykłe HTTP działa tylko w sieci domowej.</string>
   <string name="plugins_error_refresh_failed">Nie można odświeżyć repozytorium</string>
   <string name="plugins_error_unavailable_build">Wtyczki nie są dostępne w tej wersji.</string>
   <string name="plugins_group_by_repo_desc">W Strumieniach pokazuj jednego dostawcę na repozytorium zamiast jednego na źródło.</string>
@@ -3702,6 +3715,12 @@
   <string name="settings_home_hero_badge_position_bottom">Na dole tła</string>
   <string name="settings_home_hero_badge_position_top_horizontal">Prawy górny róg, poziomo</string>
   <string name="settings_home_hero_badge_position_top_vertical">Prawy górny róg, pionowo</string>
+  <string name="settings_home_hero_badge_position_top_center">Na górze pośrodku</string>
+  <string name="settings_home_adaptive_source_picker">Wybór źródła</string>
+  <string name="settings_home_adaptive_source_picker_hero">W banerze</string>
+  <string name="settings_home_adaptive_source_picker_hero_description">Otwiera się w obszarze tła obok szczegółów, dopasowany do wysokości banera.</string>
+  <string name="settings_home_adaptive_source_picker_popup">Okno wyskakujące</string>
+  <string name="settings_home_adaptive_source_picker_popup_description">Otwiera się jako okno nad ekranem.</string>
   <string name="settings_home_hero_badge_size">Rozmiar plakietek hero</string>
   <string name="settings_home_hero_badge_size_description">Zmień rozmiary plakietek.</string>
   <string name="settings_home_hero_height">Wysokość hero</string>
@@ -3994,7 +4013,7 @@
   <string name="iptv_settings_section_playback">Odtwarzanie</string>
   <string name="iptv_settings_intro">Nuvio nie zawiera żadnych kanałów. Dodaj dane otrzymane od dostawcy IPTV.</string>
   <string name="iptv_settings_add_playlist">Dodaj playlistę</string>
-  <string name="iptv_settings_add_playlist_description">Logowanie Xtream Codes, portal Stalker lub link M3U.</string>
+    <string name="iptv_settings_add_playlist_description">Logowanie Xtream Codes, portal Stalker, link M3U lub lista kanałów z dodatku.</string>
   <string name="iptv_settings_refresh_interval">Odświeżaj kanały i program</string>
   <string name="iptv_settings_refresh_interval_description">Jak często ponownie pobierać listę kanałów i program telewizyjny. Oba są zachowywane między uruchomieniami.</string>
   <string name="iptv_settings_refresh_every_launch">Przy każdym uruchomieniu</string>
@@ -4009,6 +4028,7 @@
   <string name="iptv_playlist_type_xtream">Xtream</string>
   <string name="iptv_playlist_type_m3u">Link M3U</string>
   <string name="iptv_playlist_type_stalker">Portal Stalker</string>
+    <string name="iptv_playlist_type_addon">Dodatek</string>
   <string name="iptv_playlist_summary_channels">%1$s · kanałów: %2$d</string>
   <string name="iptv_playlist_summary_not_loaded">%1$s · jeszcze nie załadowano</string>
   <string name="iptv_playlist_summary_loading">%1$s · aktualizowanie…</string>
@@ -4040,6 +4060,13 @@
   <string name="iptv_playlist_missing_fields">Uzupełnij serwer, nazwę użytkownika i hasło.</string>
   <string name="iptv_playlist_missing_url">Podaj URL playlisty.</string>
   <string name="iptv_playlist_missing_stalker">Podaj URL portalu i adres MAC, np. 00:1A:79:12:34:56.</string>
+    <string name="iptv_playlist_missing_addon">Wybierz listę kanałów z zainstalowanego dodatku.</string>
+    <string name="iptv_playlist_addon_catalog">Lista kanałów</string>
+    <string name="iptv_playlist_addon_catalog_description">Wybierz listę kanałów telewizji na żywo udostępnianą przez zainstalowany dodatek.</string>
+    <string name="iptv_playlist_addon_all_lists">Wszystkie listy</string>
+    <string name="iptv_playlist_addon_empty">Żaden zainstalowany dodatek nie udostępnia list kanałów telewizji na żywo. Najpierw zainstaluj jakiś w Dodatkach (na przykład Pengu Play lub CNCVerse Bridge).</string>
+    <string name="iptv_playlist_addon_missing">%1$s (dodatek nie jest zainstalowany lub jest wyłączony)</string>
+    <string name="iptv_link_failed">%1$s: dodatek nie zwrócił żadnego odtwarzalnego strumienia.</string>
   <string name="iptv_test_ok_channels">Połączono. Znaleziono kanałów: %1$d.</string>
   <string name="iptv_test_ok_account">Połączono. Konto %1$s, maks. połączeń: %2$d.</string>
   <string name="iptv_test_ok_account_expires">Połączono. Konto %1$s, maks. połączeń: %2$d, wygasa %3$s.</string>
@@ -4070,6 +4097,18 @@
   <string name="iptv_proxy_password">Hasło proxy</string>
   <string name="iptv_channel_picker_filter">Filtruj kanały</string>
   <string name="iptv_category_other">Inne</string>
+  <string name="iptv_hide_channel">Ukryj ten kanał</string>
+  <string name="iptv_hide_group">Ukryj grupę „%1$s”</string>
+  <string name="iptv_hidden_title">Ukryte grupy i kanały</string>
+  <string name="iptv_hidden_description">Ukryj grupy takie jak Adult czy XXX oraz pojedyncze kanały w całej Telewizji na żywo: na listach, w widokach, przewodniku, wyszukiwaniu i przy przełączaniu kanałów. Działa dla każdego typu playlisty; odświeżenie ich nie przywraca.</string>
+  <string name="iptv_hidden_summary">Ukryte teraz: %1$d grup, %2$d kanałów.</string>
+  <string name="iptv_hidden_filter">Znajdź grupę</string>
+  <string name="iptv_hidden_groups">Grupy (wyłącz, aby ukryć)</string>
+  <string name="iptv_hidden_channels">Ukryte kanały (włącz, aby znów pokazać)</string>
+  <string name="iptv_hidden_group_channels">%1$d kanałów</string>
+  <string name="iptv_hidden_group_gone">Nie ma jej już na playliście</string>
+  <string name="iptv_hidden_loading">Wczytywanie listy kanałów…</string>
+  <string name="iptv_hidden_playlist">Playlista</string>
   <string name="iptv_category_favourites">Ulubione</string>
   <string name="iptv_category_recent">Ostatnio oglądane</string>
   <string name="iptv_category_all">Wszystkie kanały</string>
@@ -4077,7 +4116,7 @@
   <string name="iptv_tab_loading">Ładowanie kanałów…</string>
   <string name="iptv_tab_retry">Spróbuj ponownie</string>
   <string name="iptv_tab_open_settings">Ustawienia telewizji na żywo</string>
-  <string name="iptv_tab_empty_no_playlist">Brak jeszcze playlisty telewizji na żywo. Dodaj ją w ustawieniach telewizji na żywo: logowanie Xtream Codes, portal Stalker lub link M3U.</string>
+    <string name="iptv_tab_empty_no_playlist">Brak jeszcze playlisty telewizji na żywo. Dodaj ją w ustawieniach telewizji na żywo: logowanie Xtream Codes, portal Stalker, link M3U lub lista kanałów z dodatku.</string>
   <string name="iptv_tab_refresh">Odśwież kanały i przewodnik</string>
   <string name="iptv_tab_next">Następnie %1$s  %2$s</string>
   <string name="iptv_tab_favourite_add">Dodaj do ulubionych</string>
@@ -5333,4 +5372,21 @@
         <item quantity="many">Za %1$d minut</item>
         <item quantity="other">Za %1$d minuty</item>
     </plurals>
+    <string name="settings_screensaver_section_showcase">Showcase</string>
+    <string name="settings_showcase_enable">Odtwarzaj zwiastuny w bezczynności</string>
+    <string name="settings_showcase_enable_description">Po czasie bezczynności ustawionym niżej Nuvio odtwarza zwiastuny na pełnym ekranie zamiast go przyciemniać – dla telewizora, który został włączony. Dowolny klawisz lub ruch myszy kończy pokaz; OK otwiera tytuł.</string>
+    <string name="settings_showcase_idle_time">Bezczynność przed Showcase</string>
+    <string name="settings_showcase_idle_time_description">Jak długo Nuvio czeka bez działania podczas przeglądania. Nigdy, gdy otwarty jest odtwarzacz.</string>
+    <string name="settings_showcase_source">Zwiastuny z</string>
+    <string name="settings_showcase_source_description">Popularne filmy i seriale albo jeden z Twoich wierszy na stronie głównej.</string>
+    <string name="settings_showcase_source_trending">Popularne</string>
+    <string name="settings_showcase_sound">Dźwięk zwiastunów</string>
+    <string name="settings_showcase_sound_description">Wyłączone odtwarza zwiastuny bez dźwięku.</string>
+    <string name="settings_showcase_start">Uruchom Showcase teraz</string>
+    <string name="settings_showcase_start_description">Odtwarza zwiastuny, dopóki nie naciśniesz klawisza lub nie poruszysz myszą. Także w menu zasobnika.</string>
+    <string name="settings_showcase_start_action">Uruchom</string>
+    <string name="showcase_hint">OK otwiera tytuł · inny klawisz kończy</string>
+    <string name="showcase_no_trailers">Showcase zakończony: żaden zwiastun się nie odtworzył</string>
+    <string name="shortcut_app_start_showcase">Uruchom Showcase</string>
+    <string name="tray_start_showcase">Uruchom Showcase</string>
 </resources>

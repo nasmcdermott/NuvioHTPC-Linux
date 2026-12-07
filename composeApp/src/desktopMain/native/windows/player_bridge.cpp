@@ -1063,9 +1063,10 @@ struct AutoCropBars {
 // bgr0/rgb0-style formats, 8 for rgba64). Each edge is walked inwards until a row/column has
 // more than a couple of bright samples (logos and noise are tolerated). Bars are made symmetric
 // (only what both sides agree on is trimmed) and hairlines are dropped. Returns false when the
-// frame cannot be judged, e.g. a fade to black.
+// frame cannot be judged, e.g. a fade to black. raw gets the same bars before hairlines are
+// dropped, so a strip of bar only a few rows tall can still be told from picture.
 static bool detectAutoCropBars(const uint8_t *data, int64_t width, int64_t height, int64_t stride,
-                               int bytesPerPixel, AutoCropBars &out) {
+                               int bytesPerPixel, AutoCropBars &out, AutoCropBars &raw) {
     constexpr int threshold = 16;  // 0-255; at or below counts as black
     constexpr int samples = 64;    // probes per row/column, across the middle 90% of the other axis
     constexpr int stray = 2;       // bright probes tolerated per row/column
@@ -1114,6 +1115,8 @@ static bool detectAutoCropBars(const uint8_t *data, int64_t width, int64_t heigh
 
     double vertical = std::min((double)top / height, (double)(height - bottom) / height);
     double horizontal = std::min((double)left / width, (double)(width - right) / width);
+    raw.top = raw.bottom = vertical;
+    raw.left = raw.right = horizontal;
     if (vertical < minimumBar) vertical = 0.0;
     if (horizontal < minimumBar) horizontal = 0.0;
     out.top = out.bottom = vertical;
@@ -3188,12 +3191,23 @@ public:
     void setResizeMode(int mode) {
         // Runs on the mpv call thread, which also owns the auto crop state.
         if (mode == 3 || mode == 4) {
-            // Zoom's fill, applied to the frame once video-crop has trimmed its bars.
+            // Mode 3 starts as Fit; updateAutoCropPanscan() raises panscan once video-crop has
+            // trimmed the bars, and only as far as this window needs to hide what is left of them.
+            // Mode 4 (hero trailers) always fills its region.
             setStringProperty("keepaspect", "yes");
-            setStringProperty("panscan", "1.0");
             setStringProperty("video-unscaled", "no");
             // Mode 4 is the hero trailer's: same crop, decided in about two seconds.
-            autoCropQuick = mode == 4;
+            const bool quick = mode == 4;
+            const bool wasQuick = autoCropQuick.exchange(quick);
+            if (autoCropEnabled.load()) {
+                // Already cropping: asking for Auto Crop again keeps the zoom it has (resetting
+                // panscan here flashed the bars until the next re-fit); only a change between the
+                // main player's and the trailer's rule re-fits now.
+                if (wasQuick != quick) updateAutoCropPanscan();
+                return;
+            }
+            setStringProperty("panscan", quick ? "1.0" : "0.0");
+            autoCropPanscan = quick ? 1.0 : 0.0;
             if (!autoCropEnabled.exchange(true)) {
                 resetAutoCropState();
                 autoCropNextCheckAt = std::chrono::steady_clock::now() + std::chrono::milliseconds(autoCropQuick ? 0 : 500);
@@ -3229,13 +3243,98 @@ public:
 
     // Event thread: queues a check once one is due. Cheap enough for every loop tick.
     void scheduleAutoCropIfDue() {
-        if (!autoCropEnabled.load() || autoCropCheckQueued.load()) return;
+        if (!autoCropEnabled.load()) return;
+        scheduleAutoCropPanscan();
+        if (autoCropCheckQueued.load()) return;
         if (std::chrono::steady_clock::now() < autoCropNextCheckAt.load()) return;
         autoCropCheckQueued = true;
         postMpvCall([this]() {
             runAutoCropCheck();
             autoCropCheckQueued = false;
         });
+    }
+
+    // Event thread: re-checks the window against the cropped picture a few times a second, so
+    // resizing the window or toggling fullscreen re-fits it without waiting for a frame grab.
+    void scheduleAutoCropPanscan() {
+        if (autoCropPanscanQueued.load()) return;
+        const auto now = std::chrono::steady_clock::now();
+        if (now < autoCropPanscanNextAt.load()) return;
+        autoCropPanscanNextAt = now + std::chrono::milliseconds(250);
+        autoCropPanscanQueued = true;
+        postMpvCall([this]() {
+            updateAutoCropPanscan();
+            autoCropPanscanQueued = false;
+        });
+    }
+
+    // mpv call thread. video-crop has already removed the bars; this decides how far to zoom the
+    // cropped picture into the window.
+    //  - window at least as wide as the picture (e.g. 21:9 screen, 2:1 film): Fit. Nothing is cut
+    //    and no bar is left above or below the picture.
+    //  - window narrower than the picture (e.g. 16:9 screen, 2:1 film): Fit would leave bars
+    //    above and below, so zoom until they are gone (panscan=1), which trims the sides.
+    // Mode 4 (hero trailers) always fills (panscan=1).
+    //
+    // The crop keeps a strip of each bar (kAutoCropEdgeStrip, see applyAutoCropBars), which Fit
+    // or Fill alone would show as a thin black line along the picture's edge. video-zoom then
+    // scales the cropped frame so the picture itself is placed as Fit or Fill would place it if
+    // the crop were flush, which pushes the strips just off screen.
+    void updateAutoCropPanscan() {
+        if (!autoCropEnabled.load()) return;
+        const bool quick = autoCropQuick.load();
+        double target = quick ? 1.0 : 0.0;
+        double zoom = 0.0;
+        // Read even with no crop applied: the log line below names the window either way.
+        const double windowWidth = doubleProperty("osd-width", 0.0);
+        const double windowHeight = doubleProperty("osd-height", 0.0);
+        if (!autoCropAppliedCrop.empty()) {
+            const double frameWidth = doubleProperty("video-params/dw", 0.0);
+            const double frameHeight = doubleProperty("video-params/dh", 0.0);
+            if (frameWidth <= 0.0 || frameHeight <= 0.0 || windowWidth <= 0.0 || windowHeight <= 0.0) return;
+            const double pictureWidth = frameWidth * (1.0 - autoCropAppliedBars.left - autoCropAppliedBars.right);
+            const double pictureHeight = frameHeight * (1.0 - autoCropAppliedBars.top - autoCropAppliedBars.bottom);
+            const double cropWidth = frameWidth * (1.0 - autoCropAppliedTrim.left - autoCropAppliedTrim.right);
+            const double cropHeight = frameHeight * (1.0 - autoCropAppliedTrim.top - autoCropAppliedTrim.bottom);
+            if (pictureWidth <= 0.0 || pictureHeight <= 0.0 || cropWidth <= 0.0 || cropHeight <= 0.0) return;
+            if (!quick) {
+                const double pictureAspect = pictureWidth / pictureHeight;
+                const double windowAspect = windowWidth / windowHeight;
+                target = windowAspect < pictureAspect * (1.0 + kAutoCropFillTolerance) ? 1.0 : 0.0;
+            }
+            // panscan is 0 (fit) or 1 (fill), so mpv's scale of the cropped frame is known.
+            const bool fill = target >= 1.0;
+            const auto scaleOf = [&](double width, double height) {
+                const double x = windowWidth / width, y = windowHeight / height;
+                return fill ? std::max(x, y) : std::min(x, y);
+            };
+            const double mpvScale = scaleOf(cropWidth, cropHeight);
+            const double wanted = scaleOf(pictureWidth, pictureHeight);
+            if (mpvScale > 0.0 && wanted > mpvScale) zoom = std::log2(wanted / mpvScale);
+        }
+        const bool panscanChanged = std::fabs(target - autoCropPanscan) >= 0.005;
+        const bool zoomChanged = std::fabs(zoom - autoCropZoom) >= 0.0005;
+        if (!panscanChanged && !zoomChanged) return;
+        // A new video-crop only reaches the screen at the next video reconfig (~100 ms later).
+        // Zooming out before then shows the old, still-cropped frame un-zoomed - a flash of
+        // bars when an IMAX scene zooms out on a 16:9 screen - so it waits for the reconfig
+        // (onAutoCropVideoReconfig). Zooming in early is harmless: it only happens sooner.
+        const bool lowering = (panscanChanged && target < autoCropPanscan) || (zoomChanged && zoom < autoCropZoom);
+        if (lowering && std::chrono::steady_clock::now() < autoCropPanscanHoldUntil) return;
+        char text[48];
+        if (panscanChanged) {
+            autoCropPanscan = target;
+            std::snprintf(text, sizeof(text), "%.3f", target);
+            setStringProperty("panscan", text);
+        }
+        if (zoomChanged) {
+            autoCropZoom = zoom;
+            std::snprintf(text, sizeof(text), "%.4f", zoom);
+            setStringProperty("video-zoom", text);
+        }
+        std::snprintf(text, sizeof(text), "panscan=%.3f video-zoom=%.4f", autoCropPanscan, autoCropZoom);
+        nuvioMpvLogAppend(std::string("[nuvio] auto crop: ") + text + " (window " +
+            std::to_string((int64_t)std::llround(windowWidth)) + "x" + std::to_string((int64_t)std::llround(windowHeight)) + ")\n");
     }
 
     // Event thread: a new file starts learning from scratch (video-crop is a global option, so a
@@ -3264,7 +3363,13 @@ public:
     void onAutoCropVideoReconfig() {
         if (!autoCropEnabled.load()) return;
         postMpvCall([this]() {
-            if (!autoCropEnabled.load() || autoCropAppliedCrop.empty()) return;
+            if (!autoCropEnabled.load()) return;
+            // The crop just set is on screen now: panscan may follow it down (see updateAutoCropPanscan).
+            if (autoCropPanscanHoldUntil != std::chrono::steady_clock::time_point{}) {
+                autoCropPanscanHoldUntil = std::chrono::steady_clock::time_point{};
+                updateAutoCropPanscan();
+            }
+            if (autoCropAppliedCrop.empty()) return;
             const int64_t frameWidth = int64Property("video-out-params/w", 0);
             const int64_t frameHeight = int64Property("video-out-params/h", 0);
             if (frameWidth <= 0 || frameHeight <= 0) return;
@@ -3280,6 +3385,21 @@ public:
     void resetAutoCropState() {
         autoCropHistory.clear();
         autoCropAppliedBars = AutoCropBars{};
+        autoCropAppliedTrim = AutoCropBars{};
+        autoCropPanscanHoldUntil = std::chrono::steady_clock::time_point{};
+        autoCropTrustedShapes.clear();
+        autoCropOpenSuspect = false;
+        autoCropReopenPending = false;
+        // The crop goes (below), so its zoom goes too: a new file (replaceSource) or a mode change
+        // must not start zoomed in for the previous file's bars. The trailer's rule always fills.
+        if (autoCropZoom != 0.0) {
+            autoCropZoom = 0.0;
+            setStringProperty("video-zoom", "0");
+        }
+        if (autoCropEnabled.load() && !autoCropQuick.load() && autoCropPanscan != 0.0) {
+            autoCropPanscan = 0.0;
+            setStringProperty("panscan", "0.0");
+        }
         autoCropLearnChecks = 0;
         autoCropAttempts = 0;
         autoCropLocked = false;
@@ -3306,7 +3426,7 @@ public:
     }
 
     // Grabs the current video frame (no OSD/subtitles, after filters) and measures its bars.
-    bool captureAutoCropBars(AutoCropBars &out, int64_t &grabWidth, int64_t &grabHeight) {
+    bool captureAutoCropBars(AutoCropBars &out, AutoCropBars &raw, int64_t &grabWidth, int64_t &grabHeight) {
         mpv_handle *handle = nullptr;
         {
             std::lock_guard<std::mutex> lock(mpvMutex);
@@ -3353,7 +3473,7 @@ public:
             : (format == "bgr0" || format == "bgra" || format == "rgb0" || format == "rgba") ? 4 : 0;
         bool judged = false;
         if (bytesPerPixel > 0) {
-            judged = detectAutoCropBars(data, width, height, stride, bytesPerPixel, out);
+            judged = detectAutoCropBars(data, width, height, stride, bytesPerPixel, out, raw);
         } else {
             nuvioMpvLogAppend("[nuvio] auto crop: unsupported screenshot format \"" + format + "\"\n");
         }
@@ -3377,8 +3497,14 @@ public:
         // while a dark or black frame can't tighten anything.
         const bool loosenOnly = autoCropLocked && !autoCropVariableAspect;
         const bool quick = autoCropQuick.load();
+        // Variable-aspect films are checked every second, so a return to a shape already trusted
+        // (two agreeing grabs, see below) takes about two seconds.
         autoCropNextCheckAt = now + (loosenOnly ? std::chrono::milliseconds(30000)
-            : quick ? kAutoCropQuickInterval : std::chrono::milliseconds(3000));
+            : quick ? kAutoCropQuickInterval
+            : autoCropVariableAspect ? kAutoCropVariableInterval : std::chrono::milliseconds(3000));
+        // The re-measure after zooming out for an IMAX scene: a dark or unjudgeable grab tries again in a
+        // second rather than leaving the opened-up crop on screen for the locked film's 30 s.
+        if (autoCropReopenPending) autoCropNextCheckAt = now + kAutoCropVariableInterval;
         if (flagProperty("pause", false) || flagProperty("seeking", false)) {
             autoCropNextCheckAt = now + (quick ? kAutoCropQuickInterval : std::chrono::milliseconds(1000));
             return;
@@ -3395,10 +3521,38 @@ public:
             nuvioMpvLogAppend("[nuvio] auto crop: too few usable frames, locked as applied\n");
             return;
         }
-        AutoCropBars measured;
+        AutoCropBars measured, raw;
         int64_t grabWidth = 0, grabHeight = 0;
-        if (!captureAutoCropBars(measured, grabWidth, grabHeight)) return; // unjudgeable frame: keep whatever is applied
-        const AutoCropBars bars = autoCropBarsOfFullFrame(measured, grabWidth, grabHeight);
+        if (!captureAutoCropBars(measured, raw, grabWidth, grabHeight)) return; // unjudgeable frame: keep whatever is applied
+        bool openedUpTopBottom = false, openedUpSides = false;
+        const AutoCropBars bars = autoCropBarsOfFullFrame(measured, raw, grabWidth, grabHeight,
+            openedUpTopBottom, openedUpSides);
+        if (openedUpTopBottom || openedUpSides) {
+            // Picture has filled the strip of bar left inside the crop: the frame opened up past
+            // what is cropped (an IMAX scene), and a cropped grab can't say how far. The strip is
+            // only a few rows, so one frame of compression ringing can look the same: a second
+            // grab a moment later has to agree before anything changes.
+            if (!autoCropOpenSuspect) {
+                autoCropOpenSuspect = true;
+                autoCropNextCheckAt = now + std::chrono::milliseconds(250);
+                return;
+            }
+            autoCropOpenSuspect = false;
+            // Zoom out on that axis now; the next grab sees the whole frame and measures the new
+            // bars (see autoCropReopenPending for what it decides).
+            AutoCropBars opened = autoCropAppliedBars;
+            if (openedUpTopBottom) opened.top = opened.bottom = 0.0;
+            if (openedUpSides) opened.left = opened.right = 0.0;
+            nuvioMpvLogAppend(std::string("[nuvio] auto crop: picture opened up past the crop (") +
+                (openedUpTopBottom && openedUpSides ? "all edges" : openedUpTopBottom ? "top/bottom" : "sides") +
+                "), zooming out to re-measure\n");
+            autoCropReopenPending = !autoCropVariableAspect;
+            autoCropReopenFrom = autoCropAppliedBars;
+            applyAutoCropBars(opened);
+            autoCropNextCheckAt = now + std::chrono::milliseconds(500);
+            return;
+        }
+        autoCropOpenSuspect = false;
         const double frameAspect = frameWidth / frameHeight;
         const double visibleWidth = 1.0 - bars.left - bars.right;
         const double visibleHeight = 1.0 - bars.top - bars.bottom;
@@ -3409,7 +3563,34 @@ public:
                 " ignored as a dark scene (picture " + std::to_string(visibleAspect) + ":1)\n");
             return;
         }
-        if (loosenOnly) {
+        if (autoCropReopenPending) {
+            // The first whole-frame grab after the picture opened up past the crop. A clearly
+            // taller picture (an IMAX scene) makes the film variable-aspect: checked every second
+            // from now on. Bars within a couple of percent of the old crop mean that crop was a
+            // few rows too tight: it is loosened to what this grab shows and the film keeps its
+            // lock, instead of paying for a grab a second for the rest of it.
+            autoCropReopenPending = false;
+            const AutoCropBars &from = autoCropReopenFrom;
+            if (bars.top + 0.02 < from.top || bars.left + 0.02 < from.left) {
+                autoCropVariableAspect = true;
+                autoCropLocked = false;
+                // loosenOnly and the next check's time were decided for the locked film above.
+                autoCropNextCheckAt = now + kAutoCropVariableInterval;
+                nuvioMpvLogAppend("[nuvio] auto crop: variable aspect ratio (picture " +
+                    std::to_string(visibleAspect) + ":1 past the crop), checking continuously\n");
+            } else {
+                AutoCropBars loosened = from;
+                loosened.top = loosened.bottom = std::min(from.top, bars.top);
+                loosened.left = loosened.right = std::min(from.left, bars.left);
+                nuvioMpvLogAppend("[nuvio] auto crop: crop was slightly tight, loosened to top/bottom " +
+                    std::to_string(loosened.top * 100.0) + "% sides " + std::to_string(loosened.left * 100.0) + "%\n");
+                autoCropHistory.clear();
+                autoCropHistory.push_back({now, loosened});
+                applyAutoCropBars(loosened);
+                return;
+            }
+        }
+        if (loosenOnly && !autoCropVariableAspect) {
             // A clear margin, so a frame that differs by a row or two doesn't nudge the crop.
             if (bars.top + 0.01 < autoCropAppliedBars.top || bars.left + 0.01 < autoCropAppliedBars.left) {
                 AutoCropBars loosened = autoCropAppliedBars;
@@ -3437,12 +3618,70 @@ public:
 
         nuvioMpvLogAppend("[nuvio] auto crop: check " + std::to_string(autoCropAttempts) +
             " bars top/bottom " + std::to_string(bars.top * 100.0) + "% sides " +
-            std::to_string(bars.left * 100.0) + "% (picture " + std::to_string(visibleAspect) + ":1)\n");
+            std::to_string(bars.left * 100.0) + "% (picture " + std::to_string(visibleAspect) + ":1" +
+            (autoCropKnownShape(bars, frameAspect) ? "" : ", unusual shape") + ")\n");
         autoCropHistory.push_back({now, bars});
+        // A logo or intro shown full frame before the film (0% bars) would otherwise stay in the
+        // history and, through the smallest-bars rule below, hold the crop at nothing for the
+        // whole film. When the latest kAutoCropStableSamples checks agree with each other on bars
+        // clearly larger than anything older, the picture has settled into a new shape: the older
+        // samples belong to something else and are forgotten. Bars shrinking (a taller picture
+        // appearing) never does this, so the protection for opening-up scenes stays. Bars are
+        // symmetric, so top/left stand for all four edges.
+        // Only for the opening: the samples forgotten must all come from the first
+        // kAutoCropOpeningWindow of learning, and the new shape must be a usual film shape.
+        // Otherwise a long dark scene in a 16:9 show (four agreeing checks of dark edges) would
+        // throw away the full-frame samples that keep it uncropped.
+        if (!autoCropVariableAspect && autoCropHistory.size() > kAutoCropStableSamples &&
+            autoCropHistory[autoCropHistory.size() - kAutoCropStableSamples - 1].at - autoCropHistory.front().at <=
+                kAutoCropOpeningWindow &&
+            autoCropKnownShape(bars, frameAspect)) {
+            const size_t firstRecent = autoCropHistory.size() - kAutoCropStableSamples;
+            double recentTopMin = 1.0, recentTopMax = 0.0, recentLeftMin = 1.0, recentLeftMax = 0.0;
+            double olderTopMin = 1.0, olderLeftMin = 1.0;
+            for (size_t i = 0; i < autoCropHistory.size(); ++i) {
+                const AutoCropBars &b = autoCropHistory[i].bars;
+                if (i >= firstRecent) {
+                    recentTopMin = std::min(recentTopMin, b.top);
+                    recentTopMax = std::max(recentTopMax, b.top);
+                    recentLeftMin = std::min(recentLeftMin, b.left);
+                    recentLeftMax = std::max(recentLeftMax, b.left);
+                } else {
+                    olderTopMin = std::min(olderTopMin, b.top);
+                    olderLeftMin = std::min(olderLeftMin, b.left);
+                }
+            }
+            const bool settled = recentTopMax - recentTopMin <= kAutoCropQuickTolerance &&
+                recentLeftMax - recentLeftMin <= kAutoCropQuickTolerance;
+            const bool larger = recentTopMin > olderTopMin + 0.01 || recentLeftMin > olderLeftMin + 0.01;
+            if (settled && larger) {
+                nuvioMpvLogAppend("[nuvio] auto crop: picture settled on larger bars, forgetting " +
+                    std::to_string(firstRecent) + " earlier check(s)\n");
+                autoCropHistory.erase(autoCropHistory.begin(),
+                    autoCropHistory.begin() + (std::ptrdiff_t)firstRecent);
+            }
+        }
         // Learning keeps every sample; continuous checking trusts only the last few seconds.
         if (autoCropVariableAspect) {
             while (!autoCropHistory.empty() && now - autoCropHistory.front().at > std::chrono::seconds(8)) {
                 autoCropHistory.pop_front();
+            }
+            // Back to a shape this film has already held (the 2.39 scenes between IMAX ones):
+            // two agreeing grabs are enough to zoom back in, instead of five seconds of history.
+            // Only zooming in goes through here; zooming out is never held back anyway.
+            if (autoCropHistory.size() >= 2) {
+                const AutoCropBars &previous = autoCropHistory[autoCropHistory.size() - 2].bars;
+                for (const AutoCropBars &shape : autoCropTrustedShapes) {
+                    const bool zoomsIn = shape.top > autoCropAppliedBars.top + kAutoCropSameShape ||
+                        shape.left > autoCropAppliedBars.left + kAutoCropSameShape;
+                    if (!zoomsIn || !autoCropSameShape(bars, shape) || !autoCropSameShape(previous, shape)) continue;
+                    nuvioMpvLogAppend("[nuvio] auto crop: back to a shape seen before (picture " +
+                        std::to_string(autoCropPictureAspect(shape, frameAspect)) + ":1), zooming in\n");
+                    // Older samples (the taller scene) would otherwise pull the crop straight back out.
+                    autoCropHistory.erase(autoCropHistory.begin(), autoCropHistory.end() - 2);
+                    applyAutoCropBars(shape);
+                    return;
+                }
             }
         }
         // The smallest bars seen are the safe estimate: bright pixels prove picture is there,
@@ -3454,8 +3693,13 @@ public:
             smallest.left = std::min(smallest.left, sample.bars.left);
             smallest.right = std::min(smallest.right, sample.bars.right);
         }
-        bool ready = autoCropHistory.size() >= 3 &&
-            now - autoCropHistory.front().at >= std::chrono::seconds(5);
+        // A film shape (see kAutoCropKnownRatios) is trusted after three samples over five
+        // seconds; anything else is more likely a scene that happens to be dark at the edges, so
+        // it needs twice the samples over seven seconds (variable-aspect history only keeps eight).
+        const bool knownTarget = autoCropKnownShape(smallest, frameAspect);
+        bool ready = knownTarget
+            ? autoCropHistory.size() >= 3 && now - autoCropHistory.front().at >= std::chrono::seconds(5)
+            : autoCropHistory.size() >= 6 && now - autoCropHistory.front().at >= std::chrono::seconds(7);
         if (quick && !autoCropVariableAspect) {
             // Upstream's trailer rule (e22baecec): the last four samples agree to within 1.5% of
             // the frame, and the crop is the smallest of those four. A trailer is two minutes
@@ -3478,6 +3722,8 @@ public:
             // Not settled: the newest sample may still zoom out (the block below never zooms in).
             if (!ready) smallest = autoCropHistory.back().bars;
         }
+        // The trailer rule above may have replaced smallest: judge the shape actually applied.
+        const bool knownApplied = autoCropKnownShape(smallest, frameAspect);
         AutoCropBars target = smallest;
         if (!ready) {
             // Too little history to zoom in yet, but zooming out is always allowed.
@@ -3494,29 +3740,79 @@ public:
                 std::to_string(smallest.top * 100.0) + "% sides " + std::to_string(smallest.left * 100.0) +
                 "%, frame checks stopped\n");
         }
+        // A film shape that passed the full wait becomes one the fast path above can return to.
+        if (ready && knownApplied && (target.top > 0.0 || target.left > 0.0)) rememberAutoCropShape(target, frameAspect);
         applyAutoCropBars(target);
+    }
+
+    // Common film shapes. A picture within kAutoCropRatioTolerance of one of these, or the full
+    // frame, is a known shape; see where ready is decided in runAutoCropCheck.
+    static constexpr double kAutoCropKnownRatios[] = {
+        2.76, 2.55, 2.40, 2.35, 2.20, 2.00, 1.90, 1.85, 16.0 / 9.0, 1.66, 1.50, 1.43, 1.37, 4.0 / 3.0, 1.25,
+    };
+    static constexpr double kAutoCropRatioTolerance = 0.015;
+
+    static double autoCropPictureAspect(const AutoCropBars &bars, double frameAspect) {
+        const double height = 1.0 - bars.top - bars.bottom;
+        return height > 0.0 ? frameAspect * (1.0 - bars.left - bars.right) / height : 0.0;
+    }
+
+    static bool autoCropKnownShape(const AutoCropBars &bars, double frameAspect) {
+        if (bars.top <= 0.0 && bars.left <= 0.0) return true;
+        const double aspect = autoCropPictureAspect(bars, frameAspect);
+        for (double ratio : kAutoCropKnownRatios) {
+            if (std::fabs(aspect / ratio - 1.0) <= kAutoCropRatioTolerance) return true;
+        }
+        return false;
+    }
+
+    static bool autoCropSameShape(const AutoCropBars &a, const AutoCropBars &b) {
+        return std::fabs(a.top - b.top) <= kAutoCropSameShape && std::fabs(a.left - b.left) <= kAutoCropSameShape;
+    }
+
+    void rememberAutoCropShape(const AutoCropBars &shape, double frameAspect) {
+        for (const AutoCropBars &known : autoCropTrustedShapes) {
+            if (autoCropSameShape(known, shape)) return;
+        }
+        if (autoCropTrustedShapes.size() >= 6) autoCropTrustedShapes.erase(autoCropTrustedShapes.begin());
+        autoCropTrustedShapes.push_back(shape);
+        nuvioMpvLogAppend("[nuvio] auto crop: trusting picture " +
+            std::to_string(autoCropPictureAspect(shape, frameAspect)) + ":1 for quick returns\n");
     }
 
     // Trims the bars off the frame itself with video-crop; panscan=1 then fills the window with
     // what is left, exactly as Zoom does with a frame that never had bars. Cropping (rather than
     // video-zoom) keeps the video rectangle on screen, which is what subtitles are placed in,
     // and lets mpv re-fit on window resizes by itself.
+    //
+    // screenshot-raw returns the frame after video-crop, so a crop flush with the picture would
+    // leave no way to see it open up (an IMAX scene). kAutoCropEdgeStrip of each bar is therefore
+    // left inside the crop: it is black while the bars are there, and picture appearing in it is
+    // what autoCropBarsOfFullFrame reports as opened up. On screen it would be a thin black line
+    // along the picture (Fill on a window narrower than the picture, Fit on a wider one);
+    // updateAutoCropPanscan's video-zoom pushes it just off screen.
     void applyAutoCropBars(const AutoCropBars &bars) {
         const int64_t frameWidth = int64Property("video-out-params/w", int64Property("video-params/w", 0));
         const int64_t frameHeight = int64Property("video-out-params/h", int64Property("video-params/h", 0));
         if (frameWidth <= 0 || frameHeight <= 0) return;
-        const int64_t x = (int64_t)std::llround(frameWidth * bars.left);
-        const int64_t y = (int64_t)std::llround(frameHeight * bars.top);
+        AutoCropBars trim;
+        trim.top = trim.bottom = std::max(0.0, bars.top - kAutoCropEdgeStrip);
+        trim.left = trim.right = std::max(0.0, bars.left - kAutoCropEdgeStrip);
+        const int64_t x = (int64_t)std::llround(frameWidth * trim.left);
+        const int64_t y = (int64_t)std::llround(frameHeight * trim.top);
         const int64_t width = frameWidth - 2 * x;
         const int64_t height = frameHeight - 2 * y;
         if (width <= 0 || height <= 0) return;
         const std::string crop = (x == 0 && y == 0) ? std::string()
             : std::to_string(width) + "x" + std::to_string(height) + "+" + std::to_string(x) + "+" + std::to_string(y);
         autoCropAppliedBars = bars;
+        autoCropAppliedTrim = trim;
         if (crop == autoCropAppliedCrop) return;
         autoCropAppliedCrop = crop;
         autoCropAppliedFrameWidth = frameWidth;
         autoCropAppliedFrameHeight = frameHeight;
+        // Until the reconfig that puts this crop on screen; the timeout covers one that never comes.
+        autoCropPanscanHoldUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(1000);
         setAutoCropProperty(crop);
         nuvioMpvLogAppend("[nuvio] auto crop: video-crop=" + (crop.empty() ? std::string("none") : crop) +
             " for bars top/bottom " + std::to_string(bars.top * 100.0) + "% sides " +
@@ -3539,22 +3835,34 @@ public:
     // Bars measured on a grab, as fractions of the full frame. Whether screenshot-raw returns
     // the frame before or after video-crop isn't something to rely on, so it is told apart by
     // size: a grab the size of the applied crop shows only what is left, and its bars are added
-    // to the ones already trimmed.
-    AutoCropBars autoCropBarsOfFullFrame(const AutoCropBars &measured, int64_t grabWidth, int64_t grabHeight) {
+    // to the ones already trimmed. In a cropped grab the strip of bar left inside the crop (see
+    // applyAutoCropBars) is too thin to count as a bar, so it reads as no bar and maps back to the
+    // applied bars; when picture fills it instead, the axis is reported as opened up.
+    AutoCropBars autoCropBarsOfFullFrame(const AutoCropBars &measured, const AutoCropBars &raw,
+                                         int64_t grabWidth, int64_t grabHeight,
+                                         bool &openedUpTopBottom, bool &openedUpSides) {
+        openedUpTopBottom = openedUpSides = false;
         if (autoCropAppliedCrop.empty() || autoCropAppliedFrameWidth <= 0 || autoCropAppliedFrameHeight <= 0) {
             return measured;
         }
-        const double croppedWidth = autoCropAppliedFrameWidth * (1.0 - 2.0 * autoCropAppliedBars.left);
-        const double croppedHeight = autoCropAppliedFrameHeight * (1.0 - 2.0 * autoCropAppliedBars.top);
+        const AutoCropBars &trim = autoCropAppliedTrim;
+        const double croppedWidth = autoCropAppliedFrameWidth * (1.0 - 2.0 * trim.left);
+        const double croppedHeight = autoCropAppliedFrameHeight * (1.0 - 2.0 * trim.top);
         const bool grabIsCropped = std::llabs(grabWidth - (int64_t)std::llround(croppedWidth)) <= 2 &&
             std::llabs(grabHeight - (int64_t)std::llround(croppedHeight)) <= 2 &&
             (grabWidth != autoCropAppliedFrameWidth || grabHeight != autoCropAppliedFrameHeight);
         if (!grabIsCropped) return measured;
-        const double keptHeight = 1.0 - 2.0 * autoCropAppliedBars.top;
-        const double keptWidth = 1.0 - 2.0 * autoCropAppliedBars.left;
+        const double keptHeight = 1.0 - 2.0 * trim.top;
+        const double keptWidth = 1.0 - 2.0 * trim.left;
+        // Each strip is about kAutoCropEdgeStrip of the frame; under half of it still black means
+        // picture has moved into it.
+        const double stripTop = autoCropAppliedBars.top - trim.top;
+        const double stripLeft = autoCropAppliedBars.left - trim.left;
+        if (trim.top > 0.0 && raw.top * keptHeight < stripTop * 0.5) openedUpTopBottom = true;
+        if (trim.left > 0.0 && raw.left * keptWidth < stripLeft * 0.5) openedUpSides = true;
         AutoCropBars full;
-        full.top = full.bottom = autoCropAppliedBars.top + measured.top * keptHeight;
-        full.left = full.right = autoCropAppliedBars.left + measured.left * keptWidth;
+        full.top = full.bottom = trim.top + std::max(measured.top * keptHeight, stripTop);
+        full.left = full.right = trim.left + std::max(measured.left * keptWidth, stripLeft);
         return full;
     }
 
@@ -4672,10 +4980,37 @@ private:
     static constexpr std::chrono::milliseconds kAutoCropQuickInterval{400};
     static constexpr size_t kAutoCropQuickSamples = 4;
     static constexpr double kAutoCropQuickTolerance = 0.015;
+    // Learning: this many consecutive checks agreeing on larger bars replace older, smaller ones.
+    static constexpr size_t kAutoCropStableSamples = 4;
+    // Variable-aspect films: a grab every second, and shapes the film has already held steady
+    // (2.39 between IMAX scenes) that two agreeing grabs can zoom back into. Bars this close
+    // (fraction of the frame, ~16 rows at 2160) are the same shape.
+    static constexpr std::chrono::milliseconds kAutoCropVariableInterval{1000};
+    static constexpr double kAutoCropSameShape = 0.0075;
+    std::vector<AutoCropBars> autoCropTrustedShapes; // mpv call thread
     std::atomic_bool autoCropCheckQueued = false;
+    // How far the cropped picture is zoomed into the window (mpv panscan), see updateAutoCropPanscan.
+    static constexpr double kAutoCropFillTolerance = 0.03; // window this close to the picture: fill it
+    std::atomic_bool autoCropPanscanQueued = false;
+    std::atomic<std::chrono::steady_clock::time_point> autoCropPanscanNextAt{std::chrono::steady_clock::time_point{}};
+    double autoCropPanscan = 0.0; // mpv call thread
+    double autoCropZoom = 0.0;    // mpv call thread: video-zoom hiding the edge strips (log2 scale)
+    // Learning: full-frame samples older than this (a studio logo) may be forgotten, see runAutoCropCheck.
+    static constexpr std::chrono::seconds kAutoCropOpeningWindow{20};
+    // mpv call thread. One grab saw picture in the edge strip; the next must agree.
+    bool autoCropOpenSuspect = false;
+    // mpv call thread. Zoomed out after the picture opened up; the next grab decides between an
+    // IMAX-style change (variable aspect) and a crop that was a few rows tight (loosen, keep lock).
+    bool autoCropReopenPending = false;
+    AutoCropBars autoCropReopenFrom;
+    // mpv call thread: panscan may not go down before this (a video-crop change is in flight).
+    std::chrono::steady_clock::time_point autoCropPanscanHoldUntil{};
     std::atomic<std::chrono::steady_clock::time_point> autoCropNextCheckAt{std::chrono::steady_clock::time_point{}};
     std::deque<AutoCropSample> autoCropHistory;
-    AutoCropBars autoCropAppliedBars;
+    AutoCropBars autoCropAppliedBars; // the bars as measured
+    AutoCropBars autoCropAppliedTrim; // what video-crop actually removes (bars minus the edge strip)
+    // Part of each bar left inside the crop so a cropped grab can see the picture open up.
+    static constexpr double kAutoCropEdgeStrip = 0.006;
     std::string autoCropAppliedCrop; // video-crop value, empty = none
     int64_t autoCropAppliedFrameWidth = 0;
     int64_t autoCropAppliedFrameHeight = 0;

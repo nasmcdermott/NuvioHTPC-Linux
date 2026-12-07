@@ -287,11 +287,14 @@ struct Player {
         double displayHeight() override { return player.number("video-params/dh"); }
         int64_t frameWidth() override { return player.integer("video-out-params/w", player.integer("video-params/w")); }
         int64_t frameHeight() override { return player.integer("video-out-params/h", player.integer("video-params/h")); }
-        bool capture(AutoCropBars &bars, int64_t &grabWidth, int64_t &grabHeight,
+        double windowWidth() override { return player.number("osd-width"); }
+        double windowHeight() override { return player.number("osd-height"); }
+        bool capture(AutoCropBars &bars, AutoCropBars &raw, int64_t &grabWidth, int64_t &grabHeight,
                      double minimumBar) override {
-            return captureAutoCropBars(player.mpv, bars, grabWidth, grabHeight, minimumBar);
+            return captureAutoCropBars(player.mpv, bars, raw, grabWidth, grabHeight);
         }
         void setCrop(const std::string &crop) override { setAutoCropVideoCrop(player.mpv, crop); }
+        void setProperty(const char *name, const std::string &value) override { player.property(name, value.c_str()); }
         bool titleTaggedImax() override {
             for (const char *name : {"filename", "media-title"}) {
                 std::string value = player.stringProperty(name);
@@ -499,6 +502,7 @@ struct Player {
                 const auto now = LinuxAutoCrop::Clock::now();
                 if (translated.loaded) autoCrop.fileLoaded(now);
                 if (translated.restarted) autoCrop.playbackRestart(now);
+                if (event->event_id == MPV_EVENT_VIDEO_RECONFIG) autoCrop.videoReconfig(now);
                 autoCrop.tick(now);
                 // fork:gapless - the end of a track with one queued behind it is the move to that track.
                 if (translated.eof && gapless.takesEof()) {
@@ -1476,10 +1480,10 @@ JNI_METHOD(jboolean, isMuted)(JNIEnv *env, jobject, jlong handle) {
 JNI_METHOD(void, setResizeMode)(JNIEnv *env, jobject, jlong handle, jint mode) {
     withPlayer(env, handle, [&](Player &p) {
         p.property("keepaspect", mode == 1 ? "no" : "yes");
-        // Auto crop (3, and 4 for the hero trailer's quick decision) fills like Zoom once video-crop
-        // has trimmed the bars (auto_crop.h).
+        // Auto crop (3, and 4 for the hero trailer's quick decision) sets panscan itself: Fit until
+        // video-crop has trimmed the bars, then only as far as the window needs (auto_crop.h).
         const bool autoCrop = mode == 3 || mode == 4;
-        p.property("panscan", mode == 2 || autoCrop ? "1" : "0");
+        if (!autoCrop) p.property("panscan", mode == 2 ? "1" : "0");
         p.autoCrop.setEnabled(autoCrop, LinuxAutoCrop::Clock::now(), mode == 4);
     });
 }

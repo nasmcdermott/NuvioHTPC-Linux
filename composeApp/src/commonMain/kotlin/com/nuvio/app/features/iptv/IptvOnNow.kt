@@ -25,7 +25,7 @@ object IptvProgrammeKind {
     private val film = listOf("movie", "film", "cinema")
     private val sport = listOf(
         "sport", "football", "soccer", "rugby", "cricket", "tennis", "golf", "boxing", "motorsport", "formula",
-        "basketball", "darts", "snooker", "cycling", "athletics", "hockey", "racing", "wrestling", "martial",
+        "basketball", "baseball", "darts", "snooker", "cycling", "athletics", "hockey", "racing", "wrestling", "martial",
     )
     private val news = listOf("news", "current affairs")
     private val kids = listOf("children", "kids")
@@ -65,7 +65,7 @@ object IptvOnNow {
 
     private const val MINUTE = 60_000L
     private val filmPlace = Regex("""\b(movies?|films?|cinema|cine|kino)\b""")
-    private val sportPlace = Regex("""\b(sports?|espn|dazn|eurosport|bein|racing|golf|cricket|nba|nfl|nhl|mlb|ufc|wwe|f1|tennis|football|futbol|rugby)\b""")
+    private val sportPlace = Regex("""\b(sports?|espn|dazn|eurosport|bein|racing|golf|cricket|nba|wnba|nfl|nhl|mlb|ufc|wwe|f1|tennis|football|futbol|rugby)\b""")
     private val filmLead = Regex("""^\s*(film|movie)\s*[:\-]\s*""", RegexOption.IGNORE_CASE)
     private val titleLead = Regex("""^\s*(new|live|film|movie|premiere)\s*[:\-]\s*""", RegexOption.IGNORE_CASE)
     private val titleYear = Regex("""\s*[(\[]\s*((?:19|20)\d{2})\s*[)\]]\s*$""")
@@ -95,7 +95,8 @@ object IptvOnNow {
     /** Sport that is an event rather than a studio show: "Live: ...", or one side against another. */
     fun looksLikeEvent(title: String): Boolean {
         val text = title.lowercase()
-        return text.startsWith("live") || versus.containsMatchIn(text)
+        // fork:live-tv-us-sports - US guides write "Away at Home" / "AWY @ HOM" instead of a versus.
+        return text.startsWith("live") || versus.containsMatchIn(text) || IptvTeamRules.teamsIn(title, null).isNotEmpty()
     }
 
     /** A guide title as something to look up: "New: Heat (1995)" is "Heat", 1995. */
@@ -334,7 +335,7 @@ object IptvCatchup {
     fun source(playlist: IptvPlaylist, channel: IptvMergedChannel): IptvChannel? = when (playlist.type) {
         IptvPlaylistType.Xtream -> channel.sources.firstOrNull { it.archiveDays > 0 && it.streamId != null }
         IptvPlaylistType.M3u -> channel.sources.firstOrNull { it.archiveDays > 0 && IptvM3uCatchup.supports(it) }
-        IptvPlaylistType.Stalker -> null
+        IptvPlaylistType.Stalker, IptvPlaylistType.Addon -> null
     }
 
     /** Whether [entry] has begun and is still inside the days the provider keeps. */
@@ -373,7 +374,7 @@ object IptvCatchup {
                 IptvCatchupLink(url, start, IptvStreamFormat.TS)
             }
             IptvPlaylistType.M3u -> IptvM3uCatchup.link(source, from, entry.endMs, nowMs)
-            IptvPlaylistType.Stalker -> null
+            IptvPlaylistType.Stalker, IptvPlaylistType.Addon -> null
         }
     }
 }

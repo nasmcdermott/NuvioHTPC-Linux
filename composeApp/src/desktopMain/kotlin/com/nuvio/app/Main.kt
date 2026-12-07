@@ -351,7 +351,12 @@ private fun installLinuxStatusNotifierTray(
     val url = Thread.currentThread().contextClassLoader.getResource(NuvioDesktopIconPath) ?: return null
     return com.nuvio.app.core.ui.LinuxStatusNotifierTray.install(
         window, url, "Nuvio HTPC", localizedString(Res.string.tray_open_nuvio),
-        "Nuvio ${AppVersionPolicy.displayVersionName}", "Exit", onExit, onAvailableChanged,
+        localizedString(Res.string.tray_start_showcase),
+        "Nuvio ${AppVersionPolicy.displayVersionName}", "Exit", onExit,
+        onShowcase = {
+            com.nuvio.app.features.showcase.ShowcaseController.start(com.nuvio.app.features.showcase.ShowcaseController.Trigger.Manual)
+        },
+        onAvailableChanged = onAvailableChanged,
     )
 }
 
@@ -361,6 +366,7 @@ private class PreparedDesktopTray(
     val iconUrl: java.net.URL,
     val renderedIcon: java.awt.Image?,
     val openLabel: String,
+    val showcaseLabel: String,
 )
 
 /**
@@ -380,6 +386,7 @@ private fun prepareDesktopTray(): PreparedDesktopTray? {
         iconUrl = iconUrl,
         renderedIcon = loadDesktopTrayIconImage(iconUrl, tray.trayIconSize),
         openLabel = localizedString(Res.string.tray_open_nuvio),
+        showcaseLabel = localizedString(Res.string.tray_start_showcase),
     )
 }
 
@@ -411,6 +418,13 @@ private fun installDesktopTray(
     // is ours to draw. See DesktopTrayMenu for why the native one had to go.
     val menuEntries = listOf(
         DesktopTrayMenuEntry.Action(prepared.openLabel) { restoreWindow() },
+        // Showcase: trailers full screen until a key or the mouse. The window comes back first.
+        DesktopTrayMenuEntry.Action(prepared.showcaseLabel) {
+            restoreWindow()
+            EventQueue.invokeLater {
+                com.nuvio.app.features.showcase.ShowcaseController.start(com.nuvio.app.features.showcase.ShowcaseController.Trigger.Manual)
+            }
+        },
         DesktopTrayMenuEntry.Separator,
         DesktopTrayMenuEntry.Info("Nuvio ${AppVersionPolicy.displayVersionName}"),
         DesktopTrayMenuEntry.Separator,
@@ -608,6 +622,9 @@ fun main(args: Array<String>) {
     com.nuvio.app.core.storage.LinuxJavaPreferences.configure(com.nuvio.app.core.storage.DesktopStorage.rootDir)
     configureDesktopFileLogging()
     com.nuvio.app.core.build.JvmLeftoverCleanup.startIfNative()
+    // Headless browsers for YouTube's PO tokens that a crashed or killed session left running. Only from
+    // the copy that owns the data folder: a smoke launch beside a running Nuvio would close its browser.
+    if (!smokeLaunch) com.nuvio.app.features.music.potoken.BotGuardBrowser.closeLeftoversInBackground()
     desktopPerfLoggingSource()?.let(com.nuvio.app.core.perf.PerfTelemetry::start)
     // Now that this copy owns the data directory and before any store is read: a settings import
     // staged by the previous session lands here (see applyPendingSettingsImport).
@@ -663,6 +680,9 @@ fun main(args: Array<String>) {
     desktopStartupStep("store prewarm start") {
         com.nuvio.app.core.storage.DesktopStorage.prewarmStoresAsync()
     }
+    // Installs PlaybackSourceWarmup's warmer now: the picker warms the chosen link's redirect at
+    // the click, before the player screen (which used to be the first to load the resolver) exists.
+    com.nuvio.app.features.player.desktop.PlaybackRedirectResolver.install()
     if (!smokeLaunch) {
         desktopStartupStep("early app bootstrap") {
             com.nuvio.app.StartupBootstrap.start()
@@ -790,6 +810,7 @@ fun main(args: Array<String>) {
                 runCatching { Thread.sleep(EXIT_GUARD_MS) }
                 runCatching { com.nuvio.app.core.storage.DesktopStorage.flushAll() }
                 runCatching { com.nuvio.app.features.player.desktop.DisplayRefreshSwitcher.restoreNow() }
+                runCatching { com.nuvio.app.features.music.potoken.BotGuardBrowser.stopAllAtExit() }
                 Runtime.getRuntime().halt(0)
             }
             Unit
@@ -1582,6 +1603,11 @@ fun main(args: Array<String>) {
                                 }
                                 AppShortcutAction.OpenPanelRing ->
                                     com.nuvio.app.features.panelring.PanelRingInput.openFromKeyboard()
+                                // Refused over the player and game mode (ShowcaseController.setBlocked).
+                                AppShortcutAction.StartShowcase ->
+                                    com.nuvio.app.features.showcase.ShowcaseController.start(
+                                        com.nuvio.app.features.showcase.ShowcaseController.Trigger.Manual,
+                                    )
                                 AppShortcutAction.FocusMusicPlayer ->
                                     com.nuvio.app.features.music.MusicKeyboard.togglePlayerFocus()
                                 // A page with a trailer takes the trailer key itself; anywhere else, with music

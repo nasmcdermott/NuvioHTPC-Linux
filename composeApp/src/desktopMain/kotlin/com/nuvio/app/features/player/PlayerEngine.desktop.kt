@@ -899,6 +899,8 @@ private fun NativePlayerSurface(
             onError: (String?) -> Unit,
         ) {
             if (DesktopHostOs.current == DesktopHostOs.LINUX) linuxShaderMedia.value = null
+            // The subtitle-timeline index reads the same file; it follows this link, not the resolver.
+            PlaybackRedirectResolver.noteOpened(sourceUrl, playbackUrl)
             controller.attach(
                 tracePlaybackStart = tracePlaybackStart,
                 sourceUrl = playbackUrl,

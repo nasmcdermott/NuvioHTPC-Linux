@@ -1,6 +1,7 @@
 package com.nuvio.app.features.streams
 
 import com.nuvio.app.core.ui.NuvioGlassMenuSurface
+import com.nuvio.app.features.debrid.DebridSourceInspector
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -170,10 +171,17 @@ internal actual fun StreamRowContextMenu(
                             download(stream)
                         }
                     },
-                    // Shown when either route could work: a detected pack (the per-episode search
-                    // needs nothing but a release identity) or a source we can list outright.
-                    onDownloadSeason = actions.onDownloadSeason
-                        ?.takeIf { if (usenet) usenetSeason else isSeasonPack || canInspectSource }
+                    // A detected pack downloads its season (the per-episode search needs nothing
+                    // but a release identity). Any other row we could open offers the listing
+                    // alone, and only when Nuvio holds a debrid key to read it with: without one
+                    // there is nothing to show, and it must not turn into a download instead.
+                    // A key with link resolving off still offers it; the click says to turn it on.
+                    onDownloadSeason = when {
+                        usenet -> actions.onDownloadSeason?.takeIf { usenetSeason }
+                        isSeasonPack -> actions.onDownloadSeason
+                        canInspectSource && DebridSourceInspector.hasListingKey() -> actions.onInspectSource
+                        else -> null
+                    }
                         ?.let { downloadSeason ->
                             {
                                 menuOpen = false

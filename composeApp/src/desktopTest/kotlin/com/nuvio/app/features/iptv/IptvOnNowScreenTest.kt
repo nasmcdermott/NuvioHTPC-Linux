@@ -122,7 +122,8 @@ class IptvOnNowScreenTest {
                 saveScreenshot("iptv-stage-films.png")
 
                 click("Sport")
-                waitUntil(timeoutMillis = 10_000) { shown("Man Utd v Real Sociedad") }
+                // The sport card names the two sides apart ("Man Utd", "VS", "Real Sociedad"), not as the guide's title.
+                waitUntil(timeoutMillis = 10_000) { shown("Man Utd") && shown("Real Sociedad") }
                 saveScreenshot("iptv-stage-sport.png")
 
                 // A film that has begun plays (this playlist has no catch-up to start it over).

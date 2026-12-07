@@ -8,7 +8,9 @@ import com.nuvio.app.features.youtubemusic.linuxLoginHost
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -20,7 +22,10 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
+import java.time.Instant
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -38,6 +43,12 @@ import java.util.concurrent.atomic.AtomicBoolean
  * that origin (as BitChord's WebView does with `loadDataWithBaseURL`), and every other request the page
  * makes is refused: the script cannot reach the network, and Kotlin does the two service calls itself.
  * The profile is a throwaway directory, deleted on close.
+ *
+ * fork:potoken-exit — the browser is an ordinary child process, so Windows does not end it with Nuvio.
+ * It used to outlive the app whenever Nuvio closed within the ten idle minutes after the last YouTube
+ * track: one headless browser tree per session, left running (a user report, Dec 2026, with Brave). Now
+ * an exit hook kills every browser still open, and the next start-up closes any a crash or a Task
+ * Manager kill left behind ([closeLeftoversInBackground]).
  */
 internal class BotGuardBrowser private constructor(
     private val process: Process,
@@ -78,25 +89,20 @@ internal class BotGuardBrowser private constructor(
         // Off the caller's thread: a browser can take a moment to let go of its files.
         Thread({
             stop(process, profileDir)
-            openBrowsers -= this
         }, "potoken-browser-cleanup").apply { isDaemon = true }.start()
     }
 
     companion object {
         private val log = Logger.withTag("PoTokenBrowser")
 
-        // fork:linux - closing the DevTools socket does not end a headless browser, so one still open when the
-        // app exits would run on for good, along with its profile.
-        private val openBrowsers = java.util.concurrent.ConcurrentHashMap.newKeySet<BotGuardBrowser>()
-        private val exitHook by lazy {
-            Runtime.getRuntime().addShutdownHook(
-                Thread({ openBrowsers.forEach { stop(it.process, it.profileDir) } }, "potoken-browser-exit"),
-            )
-        }
-
         const val PAGE_URL = "https://www.youtube.com/__nuvio_potoken"
         private const val DEVTOOLS_PORT_TIMEOUT_MS = 20_000L
         private const val PAGE_LOAD_TIMEOUT_MS = 15_000L
+        private const val PROFILE_PREFIX = "nuvio-potoken"
+
+        /** Browsers this session started and has not stopped yet, with their profiles. The exit hook ends them. */
+        private val running = ConcurrentHashMap<Process, Path>()
+        private val exitHookInstalled = AtomicBoolean(false)
 
         /** Extra command-line switches, space separated. Tests use it for `--no-sandbox` in a container. */
         private fun extraArguments(): List<String> =
@@ -119,11 +125,12 @@ internal class BotGuardBrowser private constructor(
         ) + extraArguments() + "about:blank"
 
         suspend fun launch(browserPath: String): BotGuardBrowser {
-            // fork:linux - what a crash left behind, which the exit hook could not stop.
-            if (linuxLoginHost() && openBrowsers.isEmpty()) LinuxLoginBrowsers.clearThrowaways(browserPath, "nuvio-potoken")
+            // fork:linux - what a crash left behind, which the exit hook could not stop. A Snap or Flatpak
+            // browser's profile is not in the system /tmp that closeLeftoversInBackground looks in.
+            if (linuxLoginHost() && running.isEmpty()) LinuxLoginBrowsers.clearThrowaways(browserPath, PROFILE_PREFIX)
             // fork:linux - a Snap or Flatpak browser has its own /tmp, so its profile goes in its own folder.
-            val profileDir = (if (linuxLoginHost()) LinuxLoginBrowsers.throwawayProfile(browserPath, "nuvio-potoken") else null)
-                ?: Files.createTempDirectory("nuvio-potoken")
+            val profileDir = (if (linuxLoginHost()) LinuxLoginBrowsers.throwawayProfile(browserPath, PROFILE_PREFIX) else null)
+                ?: Files.createTempDirectory(PROFILE_PREFIX)
             var process: Process? = null
             var cdp: CdpClient? = null
             try {
@@ -131,6 +138,7 @@ internal class BotGuardBrowser private constructor(
                     .redirectErrorStream(true)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                     .start()
+                    .also { track(it, profileDir) }
                 val endpoint = awaitDevToolsEndpoint(profileDir, process)
                     ?: throw PoTokenException("The browser did not open a debugging port")
                 val client = CdpClient.connect(endpoint).also { cdp = it }
@@ -183,12 +191,7 @@ internal class BotGuardBrowser private constructor(
                 client.call("Page.navigate", buildJsonObject { put("url", PAGE_URL) }, session)
                 withTimeout(PAGE_LOAD_TIMEOUT_MS) { loaded.await() }
 
-                return BotGuardBrowser(process, profileDir, client, session, pageFailed).also {
-                    if (linuxLoginHost()) {
-                        exitHook
-                        openBrowsers += it
-                    }
-                }
+                return BotGuardBrowser(process, profileDir, client, session, pageFailed)
             } catch (error: Throwable) {
                 runCatching { cdp?.close() }
                 process?.let { stop(it, profileDir) } ?: deleteQuietly(profileDir)
@@ -228,25 +231,117 @@ internal class BotGuardBrowser private constructor(
         }
 
         private suspend fun awaitDevToolsEndpoint(profileDir: Path, process: Process): String? {
-            val file = profileDir.resolve("DevToolsActivePort")
             val deadline = System.currentTimeMillis() + DEVTOOLS_PORT_TIMEOUT_MS
             while (System.currentTimeMillis() < deadline && process.isAlive) {
-                val lines = runCatching { Files.readAllLines(file) }.getOrNull().orEmpty()
-                val port = lines.getOrNull(0)?.trim()?.toIntOrNull()
-                val path = lines.getOrNull(1)?.trim()?.takeIf { it.startsWith("/") }
-                if (port != null && path != null) return "ws://127.0.0.1:$port$path"
+                devToolsEndpoint(profileDir)?.let { return it }
                 delay(100)
             }
             return null
         }
 
+        /** The debugging endpoint the browser wrote into its profile, or null before it has (or with none). */
+        internal fun devToolsEndpoint(profileDir: Path): String? {
+            val lines = runCatching { Files.readAllLines(profileDir.resolve("DevToolsActivePort")) }.getOrNull().orEmpty()
+            val port = lines.getOrNull(0)?.trim()?.toIntOrNull()?.takeIf { it in 1..65535 }
+            val path = lines.getOrNull(1)?.trim()?.takeIf { it.startsWith("/") }
+            return if (port != null && path != null) "ws://127.0.0.1:$port$path" else null
+        }
+
+        private fun track(process: Process, profileDir: Path) {
+            running[process] = profileDir
+            if (exitHookInstalled.compareAndSet(false, true)) {
+                runCatching { Runtime.getRuntime().addShutdownHook(Thread({ stopAllAtExit() }, "potoken-browser-exit")) }
+            }
+        }
+
+        /**
+         * The exit hook: ends every browser still open. Kills first and waits after, so exit pays one wait.
+         * Main's exit guard calls it too: its `halt()` skips shutdown hooks.
+         */
+        internal fun stopAllAtExit() {
+            val open = running.entries.map { it.key to it.value }
+            running.clear()
+            open.forEach { (process, _) -> killTree(process) }
+            open.forEach { (process, profileDir) ->
+                runCatching { process.waitFor(2, TimeUnit.SECONDS) }
+                // One try only: exit must not wait. A profile still locked is removed at the next start-up.
+                runCatching {
+                    Files.walk(profileDir).use { stream -> stream.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) } }
+                }
+            }
+        }
+
+        private fun killTree(process: Process) {
+            // The helpers first: once the main process is gone they can no longer be found through it.
+            runCatching { process.descendants().forEach { it.destroyForcibly() } }
+            runCatching { process.destroyForcibly() }
+        }
+
         private fun stop(process: Process, profileDir: Path) {
             if (!process.waitFor(500, TimeUnit.MILLISECONDS)) {
-                runCatching { process.descendants().forEach { it.destroyForcibly() } }
-                process.destroyForcibly()
+                killTree(process)
                 process.waitFor(3, TimeUnit.SECONDS)
             }
+            running.remove(process)
             deleteQuietly(profileDir)
+        }
+
+        /**
+         * Closes the browsers an earlier session left running and deletes their profiles, off the calling
+         * thread. Call once at start-up, from the copy of Nuvio that owns the data folder: another copy
+         * would close the running one's browser.
+         */
+        fun closeLeftoversInBackground() {
+            val startedAt = runCatching { ProcessHandle.current().info().startInstant().orElse(null) }.getOrNull()
+                ?: Instant.now()
+            Thread({
+                runCatching {
+                    val closed = runBlocking { closeLeftovers(Path.of(System.getProperty("java.io.tmpdir")), startedAt) }
+                    if (closed > 0) log.i { "Closed $closed headless browser(s) an earlier session left running" }
+                }.onFailure { log.w { "Could not close leftover headless browsers: ${it.message}" } }
+            }, "potoken-leftover-cleanup").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
+        }
+
+        /**
+         * Every `nuvio-potoken*` profile in [tempDir] made before [startedBefore] (so never one this session
+         * is starting) belongs to a browser an earlier session left. A browser that is still open wrote its
+         * debugging port into the profile: it is asked to close there, which reaches only that browser and
+         * never one the user opened. Then the profile is deleted. Returns how many profiles were found.
+         */
+        internal suspend fun closeLeftovers(
+            tempDir: Path,
+            startedBefore: Instant,
+            close: suspend (endpoint: String) -> Unit = ::closeBrowserAt,
+        ): Int {
+            val leftovers = runCatching {
+                Files.list(tempDir).use { entries ->
+                    entries.filter { dir ->
+                        dir.fileName.toString().startsWith(PROFILE_PREFIX) &&
+                            Files.isDirectory(dir) &&
+                            dir !in running.values &&
+                            runCatching {
+                                Files.readAttributes(dir, BasicFileAttributes::class.java).creationTime().toInstant()
+                            }.getOrNull()?.isBefore(startedBefore) == true
+                    }.toList()
+                }
+            }.getOrDefault(emptyList())
+            for (dir in leftovers) {
+                devToolsEndpoint(dir)?.let { endpoint -> runCatching { close(endpoint) } }
+                deleteQuietly(dir)
+            }
+            return leftovers.size
+        }
+
+        private suspend fun closeBrowserAt(endpoint: String) {
+            withTimeoutOrNull(8_000L) {
+                val client = CdpClient.connect(endpoint)
+                try {
+                    // The browser may drop the connection before it answers; either way it is closing.
+                    runCatching { client.call("Browser.close", timeoutMs = 3_000L) }
+                } finally {
+                    client.close()
+                }
+            }
         }
 
         private fun deleteQuietly(dir: Path) {

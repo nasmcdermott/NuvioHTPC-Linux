@@ -49,6 +49,8 @@ type Session struct {
 	warmup    *startupWarmup
 	trace     *startupTrace
 	failure   streamFailure
+	// The connections of its providers, together.
+	connections int
 }
 
 func (s *Session) Close() {
@@ -77,6 +79,7 @@ type Server struct {
 	mu            sync.Mutex
 	sessions      map[string]*Session
 	opening       bool
+	checks        chan struct{}
 	nzbCache      *nzbCache
 	pools         providerPools
 	// Tests replace these; production returns idle memory with debug.FreeOSMemory.
@@ -85,7 +88,7 @@ type Server struct {
 }
 
 func NewServer(ctx context.Context, token string, roots *x509.CertPool, client *http.Client) *Server {
-	return &Server{ctx: ctx, token: token, roots: roots, client: nzbHTTPClient(client, false), privateClient: nzbHTTPClient(client, true), sessions: make(map[string]*Session),
+	return &Server{ctx: ctx, token: token, roots: roots, client: nzbHTTPClient(client, false), privateClient: nzbHTTPClient(client, true), sessions: make(map[string]*Session), checks: make(chan struct{}, checkLimit),
 		idleMemoryDelay: idleMemoryReleaseDelay, freeOSMemory: debug.FreeOSMemory}
 }
 
@@ -145,6 +148,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"protocol":1,"ready":true}`)
 	case r.URL.Path == "/sessions" && r.Method == http.MethodPost:
 		s.open(w, r)
+	case r.URL.Path == "/check" && r.Method == http.MethodPost:
+		s.check(w, r)
 	case strings.HasPrefix(r.URL.Path, "/sessions/") && strings.HasSuffix(r.URL.Path, "/diagnostics") && r.Method == http.MethodGet:
 		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/sessions/"), "/diagnostics")
 		s.mu.Lock()
@@ -227,18 +232,58 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "playback session busy", http.StatusConflict)
 		return
 	}
+	v, files, stop, ok := s.prepare(w, r, &req, trace)
+	if !ok {
+		return
+	}
+	success := false
+	defer func() {
+		stop()
+		if !success {
+			v.Close()
+		}
+	}()
+	ctx := v.ctx
+	if !stop() || ctx.Err() != nil {
+		return
+	}
+	v.subtitles = standaloneSubtitles(files, req.Selection)
+	v.startMKVWarmup(req.Config.FastMKVStartup, v.connections)
+	if d := v.content.disc; d != nil {
+		d.start(v.ctx) // Find the clips after the feature while it starts playing.
+	}
+	id := RandomToken()
+	s.mu.Lock()
+	s.sessions[id] = v
+	s.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	trace.mark("session_ready")
+	err := json.NewEncoder(w).Encode(map[string]any{"id": id, "path": "/stream/" + id + "/" + streamPath(v.content.Name), "filename": v.content.Name, "size": v.content.Size, "subtitles": subtitleManifest(id, v.subtitles), "startup": trace.snapshot(), "nzbCacheKey": trace.nzbCacheKey(), "compressed7z": v.content.isDecoded()})
+	if err != nil {
+		s.mu.Lock()
+		delete(s.sessions, id)
+		s.mu.Unlock()
+		return
+	}
+	success = true
+}
+
+// prepare loads a release's NZB and finds its content as an open does, without making it a
+// session. On failure it has written the response and closed what it made; on success the caller
+// owns the returned session, and stop detaches it from the request (false: the request was gone).
+func (s *Server) prepare(w http.ResponseWriter, r *http.Request, req *OpenRequest, trace *startupTrace) (*Session, []*File, func() bool, bool) {
 	t, err := req.Config.Tuning()
 	if err != nil {
 		w.Header().Set("X-Usenet-Failure", "configuration")
 		http.Error(w, err.Error(), 400)
-		return
+		return nil, nil, nil, false
 	}
 	trace.mark("provider_setup_started")
 	providers, priorities, err := ProvidersWithPriorities(req.Servers, req.Config, s.roots)
 	if err != nil {
 		w.Header().Set("X-Usenet-Failure", "provider")
 		http.Error(w, err.Error(), 400)
-		return
+		return nil, nil, nil, false
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	// Cancelling the open HTTP request tears down its work. Once committed,
@@ -249,21 +294,21 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request) {
 		stop()
 		cancel()
 		http.Error(w, "could not create NNTP pool", 502)
-		return
+		return nil, nil, nil, false
 	}
 	store := NewStore(ctx, pool, t.CacheBytes)
 	store.readAheadCap = int64(req.Config.ReadAheadMiB) << 20
 	store.holes = newHolePolicy(req.Config)
 	pool.trace = trace
 	v := &Session{store: store, pool: pool, ctx: ctx, cancel: cancel, ahead: t.ReadAhead, ramp: req.Config.ReadAheadRamp, trace: trace}
+	for _, p := range providers {
+		v.connections += p.Connections
+	}
 	trace.mark("pool_created")
-	success := false
-	defer func() {
+	fail := func() {
 		stop()
-		if !success {
-			v.Close()
-		}
-	}()
+		v.Close()
+	}
 	var cache *nzbCache
 	if req.Config.CacheNZB {
 		cache = s.nzbCache
@@ -331,34 +376,42 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		http.Error(w, msg, http.StatusUnprocessableEntity)
+		fail()
+		return nil, nil, nil, false
+	}
+	return v, files, stop, true
+}
+
+// checkLimit is how many releases may be checked at once: the app checks the next few a failover
+// would try while the first opens, not a whole result list.
+const checkLimit = 4
+
+// check opens a release as far as an open does (its NZB, its file, a read of its first articles
+// and the blank check) and closes it again: the app asks several at once, so a failover skips
+// the ones that would fail without opening each in turn. Its NZB stays cached for the open.
+func (s *Server) check(w http.ResponseWriter, r *http.Request) {
+	select {
+	case s.checks <- struct{}{}:
+		defer func() { <-s.checks }()
+	default:
+		http.Error(w, "too many checks", http.StatusTooManyRequests)
 		return
 	}
-	if !stop() || ctx.Err() != nil {
+	var req OpenRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&req); err != nil {
+		http.Error(w, "invalid stream request", http.StatusBadRequest)
 		return
 	}
-	v.subtitles = standaloneSubtitles(files, req.Selection)
-	connections := 0
-	for _, p := range providers {
-		connections += p.Connections
+	v, _, stop, ok := s.prepare(w, r, &req, newStartupTrace())
+	if !ok {
+		return
 	}
-	v.startMKVWarmup(req.Config.FastMKVStartup, connections)
-	if d := v.content.disc; d != nil {
-		d.start(v.ctx) // Find the clips after the feature while it starts playing.
-	}
-	id := RandomToken()
-	s.mu.Lock()
-	s.sessions[id] = v
-	s.mu.Unlock()
+	stop()
+	name, size := v.content.Name, v.content.Size
+	v.Close()
+	s.releaseIdleMemory()
 	w.Header().Set("Content-Type", "application/json")
-	trace.mark("session_ready")
-	err = json.NewEncoder(w).Encode(map[string]any{"id": id, "path": "/stream/" + id + "/" + streamPath(v.content.Name), "filename": v.content.Name, "size": v.content.Size, "subtitles": subtitleManifest(id, v.subtitles), "startup": trace.snapshot(), "nzbCacheKey": trace.nzbCacheKey(), "compressed7z": v.content.isDecoded()})
-	if err != nil {
-		s.mu.Lock()
-		delete(s.sessions, id)
-		s.mu.Unlock()
-		return
-	}
-	success = true
+	json.NewEncoder(w).Encode(map[string]any{"ok": true, "filename": name, "size": size})
 }
 
 // previewReadAhead is the read-ahead (articles) of a "?preview=1" reader: about 3 MB at the usual

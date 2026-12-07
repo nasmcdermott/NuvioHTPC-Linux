@@ -346,6 +346,10 @@ actual fun HomeHeroTrailerSurface(
         LaunchedEffect(controller, sourceUrl, forbiddenRetries, effectivePlayWhenReady) { // fork:trailer-403
         var endedReported = false
         var readyReported = false
+        // A new source on a kept surface (Showcase) attaches on a later UI-thread turn, so the first
+        // polls can still read the previous trailer's player, already at its end: an end only counts
+        // once this source has been seen not ended.
+        var seenUnended = false
         val stallWatchdog = TrailerStallWatchdog() // fork:preshow
         val fadeOut = PreshowFadeOut(controller) // fork:preshow
         while (true) {
@@ -376,7 +380,8 @@ actual fun HomeHeroTrailerSurface(
                 playbackRevealReady = true
             }
             if (preshow) fadeOut.maybeStart(this, readyReported, snapshot.positionMs, snapshot.durationMs) // fork:preshow
-            if (snapshot.isEnded && !endedReported) {
+            if (!snapshot.isEnded) seenUnended = true
+            if (snapshot.isEnded && seenUnended && !endedReported) {
                 endedReported = true
                 latestOnEnded.value()
             }

@@ -24,8 +24,9 @@ Java_com_nuvio_app_core_ui_LinuxTrayNative_available(JNIEnv *, jobject) {
 // [icons] holds each square icon of [sizes] one after the other, as network-order ARGB32.
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_nuvio_app_core_ui_LinuxTrayNative_open(JNIEnv *env, jobject, jstring title, jstring openLabel,
-        jstring info, jstring exitLabel, jintArray sizes, jbyteArray icons) {
-    nuvio::tray::Config config{utf8(env, title), utf8(env, openLabel), utf8(env, info), utf8(env, exitLabel), {}};
+        jstring showcaseLabel, jstring info, jstring exitLabel, jintArray sizes, jbyteArray icons) {
+    nuvio::tray::Config config{utf8(env, title), utf8(env, openLabel), utf8(env, showcaseLabel), utf8(env, info),
+        utf8(env, exitLabel), {}};
     const auto count = env->GetArrayLength(sizes);
     const auto total = env->GetArrayLength(icons);
     std::vector<jint> sides(static_cast<size_t>(count));

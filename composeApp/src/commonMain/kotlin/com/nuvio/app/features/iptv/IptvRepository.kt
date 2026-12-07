@@ -117,6 +117,10 @@ data class IptvSettings(
     val sportLinks: List<IptvSportLink> = emptyList(),
     /** fork:live-tv-sports-hub - the competitions the Sports page lists (LiveScoreCatalog keys); null = the ones Live Scores follows. */
     val sportLeagues: Set<String>? = null,
+    /** The playlist Live TV last showed: it opens on it again after a restart. Null (or a deleted one) = the first. */
+    val lastPlaylistId: String? = null,
+    /** fork:live-tv-hide - by playlist id: the groups and channels hidden from every Live TV list ([IptvHideRules]). */
+    val hidden: Map<String, IptvHidden> = emptyMap(),
 ) {
     /** Whether the Live TV entry belongs in the navigation. */
     val tabShown: Boolean
@@ -208,6 +212,12 @@ object IptvRepository {
     private var hasLoaded = false
 
     private val contentStates = ConcurrentHashMap<String, MutableStateFlow<IptvContentState>>()
+
+    /**
+     * fork:live-tv-hide - each playlist's whole channel list, before [IptvSettings.hidden] is taken out. The content
+     * states hold the filtered one; this is for the guide, Settings' group list and bringing a group back.
+     */
+    private val allContent = ConcurrentHashMap<String, IptvPlaylistContent>()
     private val loadLocks = ConcurrentHashMap<String, Mutex>()
     private val lastFailureAt = ConcurrentHashMap<String, Long>()
     private val checkedThisLaunch: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -230,6 +240,7 @@ object IptvRepository {
         hasLoaded = false
         _settings.value = IptvSettings()
         contentStates.clear()
+        allContent.clear()
         lastFailureAt.clear()
         checkedThisLaunch.clear()
         IptvEpgRepository.clear()
@@ -263,6 +274,7 @@ object IptvRepository {
         mutate { s -> s.copy(playlists = s.playlists.map { if (it.id == clean.id) clean else it }) }
         if (previous.withoutName() != clean.withoutName()) {
             contentStates[clean.id]?.value = IptvContentState()
+            allContent.remove(clean.id)
             checkedThisLaunch.remove(clean.id)
             lastFailureAt.remove(clean.id)
             IptvEpgRepository.forget(clean.id)
@@ -283,9 +295,11 @@ object IptvRepository {
                 never = s.never - id,
                 weeds = s.weeds - id,
                 reminders = s.reminders.filterNot { it.playlistId == id },
+                hidden = s.hidden - id,
             )
         }
         contentStates.remove(id)
+        allContent.remove(id)
         lastFailureAt.remove(id)
         checkedThisLaunch.remove(id)
         IptvEpgRepository.forget(id)
@@ -310,6 +324,8 @@ object IptvRepository {
         deviceId = p.deviceId?.trim()?.takeIf { it.isNotEmpty() },
         deviceId2 = p.deviceId2?.trim()?.takeIf { it.isNotEmpty() },
         signature = p.signature?.trim()?.takeIf { it.isNotEmpty() },
+        addonType = p.addonType?.trim()?.takeIf { it.isNotEmpty() },
+        addonCatalog = p.addonCatalog?.trim()?.takeIf { it.isNotEmpty() },
     )
 
     private fun IptvPlaylist.withoutName() = copy(name = "")
@@ -379,6 +395,12 @@ object IptvRepository {
     fun setOnDemand(enabled: Boolean) {
         ensureLoaded()
         mutate { it.copy(onDemand = enabled) }
+    }
+
+    /** The playlist picked in Live TV, kept so the next launch opens on it. */
+    fun setLastPlaylist(playlistId: String) {
+        if (_settings.value.lastPlaylistId == playlistId) return
+        mutate { it.copy(lastPlaylistId = playlistId) }
     }
 
     /** fork:live-tv-front-door */
@@ -591,6 +613,49 @@ object IptvRepository {
         mutate { it.copy(never = emptyMap(), weeds = emptyMap()) }
     }
 
+    /** fork:live-tv-hide - what [playlistId] has hidden; null when nothing. */
+    fun hidden(playlistId: String): IptvHidden? {
+        ensureLoaded()
+        return _settings.value.hidden[playlistId]
+    }
+
+    /** fork:live-tv-hide - hides the group [categoryId] of [playlistId] from every Live TV list. */
+    fun hideGroup(playlistId: String, categoryId: String, name: String) =
+        changeHidden(playlistId) { IptvHideRules.hideGroup(it, categoryId, name) }
+
+    /** fork:live-tv-hide - shows the group [categoryId] of [playlistId] again. */
+    fun showGroup(playlistId: String, categoryId: String) =
+        changeHidden(playlistId) { IptvHideRules.showGroup(it, categoryId) }
+
+    /** fork:live-tv-hide - hides every copy of [channel] from every Live TV list. */
+    fun hideChannel(playlistId: String, channel: IptvMergedChannel) =
+        changeHidden(playlistId) { IptvHideRules.hideChannel(it, channel) }
+
+    /** fork:live-tv-hide - shows the channel [key] of [playlistId] again. */
+    fun showChannel(playlistId: String, key: String) =
+        changeHidden(playlistId) { IptvHideRules.showChannel(it, key) }
+
+    /** fork:live-tv-hide - every group of [playlistId] for Settings, hidden ones included. */
+    fun groupsForHiding(playlistId: String): List<IptvHideRules.Group> =
+        IptvHideRules.groups(allContent[playlistId] ?: contentStates[playlistId]?.value?.content, hidden(playlistId))
+
+    private fun changeHidden(playlistId: String, change: (IptvHidden?) -> IptvHidden?) {
+        ensureLoaded()
+        mutate { s ->
+            val next = change(s.hidden[playlistId])?.takeUnless { it.isEmpty }
+            s.copy(hidden = if (next == null) s.hidden - playlistId else s.hidden + (playlistId to next))
+        }
+        // The filtered list is rebuilt once here, not by each screen: everything showing it then sees the change.
+        val all = allContent[playlistId] ?: return
+        contentStates[playlistId]?.update { it.copy(content = IptvHideRules.visible(all, _settings.value.hidden[playlistId])) }
+    }
+
+    /** fork:live-tv-hide - keeps [all] as [playlistId]'s whole list and returns what may be shown of it. */
+    private fun shown(all: IptvPlaylistContent): IptvPlaylistContent {
+        allContent[all.playlist.id] = all
+        return IptvHideRules.visible(all, _settings.value.hidden[all.playlist.id])
+    }
+
     /** fork:live-tv-on-now - stars or unstars a merged channel: any starred copy counts, and unstarring clears them all. */
     fun toggleFavourite(playlistId: String, channel: IptvMergedChannel) {
         ensureLoaded()
@@ -664,7 +729,7 @@ object IptvRepository {
         if (!lock.tryLock()) return
         try {
             if (state.value.content == null) {
-                readCachedContent(playlist)?.let { cached -> state.update { it.copy(content = cached) } }
+                readCachedContent(playlist)?.let { cached -> state.update { it.copy(content = shown(cached)) } }
             }
             val now = System.currentTimeMillis()
             val cached = state.value.content
@@ -685,7 +750,7 @@ object IptvRepository {
                 // The playlist may have been edited or removed while this was downloading.
                 if (playlist(playlistId) != playlist) return
                 lastFailureAt.remove(playlistId)
-                state.value = IptvContentState(content = fresh)
+                state.value = IptvContentState(content = shown(fresh))
                 writeCachedContent(fresh)
                 log.i { "Loaded IPTV playlist ${playlist.type}: ${fresh.channels.size} channels, ${fresh.categories.size} categories" }
             } catch (e: CancellationException) {
@@ -717,7 +782,7 @@ object IptvRepository {
         val lock = loadLocks.getOrPut(playlistId) { Mutex() }
         lock.withLock {
             state.value.content?.let { return it }
-            val cached = readCachedContent(playlist) ?: return null
+            val cached = shown(readCachedContent(playlist) ?: return null)
             state.update { it.copy(content = cached) }
             return cached
         }
@@ -774,6 +839,7 @@ object IptvRepository {
             try {
                 if (!state.value.loading && state.value.content != null) {
                     state.value = IptvContentState()
+                    allContent.remove(playlistId)
                     evictedPlaylists++
                 }
             } finally {
@@ -796,7 +862,8 @@ object IptvRepository {
     fun refreshInBackground(playlistId: String, force: Boolean = false) {
         backgroundScope.launch {
             refresh(playlistId, force)
-            contentStates[playlistId]?.value?.content?.let { IptvEpgRepository.refresh(it, force) }
+            // The whole list, so a hidden group's guide is there the moment it is shown again.
+            (allContent[playlistId] ?: contentStates[playlistId]?.value?.content)?.let { IptvEpgRepository.refresh(it, force) }
         }
     }
 
@@ -818,7 +885,7 @@ object IptvRepository {
                     val account = XtreamClient.account(clean)
                     IptvTestResult(account = account, channelCount = null)
                 }
-                IptvPlaylistType.M3u, IptvPlaylistType.Stalker -> {
+                IptvPlaylistType.M3u, IptvPlaylistType.Stalker, IptvPlaylistType.Addon -> {
                     val content = IptvSources.loadPlaylist(clean)
                     IptvTestResult(account = null, channelCount = content.channels.size)
                 }

@@ -4651,10 +4651,14 @@ const positionSubmenu = group => {
   submenu.style.top = "";
   submenu.style.maxHeight = "";
   submenu.style.overflowY = "";
+  submenu.style.overflowX = "";
   submenu.style.maxWidth = "";
   if (!hasNested) {
     submenu.style.maxHeight = `${Math.max(120, window.innerHeight - margin * 2)}px`;
     submenu.style.overflowY = "auto";
+    // Scrolling on y makes x "auto" too, and a menu opened to the left has its hover bridge (::before) poking
+    // 10px past the flyout's right edge: that drew a sideways scrollbar under the list.
+    submenu.style.overflowX = "hidden";
   }
   let rect = submenu.getBoundingClientRect();
   if (rect.height <= 0) return;
@@ -8870,7 +8874,7 @@ window.nuvioShowScoreCard = card => {
     const size = big ? 30 : 18;
     if (card.away) {
       row.appendChild(text("span", card.home, `flex:1;text-align:right;font-weight:700;font-size:${size}px;${scored("home")}`));
-      row.appendChild(text("span", scoreText, `flex:none;width:${big ? 130 : 70}px;text-align:center;font-weight:800;font-size:${size + (big ? 10 : 2)}px`));
+      row.appendChild(text("span", scoreText, `flex:none;min-width:${big ? 130 : 70}px;padding:0 6px;white-space:nowrap;text-align:center;font-weight:800;font-size:${size + (big ? 10 : 2)}px`));
       row.appendChild(text("span", card.away, `flex:1;font-weight:700;font-size:${size}px;${scored("away")}`));
     } else {
       row.appendChild(text("span", card.home, `flex:1;font-weight:700;font-size:${size}px`));

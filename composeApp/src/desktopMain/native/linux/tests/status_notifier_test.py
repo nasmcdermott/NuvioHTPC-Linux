@@ -138,15 +138,16 @@ assert prop(MENU, '/StatusNotifierMenu', 'Version') == 3
 revision, (root, props, children) = item_call('GetLayout', GLib.Variant('(iias)', (0, -1, [])),
     '(u(ia{sv}av))', '/StatusNotifierMenu', MENU).unpack()
 assert root == 0 and props.get('children-display') == 'submenu'
-assert [c[0] for c in children] == [1, 2, 3, 4, 5], children
+assert [c[0] for c in children] == [1, 6, 2, 3, 4, 5], children
 assert children[0][1]['label'] == 'Open Nuvio'
-assert children[1][1]['type'] == 'separator'
-assert children[2][1]['label'] == 'Nuvio 1.2.3' and children[2][1]['enabled'] is False
-assert children[4][1]['label'] == 'Exit'
+assert children[1][1]['label'] == 'Start Showcase'
+assert children[2][1]['type'] == 'separator'
+assert children[3][1]['label'] == 'Nuvio 1.2.3' and children[3][1]['enabled'] is False
+assert children[5][1]['label'] == 'Exit'
 shallow = item_call('GetLayout', GLib.Variant('(iias)', (0, 0, [])), '(u(ia{sv}av))', '/StatusNotifierMenu', MENU).unpack()
 assert shallow[1][2] == []
-group = item_call('GetGroupProperties', GLib.Variant('(aias)', ([1, 5, 99], [])), '(a(ia{sv}))', '/StatusNotifierMenu', MENU).unpack()[0]
-assert [g[0] for g in group] == [1, 5]
+group = item_call('GetGroupProperties', GLib.Variant('(aias)', ([1, 5, 6, 99], [])), '(a(ia{sv}))', '/StatusNotifierMenu', MENU).unpack()[0]
+assert [g[0] for g in group] == [1, 5, 6]
 assert item_call('GetProperty', GLib.Variant('(is)', (1, 'label')), '(v)', '/StatusNotifierMenu', MENU).unpack()[0] == 'Open Nuvio'
 assert item_call('AboutToShow', GLib.Variant('(i)', (0,)), '(b)', '/StatusNotifierMenu', MENU).unpack()[0] is False
 print('PASS menu layout', flush=True)
@@ -159,6 +160,8 @@ stamp = GLib.Variant('(isvu)', (1, 'hovered', GLib.Variant('s', ''), 0))
 item_call('Event', stamp, None, '/StatusNotifierMenu', MENU)
 item_call('Event', GLib.Variant('(isvu)', (1, 'clicked', GLib.Variant('i', 0), 0)), None, '/StatusNotifierMenu', MENU)
 assert line(process) == 'event 1'
+item_call('Event', GLib.Variant('(isvu)', (6, 'clicked', GLib.Variant('i', 0), 0)), None, '/StatusNotifierMenu', MENU)
+assert line(process) == 'event 5'
 print('PASS activation and clicks', flush=True)
 
 # The shell restarts: the window has to be told, and the icon registers again when it is back.

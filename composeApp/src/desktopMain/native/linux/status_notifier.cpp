@@ -69,9 +69,10 @@ constexpr auto xml = R"xml(<node>
  <property name="IconThemePath" type="as" access="read"/>
 </interface></node>)xml";
 
-// The menu is fixed: Open / version / Exit, the same entries the XEmbed tray draws itself.
-enum MenuId { RootId = 0, OpenId = 1, FirstSeparatorId = 2, InfoId = 3, SecondSeparatorId = 4, ExitId = 5 };
-constexpr int menuIds[] = {OpenId, FirstSeparatorId, InfoId, SecondSeparatorId, ExitId};
+// The menu is fixed: Open / Start Showcase / version / Exit, the same entries the XEmbed tray draws
+// itself. Showcase came later than the others, hence its id.
+enum MenuId { RootId = 0, OpenId = 1, FirstSeparatorId = 2, InfoId = 3, SecondSeparatorId = 4, ExitId = 5, ShowcaseId = 6 };
+constexpr int menuIds[] = {OpenId, ShowcaseId, FirstSeparatorId, InfoId, SecondSeparatorId, ExitId};
 
 bool watcherHasHost(GDBusConnection *bus) {
     GError *error = nullptr;
@@ -171,6 +172,7 @@ public:
         switch (id) {
             case RootId: add("children-display", g_variant_new_string("submenu")); break;
             case OpenId: add("label", g_variant_new_string(config.openLabel.c_str())); break;
+            case ShowcaseId: add("label", g_variant_new_string(config.showcaseLabel.c_str())); break;
             case InfoId:
                 add("label", g_variant_new_string(config.infoLabel.c_str()));
                 add("enabled", g_variant_new_boolean(false));
@@ -183,7 +185,8 @@ public:
     }
 
     static bool knownMenuId(int id) {
-        return id == RootId || id == OpenId || id == FirstSeparatorId || id == InfoId || id == SecondSeparatorId || id == ExitId;
+        return id == RootId || id == OpenId || id == ShowcaseId || id == FirstSeparatorId || id == InfoId ||
+            id == SecondSeparatorId || id == ExitId;
     }
 
     GVariant *layout(int id, int depth) const {
@@ -198,6 +201,7 @@ public:
     void menuEvent(int id, const char *event) {
         if (std::string(event) != "clicked") return;
         if (id == OpenId) post(Open);
+        else if (id == ShowcaseId) post(Showcase);
         else if (id == ExitId) post(Exit);
     }
 

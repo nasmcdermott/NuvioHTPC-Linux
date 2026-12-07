@@ -1701,6 +1701,7 @@
     <string name="plugins_error_enter_valid_url">Saisis une URL de plugin valide.</string>
     <string name="plugins_error_install_failed">Impossible d’installer le dépôt de plugin</string>
     <string name="plugins_error_provider_not_found">Fournisseur introuvable</string>
+    <string name="plugins_error_repo_needs_https">Les dépôts de plugins doivent utiliser HTTPS. Le HTTP simple ne fonctionne que sur votre réseau local.</string>
     <string name="plugins_error_refresh_failed">Impossible d’actualiser le dépôt</string>
     <string name="plugins_error_unavailable_build">Les plugins ne sont pas disponibles dans cette version.</string>
     <string name="plugins_group_by_repo_desc">Dans Streams, affiche un fournisseur par dépôt au lieu d’un par source.</string>
@@ -2992,6 +2993,9 @@
     <string name="settings_playback_skip_auto_accept_any_description">Passe aussi automatiquement les intros et récaps issus des minutages de la communauté et d’API, dont la précision varie selon la source.</string>
     <string name="settings_playback_skip_auto_accept_outros">Passer aussi les génériques de fin</string>
     <string name="settings_playback_skip_auto_accept_outros_description">Les génériques de fin sont passés comme les intros, depuis les mêmes sources. Si rien ne suit, cela termine l'épisode et passe à la suite, comme le bouton.</string>
+    <string name="settings_playback_skip_auto_accept_delay">Délai avant le saut automatique</string>
+    <string name="settings_playback_skip_auto_accept_delay_description">Durée pendant laquelle le bouton Passer reste affiché avant le saut automatique. Fermer le bouton pendant ce temps annule le saut.</string>
+    <string name="settings_playback_skip_auto_accept_delay_value">%1$d s</string>
     <string name="settings_playback_manual_next_episode">Appliquer à l’épisode suivant</string>
     <string name="settings_playback_manual_next_episode_description">Ne choisit jamais la source de l’épisode suivant. L’épisode se termine sur la carte de l’épisode suivant et attend ; un clic ouvre la liste des sources. Prend le pas sur le mode Binge.</string>
     <string name="streams_score_rejected">rejetée</string>
@@ -3225,6 +3229,14 @@
     <string name="streams_download_folder_sort_library">Ordre de la bibliothèque</string>
     <string name="streams_download_season_inspecting">Recherche des fichiers d’épisodes correspondants depuis cet addon…</string>
     <string name="streams_download_season_queued">%1$d épisodes ajoutés à la file vers %2$s</string>
+    <string name="streams_download_season_toast_title">%1$s · Saison %2$d</string>
+    <string name="streams_download_season_progress">Vérification de l’épisode %1$d sur %2$d dans la même release…</string>
+    <string name="streams_download_season_already_running">Cette saison est déjà en cours de recherche. Attends qu’elle se termine.</string>
+    <string name="streams_download_season_queued_of">%1$d épisodes sur %2$d mis en file dans %3$s.</string>
+    <string name="streams_download_season_all_present">Tous les épisodes de cette saison sont déjà en file ou dans la bibliothèque.</string>
+    <string name="streams_download_season_single_release">Cette ligne est une release d’un seul épisode : aucun autre épisode n’en provient. Choisis une ligne de pack de saison pour le reste.</string>
+    <string name="streams_download_season_not_found">Introuvables dans cette release : %1$s.</string>
+    <string name="streams_download_season_already_have">Déjà en file ou dans la bibliothèque : %1$s.</string>
     <string name="streams_download_season_no_files">Aucun fichier d’épisode trouvé dans ce pack.</string>
     <string name="streams_download_season_not_cached">Ce pack n’est pas en cache sur ton service debrid.</string>
     <string name="streams_download_season_missing_provider">Les téléchargements de saison nécessitent TorBox ou Premiumize avec la résolution de liens activée.</string>
@@ -3232,6 +3244,7 @@
     <string name="streams_download_season_failed">Impossible d’ouvrir le pack de saison.</string>
     <string name="streams_download_season_failed_reason">Impossible d’ouvrir le pack de saison : %1$s</string>
     <string name="streams_inspect_source">Inspecter le contenu</string>
+    <string name="streams_inspect_needs_link_resolving">Active « %1$s » dans Paramètres &gt; Debrid pour voir les fichiers de cette source.</string>
     <string name="streams_download_pack_title">Pack de saison</string>
     <string name="streams_download_pack_inspecting">Ouverture de ce pack sur ton service debrid…</string>
     <string name="streams_download_season_pack_fallback">Impossible de lire le contenu du pack - recherche de chaque épisode à la place…</string>
@@ -3696,6 +3709,12 @@
     <string name="settings_home_hero_badge_position_bottom">Bas du fond</string>
     <string name="settings_home_hero_badge_position_top_horizontal">En haut à droite, horizontal</string>
     <string name="settings_home_hero_badge_position_top_vertical">En haut à droite, vertical</string>
+    <string name="settings_home_hero_badge_position_top_center">En haut au centre</string>
+    <string name="settings_home_adaptive_source_picker">Sélecteur de sources</string>
+    <string name="settings_home_adaptive_source_picker_hero">Dans la bannière</string>
+    <string name="settings_home_adaptive_source_picker_hero_description">S'ouvre dans la zone de l'arrière-plan à côté des détails, à la taille de la bannière.</string>
+    <string name="settings_home_adaptive_source_picker_popup">Fenêtre</string>
+    <string name="settings_home_adaptive_source_picker_popup_description">S'ouvre dans une fenêtre par-dessus l'écran.</string>
     <string name="settings_home_hero_badge_size">Taille des badges du Hero</string>
     <string name="settings_home_hero_badge_size_description">Modifie la taille des badges.</string>
     <string name="settings_home_hero_height">Hauteur du Hero</string>
@@ -3988,7 +4007,7 @@
     <string name="iptv_settings_section_playback">Lecture</string>
     <string name="iptv_settings_intro">Nuvio ne fournit aucune chaîne. Ajoute les informations données par ton fournisseur IPTV.</string>
     <string name="iptv_settings_add_playlist">Ajouter une playlist</string>
-    <string name="iptv_settings_add_playlist_description">Un identifiant Xtream Codes, un portail Stalker ou un lien M3U.</string>
+    <string name="iptv_settings_add_playlist_description">Un identifiant Xtream Codes, un portail Stalker, un lien M3U ou une liste de chaînes d’un addon.</string>
     <string name="iptv_settings_refresh_interval">Actualiser les chaînes et le guide</string>
     <string name="iptv_settings_refresh_interval_description">Fréquence de re-téléchargement de la liste des chaînes et du guide des programmes. Les deux sont conservés entre les lancements.</string>
     <string name="iptv_settings_refresh_every_launch">À chaque lancement</string>
@@ -4003,6 +4022,7 @@
     <string name="iptv_playlist_type_xtream">Xtream</string>
     <string name="iptv_playlist_type_m3u">Lien M3U</string>
     <string name="iptv_playlist_type_stalker">Portail Stalker</string>
+    <string name="iptv_playlist_type_addon">Addon</string>
     <string name="iptv_playlist_summary_channels">%1$s · %2$d chaînes</string>
     <string name="iptv_playlist_summary_not_loaded">%1$s · pas encore chargée</string>
     <string name="iptv_playlist_summary_loading">%1$s · mise à jour…</string>
@@ -4034,6 +4054,13 @@
     <string name="iptv_playlist_missing_fields">Renseigne le serveur, le nom d’utilisateur et le mot de passe.</string>
     <string name="iptv_playlist_missing_url">Saisis l’URL de la playlist.</string>
     <string name="iptv_playlist_missing_stalker">Renseigne l’URL du portail et une MAC comme 00:1A:79:12:34:56.</string>
+    <string name="iptv_playlist_missing_addon">Choisis une liste de chaînes dans un addon installé.</string>
+    <string name="iptv_playlist_addon_catalog">Liste de chaînes</string>
+    <string name="iptv_playlist_addon_catalog_description">Choisis une liste de chaînes de TV en direct proposée par un addon installé.</string>
+    <string name="iptv_playlist_addon_all_lists">Toutes les listes</string>
+    <string name="iptv_playlist_addon_empty">Aucun addon installé ne propose de liste de chaînes de TV en direct. Installes-en un d’abord dans Addons (par exemple Pengu Play ou CNCVerse Bridge).</string>
+    <string name="iptv_playlist_addon_missing">%1$s (addon non installé ou désactivé)</string>
+    <string name="iptv_link_failed">%1$s : l’addon n’a renvoyé aucun flux lisible.</string>
     <string name="iptv_test_ok_channels">Connecté. %1$d chaînes trouvées.</string>
     <string name="iptv_test_ok_account">Connecté. Compte %1$s, jusqu’à %2$d connexions.</string>
     <string name="iptv_test_ok_account_expires">Connecté. Compte %1$s, jusqu’à %2$d connexions, expire le %3$s.</string>
@@ -4064,6 +4091,18 @@
     <string name="iptv_proxy_password">Mot de passe du proxy</string>
     <string name="iptv_channel_picker_filter">Filtrer les chaînes</string>
     <string name="iptv_category_other">Autres</string>
+    <string name="iptv_hide_channel">Masquer cette chaîne</string>
+    <string name="iptv_hide_group">Masquer le groupe « %1$s »</string>
+    <string name="iptv_hidden_title">Groupes et chaînes masqués</string>
+    <string name="iptv_hidden_description">Masquez des groupes comme Adultes ou XXX, et des chaînes isolées, dans toute la TV en direct : listes, vues, guide, recherche et zapping. Fonctionne pour tous les types de playlist ; une actualisation les laisse masqués.</string>
+    <string name="iptv_hidden_summary">Masqués : %1$d groupes, %2$d chaînes.</string>
+    <string name="iptv_hidden_filter">Trouver un groupe</string>
+    <string name="iptv_hidden_groups">Groupes (désactivez pour masquer)</string>
+    <string name="iptv_hidden_channels">Chaînes masquées (activez pour réafficher)</string>
+    <string name="iptv_hidden_group_channels">%1$d chaînes</string>
+    <string name="iptv_hidden_group_gone">N'est plus dans la playlist</string>
+    <string name="iptv_hidden_loading">Chargement de la liste des chaînes…</string>
+    <string name="iptv_hidden_playlist">Playlist</string>
     <string name="iptv_category_favourites">Favoris</string>
     <string name="iptv_category_recent">Regardées récemment</string>
     <string name="iptv_category_all">Toutes les chaînes</string>
@@ -4071,7 +4110,7 @@
     <string name="iptv_tab_loading">Chargement des chaînes…</string>
     <string name="iptv_tab_retry">Réessayer</string>
     <string name="iptv_tab_open_settings">Réglages de la TV en direct</string>
-    <string name="iptv_tab_empty_no_playlist">Aucune playlist de TV en direct pour l’instant. Ajoutez-en une dans les réglages de la TV en direct : un identifiant Xtream Codes, un portail Stalker ou un lien M3U.</string>
+    <string name="iptv_tab_empty_no_playlist">Aucune playlist de TV en direct pour l’instant. Ajoutez-en une dans les réglages de la TV en direct : un identifiant Xtream Codes, un portail Stalker, un lien M3U ou une liste de chaînes d’un addon.</string>
     <string name="iptv_tab_refresh">Actualiser les chaînes et le guide</string>
     <string name="iptv_tab_next">Ensuite %1$s  %2$s</string>
     <string name="iptv_tab_favourite_add">Ajouter aux favoris</string>
@@ -5400,4 +5439,21 @@
         <item quantity="one">Dans %1$d minute</item>
         <item quantity="other">Dans %1$d minutes</item>
     </plurals>
+    <string name="settings_screensaver_section_showcase">Showcase</string>
+    <string name="settings_showcase_enable">Lire des bandes-annonces en veille</string>
+    <string name="settings_showcase_enable_description">Après le délai d’inactivité ci-dessous, Nuvio lit des bandes-annonces en plein écran au lieu d’assombrir l’écran, pour une télé restée allumée. Une touche ou un mouvement de souris l’arrête ; OK ouvre le titre.</string>
+    <string name="settings_showcase_idle_time">Inactivité avant Showcase</string>
+    <string name="settings_showcase_idle_time_description">Combien de temps Nuvio attend sans action pendant la navigation. Jamais quand le lecteur est ouvert.</string>
+    <string name="settings_showcase_source">Bandes-annonces de</string>
+    <string name="settings_showcase_source_description">Films et séries tendance, ou l’une de vos rangées d’Accueil.</string>
+    <string name="settings_showcase_source_trending">Tendances</string>
+    <string name="settings_showcase_sound">Son des bandes-annonces</string>
+    <string name="settings_showcase_sound_description">Désactivé, les bandes-annonces sont lues sans le son.</string>
+    <string name="settings_showcase_start">Lancer Showcase maintenant</string>
+    <string name="settings_showcase_start_description">Lit des bandes-annonces jusqu’à ce que vous appuyiez sur une touche ou bougiez la souris. Aussi dans le menu de la zone de notification.</string>
+    <string name="settings_showcase_start_action">Lancer</string>
+    <string name="showcase_hint">OK ouvre le titre · toute autre touche quitte</string>
+    <string name="showcase_no_trailers">Showcase arrêté : aucune bande-annonce n’a pu être lue</string>
+    <string name="shortcut_app_start_showcase">Lancer Showcase</string>
+    <string name="tray_start_showcase">Lancer Showcase</string>
 </resources>

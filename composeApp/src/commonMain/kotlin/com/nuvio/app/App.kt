@@ -64,6 +64,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.input.key.Key
@@ -2055,7 +2056,12 @@ private fun MainAppContent(
     var networkToastBaselineReady by rememberSaveable { mutableStateOf(false) }
     var lastNetworkToastCondition by rememberSaveable { mutableStateOf(NetworkCondition.Unknown.name) }
 
-    fun handleRootTabClick(tab: AppScreenTab) {
+    /**
+     * [focusSearchBox]: choosing Search puts the caret in the box. A search being run (submitSearch) passes false: the box
+     * had just closed, and focusing it again opened its panel for a frame on the updated history, the line just picked
+     * now at the top, so it looked as if another line had been clicked.
+     */
+    fun handleRootTabClick(tab: AppScreenTab, focusSearchBox: Boolean = true) {
         // fork:tonight - choosing any panel (bar, sidebar, panel ring, a hotkey) leaves the picker, as it leaves game
         // mode. It used to stay open under the next tab, so it looked impossible to leave except by its own X
         // (2026-11-15). "What to watch" opens it again after this runs.
@@ -2099,14 +2105,14 @@ private fun MainAppContent(
                 target = tab,
             )
             selectedTab = tab
-            if (tab == AppScreenTab.Search) searchFocusRequestCount++
+            if (tab == AppScreenTab.Search && focusSearchBox) searchFocusRequestCount++
             return
         }
 
         when (tab) {
             AppScreenTab.Home -> homeScrollToTopRequests.tryEmit(Unit)
             AppScreenTab.Search -> {
-                searchFocusRequestCount++
+                if (focusSearchBox) searchFocusRequestCount++
                 searchScrollToTopRequests.tryEmit(Unit)
             }
             AppScreenTab.Library -> libraryScrollToTopRequests.tryEmit(Unit)
@@ -2129,7 +2135,7 @@ private fun MainAppContent(
         submittedSearchQuery = trimmed
         searchQuery = ""
         searchOverlayActive = false
-        handleRootTabClick(AppScreenTab.Search)
+        handleRootTabClick(AppScreenTab.Search, focusSearchBox = false)
         navigateToContentCount++
         confidentSearchJob[0]?.cancel()
         confidentSearchJob[0] = coroutineScope.launch {
@@ -2181,7 +2187,7 @@ private fun MainAppContent(
 
     // The collector below outlives compositions; the click handler it calls must be the current
     // one, or a tab shown since launch (Discover, Live TV) would still look hidden to it.
-    val latestRootTabClick = rememberUpdatedState<(AppScreenTab) -> Unit>(::handleRootTabClick)
+    val latestRootTabClick = rememberUpdatedState<(AppScreenTab) -> Unit> { tab -> handleRootTabClick(tab) }
 
     // A bar outside the tab host (the Settings screen's) asking for an entry it has no callback for.
     // Through latestRootTabClick, so a tab switched on after launch is not refused by a stale check.
@@ -2544,7 +2550,34 @@ private fun MainAppContent(
         com.nuvio.app.features.playlist.PlaylistAddController.target.map { it != null }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = false)
     val playlistWindowOpen = openPlaylistId != null || playlistAddOpen
-    LaunchedEffect(selectedTab, currentBackStackEntry, gameModeActive, startupOverlayVisible, streamPickerOpen, playlistWindowOpen) {
+    // The hero trailer is a native surface that would paint over the panel ring.
+    val panelRingOpen by remember {
+        com.nuvio.app.features.panelring.PanelRingController.state.map { it != null }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = false)
+    // Showcase draws its own trailer over everything; Home's must not play under it.
+    val showcaseActive by com.nuvio.app.features.showcase.ShowcaseController.active.collectAsStateWithLifecycle()
+    // Showcase never starts over the player (or its picture-in-picture box), game mode or the launch overlay.
+    // Nor over a window of the app's own (the source picker, a playlist, the panel ring, the search box).
+    LaunchedEffect(currentBackStackEntry, hostedPlayer, gameModeActive, startupOverlayVisible, streamPickerOpen, playlistWindowOpen, panelRingOpen, searchOverlayActive) {
+        com.nuvio.app.features.showcase.ShowcaseController.setBlocked(
+            navController.currentDestination?.hasRoute<PlayerRoute>() == true || hostedPlayer != null ||
+                gameModeActive || startupOverlayVisible != null ||
+                streamPickerOpen || playlistWindowOpen || panelRingOpen || searchOverlayActive,
+        )
+    }
+    // Showcase's own box holds keyboard focus while it is up, and Compose drops focus entirely when it
+    // goes (as with game mode below): hand it back to the tab content, unless it opened a title's details.
+    var showcaseWasActive by remember { mutableStateOf(showcaseActive) }
+    LaunchedEffect(showcaseActive) {
+        if (showcaseWasActive && !showcaseActive &&
+            com.nuvio.app.features.showcase.ShowcaseController.lastStopReason !=
+            com.nuvio.app.features.showcase.ShowcaseController.STOP_OPENED_DETAILS
+        ) {
+            navigateToContentCount++
+        }
+        showcaseWasActive = showcaseActive
+    }
+    LaunchedEffect(selectedTab, currentBackStackEntry, gameModeActive, startupOverlayVisible, streamPickerOpen, playlistWindowOpen, panelRingOpen, searchOverlayActive, showcaseActive) {
         val onTabsWithHomeStyleTab = (
             selectedTab == AppScreenTab.Home ||
                 selectedTab == AppScreenTab.Search ||
@@ -2555,9 +2588,12 @@ private fun MainAppContent(
         val onFolderDetail = navController.currentDestination?.hasRoute<FolderDetailRoute>() == true
         // Game mode covers the home screen, and the desktop trailer surface is a native canvas
         // that would paint straight over it — so the hero must count as "not home" while it is up.
+        // The search box open over the page counts as leaving it too: a trailer that started (and went full screen)
+        // while someone was still typing or picking a suggestion took the page from under the box (a Dec 2026 report).
+        // The Search tab's own results keep their trailers (Settings: trailers in search).
         HomeHeroTrailerGate.setHomeActive(
             (onTabsWithHomeStyleTab || onFolderDetail) && !gameModeActive && startupOverlayVisible == null &&
-                !streamPickerOpen && !playlistWindowOpen,
+                !streamPickerOpen && !playlistWindowOpen && !panelRingOpen && !searchOverlayActive && !showcaseActive,
         )
     }
 
@@ -4834,7 +4870,11 @@ private fun MainAppContent(
                     runCatching { navController.getBackStackEntry<TabsRoute>() }.getOrNull()
                 }
                 val playerOnTop = currentBackStackEntry?.destination?.hasRoute<PlayerRoute>() == true
+                // The tabs' saved state (Live TV's page and provider, scroll places) lives here, above the layer
+                // that leaves during playback; held inside it, all of it was dropped and Live TV came back on the stages.
+                val tabsStateHolder = rememberSaveableStateHolder()
                 if (tabsEntry != null && !playerOnTop) {
+                    CompositionLocalProvider(LocalTabsStateHolder provides tabsStateHolder) {
                     KeptAliveLayer(
                         visible = currentBackStackEntry?.destination?.hasRoute<TabsRoute>() == true,
                         lifecycleOwner = tabsEntry,
@@ -5392,6 +5432,7 @@ private fun MainAppContent(
                             }
                         }
                     }
+                    }
                 }
                 // fork:pip-browse - the player drawn outside the graph: over the screens as its route
                 // was, or in its corner box over the app once PiP took the route away.
@@ -5403,6 +5444,15 @@ private fun MainAppContent(
                 com.nuvio.app.features.player.PlayerHostLayer(
                     hosted = hostedPlayer,
                     currentPlayerLaunchId = currentPlayerLaunchId,
+                )
+                // Showcase: trailers over every screen while it is on (Settings > Screensaver).
+                com.nuvio.app.features.showcase.ShowcaseHost(
+                    onOpenDetails = { type, id ->
+                        coroutineScope.launch {
+                            val (openType, openId) = com.nuvio.app.features.tonight.tonightOpenableId(type, id)
+                            navController.navigateIfResumed(DetailRoute(type = openType, id = openId))
+                        }
+                    },
                 )
                 }
                 }
@@ -6177,6 +6227,12 @@ private fun MainAppContent(
                             return@LaunchedEffect
                         }
                         val cachedUsenetStream = cached.toUsenetStream()
+                        if (cachedUsenetStream != null && com.nuvio.app.features.usenet.UsenetEngine.hasFailed(cachedUsenetStream)) {
+                            // It failed for good last time (missing articles, say, part way in):
+                            // forget it and choose a source as usual instead of opening it again.
+                            StreamLinkCacheRepository.remove(cacheKey)
+                            return@LaunchedEffect
+                        }
                         if (cachedUsenetStream != null) {
                             // Holds autoplay back while the engine opens the release again.
                             reuseNavigated = true
@@ -6552,13 +6608,16 @@ private fun MainAppContent(
                     saveForReuse: Boolean = true,
                     // "Play on device…": resolve as usual, then hand the stream to the cast picker.
                     castToDevice: Boolean = false,
+                    // A Usenet failover handing on to the next release: "Finding source" is still up
+                    // (resolvingDebridStream) and stays up, instead of dropping between releases.
+                    continuingFailover: Boolean = false,
                 ) {
                     if (stream.needsUsenetPreparation) {
                         if (castToDevice) {
                             NuvioToastController.show("Usenet sources can't be played on another device yet")
                             return
                         }
-                        if (resolvingDebridStream) return
+                        if (resolvingDebridStream && !continuingFailover) return
                         streamRouteScope.launch {
                             resolvingDebridStream = true
                             val opened = runCatching {
@@ -6566,15 +6625,17 @@ private fun MainAppContent(
                             }
                                 .onFailure { if (it is CancellationException) throw it }
                                 .getOrElse { error ->
-                                    resolvingDebridStream = false
+                                    // "Finding source" stays up while the next release is checked and
+                                    // opened; it went off here and on again for each release.
                                     sourceIdentityKey?.let(pickerFailoverTried::add)
                                     stream.playerSourceIdentityKey()?.let(pickerFailoverTried::add)
-                                    val next = if (playerSettings.streamFailoverEnabled) {
+                                    val excludeUsenet = com.nuvio.app.features.usenet.usenetUnavailable(error)
+                                    val pickNext = { tried: Set<String> ->
                                         nextFailoverStream(
                                             streams = StreamsRepository.uiState.value.groups.flatMap { it.streams },
                                             activeIdentityKey = null,
-                                            triedIdentityKeys = pickerFailoverTried,
-                                            excludeUsenet = com.nuvio.app.features.usenet.usenetUnavailable(error),
+                                            triedIdentityKeys = tried,
+                                            excludeUsenet = excludeUsenet,
                                             // The same ranking the player's own failover uses. Without it the
                                             // walk took the list's order, where Local library comes first, so a
                                             // release that failed to open fell back to a local file scored -120
@@ -6592,10 +6653,27 @@ private fun MainAppContent(
                                                 contentType = launch.type,
                                             ),
                                         )
+                                    }
+                                    if (playerSettings.streamFailoverEnabled && !excludeUsenet &&
+                                        com.nuvio.app.features.usenet.UsenetSettingsRepository.engine.checkFailoverReleases
+                                    ) {
+                                        // The next few Usenet releases are checked at once, so the walk
+                                        // skips the ones that would fail instead of opening each in turn.
+                                        com.nuvio.app.features.usenet.checkUpcomingUsenetReleases(pickerFailoverTried.toSet(), pickNext) { release ->
+                                            com.nuvio.app.features.usenet.UsenetEngine.check(release, streamLookupSeasonNumber, streamLookupEpisodeNumber)
+                                        }
+                                    }
+                                    // Ranking a few hundred rows takes a few hundred ms: off the UI thread.
+                                    val next = if (playerSettings.streamFailoverEnabled) {
+                                        // A copy: the set is the UI thread's, and ranking runs elsewhere.
+                                        val tried = pickerFailoverTried.toSet()
+                                        withContext(Dispatchers.Default) { pickNext(tried) }
                                     } else {
                                         null
                                     }
                                     val compressed = com.nuvio.app.features.usenet.usenetCompressedSkip(error)
+                                    val handOnToUsenet = next?.needsUsenetPreparation == true
+                                    if (!handOnToUsenet) resolvingDebridStream = false
                                     if (next == null) {
                                         NuvioToastController.show(
                                             if (compressed) getString(Res.string.usenet_compressed_unplayable)
@@ -6614,6 +6692,7 @@ private fun MainAppContent(
                                         forceExternal = forceExternal,
                                         forceInternal = forceInternal,
                                         saveForReuse = saveForReuse,
+                                        continuingFailover = handOnToUsenet,
                                     )
                                     return@launch
                                 }
@@ -7292,6 +7371,9 @@ private fun browsingActivity(
 private inline fun <reified T : Any> NavBackStackEntry.routeOrNull(): T? =
     runCatching { toRoute<T>() }.getOrNull()
 
+/** The tab host's saved state, held above the layer that playback takes away (see the TabsRoute layer). */
+private val LocalTabsStateHolder = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.saveable.SaveableStateHolder?> { null }
+
 @Composable
 private fun AppTabHost(
     selectedTab: AppScreenTab,
@@ -7365,7 +7447,7 @@ private fun AppTabHost(
     onPlayYouTube: (PlayerLaunch) -> Unit = {}, // fork:youtube-mode
     onYouTubeSettingsClick: () -> Unit = {},
 ) {
-    val tabStateHolder = rememberSaveableStateHolder()
+    val tabStateHolder = LocalTabsStateHolder.current ?: rememberSaveableStateHolder()
     // A cloud item can be a folder (a season pack), so a poster click has to ask which file rather
     // than start one. Held here because the poster grid is shared by Home, Search and Library.
     var cloudFileChooserTarget by remember { mutableStateOf<CloudLibraryItem?>(null) }
@@ -8432,6 +8514,30 @@ private data class SearchPickerEntry(val query: String) {
     val label: String = query
 }
 
+/** fork:navbar-search - [text] with the part that matches [typed] in bold, so a prediction reads as a completion. */
+/** One frame's worth of the search panel: its rows, the highlighted one, the text matched in bold, and the Clear button. */
+private class SearchPanelView(
+    val entries: List<com.nuvio.app.features.search.Prediction>,
+    val selectedIndex: Int,
+    val typed: String,
+    val clearHistoryShown: Boolean,
+)
+
+private fun boldMatch(text: String, typed: String): androidx.compose.ui.text.AnnotatedString {
+    val line = typed.trim()
+    val at = if (line.isEmpty()) -1 else text.indexOf(line, ignoreCase = true)
+    return androidx.compose.ui.text.buildAnnotatedString {
+        append(text)
+        if (at >= 0) {
+            addStyle(
+                androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                at,
+                at + line.length,
+            )
+        }
+    }
+}
+
 @Composable
 internal fun TabletFloatingTopBar(
     selectedTab: AppScreenTab,
@@ -8643,9 +8749,16 @@ val youTubeMiniPlayerShown = youTubeBrowsing
     val searchBarFocusRequester = remember { FocusRequester() }
     var suppressSearchActivationKey by remember(searchFocusRequestCount) { mutableStateOf(false) }
     var searchBarHasFocus by remember { mutableStateOf(false) }
+    // fork:music-navbar - the Music box on the bar offers its recent searches through the same attached panel. The
+    // last ones shown are kept so the panel fades out on them rather than switching to the video history.
+    // fork:youtube-mode - and the YouTube box its own, through the same panel.
+    val musicSuggestions = com.nuvio.app.features.music.MusicTopBarSearch.suggestions.takeIf { musicBarActive }
+        ?: com.nuvio.app.features.youtube.YouTubeTopBarSearch.suggestions.takeIf { youTubeBarActive }
+    var lastMusicSuggestions by remember { mutableStateOf<com.nuvio.app.features.music.MusicBarSuggestions?>(null) }
+    SideEffect { if (musicSuggestions != null) lastMusicSuggestions = musicSuggestions }
+    val panelMusic = musicSuggestions ?: lastMusicSuggestions.takeIf { !isSearchActive }
     val searchHistory by com.nuvio.app.features.search.SearchHistoryRepository.uiState.collectAsState()
     val discoverUiState by SearchRepository.discoverUiState.collectAsStateWithLifecycle()
-    var pickerSelectedIndex by remember { mutableStateOf(-1) }
     // fork:navbar-search - the recent searches of whatever the box searches.
     val musicHistory by com.nuvio.app.features.music.library.MusicSearchHistory.recent.collectAsState()
     val youTubeHistory by com.nuvio.app.features.youtube.YouTubeSearchHistory.recent.collectAsState()
@@ -8655,38 +8768,54 @@ val youTubeMiniPlayerShown = youTubeBrowsing
         BarSearchScope.YouTube -> youTubeHistory
         BarSearchScope.LiveTv -> emptyList()
     }.take(5)
-    // Render and activate one immutable snapshot. A separate count plus live-list indexing allowed
-    // refreshes to invalidate an index while LazyColumn was measuring.
-    val pickerEntries = remember(visibleHistory) {
-        visibleHistory.map(::SearchPickerEntry)
+    // fork:navbar-search - an empty box lists the recent searches; once something is typed, predictions for it (the
+    // same ones the on-screen keyboard offers), walked with Down/Up/Tab (SearchBarPicker).
+    val livePredictions = com.nuvio.app.features.search.rememberBarPredictions(
+        scope = searchScope,
+        text = searchQuery,
+        recent = when (searchScope) {
+            BarSearchScope.Media -> searchHistory
+            BarSearchScope.Music -> musicHistory
+            BarSearchScope.YouTube -> youTubeHistory
+            BarSearchScope.LiveTv -> emptyList()
+        },
+        channels = {
+            com.nuvio.app.features.iptv.IptvTopBarSearch.playlistId
+                ?.let { com.nuvio.app.features.iptv.IptvRepository.contentState(it).value.content?.channels }
+                .orEmpty().asSequence().map { it.name }
+        },
+    )
+    val historyRows = remember(visibleHistory) {
+        visibleHistory.map { com.nuvio.app.features.search.Prediction(it, com.nuvio.app.features.search.PredictionSource.History) }
     }
-    val pickerItemCount = pickerEntries.size
-    // fork:music-navbar - the Music box on the bar offers its recent searches through the same attached panel. The
-    // last ones shown are kept so the panel fades out on them rather than switching to the video history.
-    // fork:youtube-mode - and the YouTube box its own, through the same panel.
-    val musicSuggestions = com.nuvio.app.features.music.MusicTopBarSearch.suggestions.takeIf { musicBarActive }
-        ?: com.nuvio.app.features.youtube.YouTubeTopBarSearch.suggestions.takeIf { youTubeBarActive }
-    var lastMusicSuggestions by remember { mutableStateOf<com.nuvio.app.features.music.MusicBarSuggestions?>(null) }
-    SideEffect { if (musicSuggestions != null) lastMusicSuggestions = musicSuggestions }
-    val panelMusic = musicSuggestions ?: lastMusicSuggestions.takeIf { !isSearchActive }
-    val pickerVisible = (isSearchActive && searchBarHasFocus && visibleHistory.isNotEmpty()) || musicSuggestions != null
-    var historyShapeVisible by remember { mutableStateOf(false) }
-    val attachedPanelVisible = historyShapeVisible || libraryMenuVisible
+    val showingHistory = searchQuery.isBlank()
+    val liveRows = if (showingHistory) historyRows else livePredictions
+    var picker by remember(isSearchActive, searchScope) {
+        mutableStateOf(com.nuvio.app.features.search.SearchBarPicker(typed = searchQuery))
+    }
+    // Escape hides the panel before it leaves the search; typing brings it back.
+    var panelDismissed by remember(isSearchActive) { mutableStateOf(false) }
+    LaunchedEffect(searchQuery) {
+        if (searchQuery != picker.fieldText) picker = picker.typed(searchQuery)
+    }
+    // Render and activate one immutable snapshot, so a refresh cannot move an index under a measuring LazyColumn.
+    val pickerEntries = picker.shown(liveRows)
+    val pickerSelectedIndex = picker.index
+    val pickerVisible = isSearchActive && searchBarHasFocus && pickerEntries.isNotEmpty() && !panelDismissed
+    // What the panel showed the last time it was open, kept on screen while it fades out. Picking a line runs the search,
+    // which moves that line to the top of the history and empties the box, so the closing panel redrew with the history
+    // reordered and the line you had clicked appeared to jump to the top, as if another one had been picked.
+    val livePanelView = SearchPanelView(pickerEntries, pickerSelectedIndex, picker.typed, showingHistory && picker.held == null)
+    val closingPanelView = remember { arrayOf(livePanelView) }
+    if (pickerVisible) closingPanelView[0] = livePanelView
+    val panelView = if (pickerVisible) livePanelView else closingPanelView[0]
+    // Only the Library menu still hangs off the bar. The search history and suggestions are their own panel a little
+    // below it (2026-11-15): reshaping the pill to take them in looked jank however it was timed.
+    val attachedPanelVisible = libraryMenuVisible
 
-    LaunchedEffect(pickerEntries) {
-        if (pickerSelectedIndex !in pickerEntries.indices) {
-            pickerSelectedIndex = -1
-        }
-    }
-
-    LaunchedEffect(pickerVisible) {
-        if (pickerVisible) {
-            historyShapeVisible = true
-        } else {
-            kotlinx.coroutines.delay(180)
-            historyShapeVisible = false
-        }
-    }
+    // fork:navbar-search - the panel is the fork's own (on Music it lists that tab), so its Clear button
+    // is the fork's, while its rows close on upstream's snapshot (panelView) as the panel fades out.
+    val clearHistoryShownForPanel = showingHistory && picker.held == null && pickerEntries.isNotEmpty()
 
     LaunchedEffect(isSearchActive) {
         if (isSearchActive) {
@@ -8704,7 +8833,9 @@ val youTubeMiniPlayerShown = youTubeBrowsing
     }
 
     val pickerListState = rememberLazyListState()
-    LaunchedEffect(pickerSelectedIndex, pickerEntries) {
+    LaunchedEffect(pickerSelectedIndex, pickerEntries, pickerVisible) {
+        // A closing panel keeps its last rows (panelView): leave its scroll where it was.
+        if (!pickerVisible) return@LaunchedEffect
         if (pickerSelectedIndex < 0) {
             if (pickerEntries.isNotEmpty()) {
                 pickerListState.scrollToItem(0)
@@ -8727,6 +8858,22 @@ val youTubeMiniPlayerShown = youTubeBrowsing
         focusManager.clearFocus()
         onSearchSubmit(entry.query)
     }
+
+    fun runSearch(query: String) {
+        picker = picker.typed(query)
+        onSearchQueryChange(query)
+        focusManager.clearFocus()
+        onSearchSubmit(query)
+    }
+
+    /** Moves the panel to [next] and puts its line in the box, caret at the end. */
+    fun walkTo(next: com.nuvio.app.features.search.SearchBarPicker) {
+        picker = next
+        val text = next.fieldText
+        searchFieldState = TextFieldValue(text, TextRange(text.length))
+        onSearchQueryChange(text)
+    }
+
 
     // The settings glass: a night-blue pill with the cards' one-pixel edge. No item backgrounds:
     // the icons themselves brighten on hover and the page you are on is lit in the accent glass,
@@ -8837,47 +8984,49 @@ val youTubeMiniPlayerShown = youTubeBrowsing
                                 .onPreviewKeyEvent { event ->
                                     when (event.key) {
                                         Key.Enter -> {
+                                            // fork:music-navbar - on Music and YouTube the box has its own
+                                            // list: Enter runs the typed text through that tab's search.
                                             if (event.type == KeyEventType.KeyUp) {
-                                                if (pickerSelectedIndex in 0 until pickerItemCount) {
-                                                    pickerEntries.getOrNull(pickerSelectedIndex)
-                                                        ?.let(::activatePickerItem)
-                                                } else {
-                                                    focusManager.clearFocus()
-                                                    onSearchSubmit(searchQuery)
-                                                }
+                                                if (panelMusic != null) panelMusic.onPick(searchFieldState.text)
+                                                else runSearch(searchFieldState.text)
                                             }
                                             true
                                         }
                                         Key.Escape -> {
+                                            // One press closes the search, as the X does. It used to close the history
+                                            // and suggestions first and leave the box open, so Escape seemed to do
+                                            // nothing useful (2026-11-13).
                                             if (event.type == KeyEventType.KeyUp) {
+                                                panelDismissed = true
                                                 onSearchOverlayDismiss()
-                                                pickerSelectedIndex = -1
                                             }
                                             true
                                         }
                                         Key.DirectionDown -> {
-                                            if (event.type == KeyEventType.KeyDown && isSearchActive && pickerItemCount > 0) {
-                                                pickerSelectedIndex = (pickerSelectedIndex + 1).coerceAtMost(pickerItemCount - 1)
-                                                pickerEntries.getOrNull(pickerSelectedIndex)?.let { historyEntry ->
-                                                    val query = historyEntry.query
-                                                    searchFieldState = searchFieldState.copy(text = query, selection = TextRange(query.length))
-                                                }
-                                                return@onPreviewKeyEvent true
-                                            }
-                                            false
+                                            if (event.type != KeyEventType.KeyDown || !isSearchActive) return@onPreviewKeyEvent false
+                                            val next = picker.down(liveRows)
+                                            if (next == picker) return@onPreviewKeyEvent false
+                                            panelDismissed = false
+                                            walkTo(next)
+                                            true
                                         }
                                         Key.DirectionUp -> {
-                                            if (event.type == KeyEventType.KeyDown && isSearchActive && pickerItemCount > 0) {
-                                                if (pickerSelectedIndex > -1) {
-                                                    pickerSelectedIndex--
-                                                    pickerEntries.getOrNull(pickerSelectedIndex)?.let { historyEntry ->
-                                                        val query = historyEntry.query
-                                                        searchFieldState = searchFieldState.copy(text = query, selection = TextRange(query.length))
-                                                    }
-                                                    return@onPreviewKeyEvent true
+                                            if (event.type != KeyEventType.KeyDown || !isSearchActive) return@onPreviewKeyEvent false
+                                            val next = picker.up(liveRows)
+                                            if (next == picker) return@onPreviewKeyEvent false
+                                            walkTo(next)
+                                            true
+                                        }
+                                        // Tab completes: the top prediction, then each next one. It never leaves the box.
+                                        Key.Tab -> {
+                                            if (event.type == KeyEventType.KeyDown && isSearchActive) {
+                                                val next = picker.tab(liveRows)
+                                                if (next != picker) {
+                                                    panelDismissed = false
+                                                    walkTo(next)
                                                 }
                                             }
-                                            false
+                                            true
                                         }
                                         else -> false
                                     }
@@ -8886,15 +9035,19 @@ val youTubeMiniPlayerShown = youTubeBrowsing
                             BasicTextField(
                                 value = searchFieldState,
                                 onValueChange = { value ->
-                                    if (suppressSearchActivationKey &&
-                                        value.text.length == 1 && value.text.equals("s", ignoreCase = true) &&
-                                        searchQuery.isBlank()) {
-                                        suppressSearchActivationKey = false
-                                    } else {
-                                        searchFieldState = value
-                                        onSearchQueryChange(value.text)
-                                        pickerSelectedIndex = -1
-                                    }
+                    if (suppressSearchActivationKey &&
+                        value.text.length == 1 && value.text.equals("s", ignoreCase = true) &&
+                        searchQuery.isBlank()) {
+                        suppressSearchActivationKey = false
+                    } else {
+                        val textChanged = value.text != searchFieldState.text
+                        searchFieldState = value
+                        if (textChanged) {
+                            picker = picker.typed(value.text)
+                            panelDismissed = false
+                            onSearchQueryChange(value.text)
+                        }
+                    }
                                 },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -8931,7 +9084,6 @@ val youTubeMiniPlayerShown = youTubeBrowsing
                                 inner()
                             },
                         )
-                    }
                         // Voice search: Windows voice typing types what is said into the field.
                         com.nuvio.app.core.ui.VoiceSearchCommands(
                             owner = "app-search",
@@ -8981,6 +9133,7 @@ val youTubeMiniPlayerShown = youTubeBrowsing
                             )
                         }
                     }
+            } // closes the floating Surface, as upstream 1.50.0 does: the bar row sits beside it.
                 } else {
                     Row(
                         modifier = Modifier
@@ -9113,6 +9266,7 @@ val youTubeMiniPlayerShown = youTubeBrowsing
                     }
                 }
             }
+
         } // closes Surface
 
         // A Popup, not a sibling in this Column, so a click anywhere else dismisses it. The
@@ -9164,7 +9318,7 @@ val youTubeMiniPlayerShown = youTubeBrowsing
                         .smoothBorder(1.dp, dividerColor, searchPanelShape),
                 ) {
                     val shownEntries = panelMusic?.let { music -> remember(music.items) { music.items.map(::SearchPickerEntry) } }
-                        ?: pickerEntries
+                        ?: remember(pickerEntries) { pickerEntries.map { SearchPickerEntry(it.text) } }
                     val shownSelectedIndex = panelMusic?.picked ?: pickerSelectedIndex
                     Column(modifier = Modifier.fillMaxWidth()) {
                         LazyColumn(
@@ -9178,10 +9332,10 @@ val youTubeMiniPlayerShown = youTubeBrowsing
                         ) {
                             items(
                                 items = shownEntries,
-                                key = SearchPickerEntry::key,
+                                key = { entry -> entry.key },
                             ) { entry ->
-                                val index = shownEntries.indexOf(entry)
-                                val isSelected = index == shownSelectedIndex
+                                val entryIndex = shownEntries.indexOf(entry)
+                                val isSelected = entryIndex == shownSelectedIndex
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -9210,7 +9364,6 @@ val youTubeMiniPlayerShown = youTubeBrowsing
                                 }
                             }
                         }
-
                         // Mouse-only footer: the arrow keys walk the history entries above, so this
                         // stays out of pickerEntries and pickerSelectedIndex.
                         Row(
@@ -9230,7 +9383,7 @@ val youTubeMiniPlayerShown = youTubeBrowsing
                                             panelMusic.onClear()
                                         } else {
                                             com.nuvio.app.features.search.SearchHistoryRepository.clearHistory()
-                                            pickerSelectedIndex = -1
+                                            picker = picker.typed(searchQuery)
                                         }
                                     }
                                     .padding(horizontal = 8.dp, vertical = 8.dp),
@@ -9242,6 +9395,7 @@ val youTubeMiniPlayerShown = youTubeBrowsing
         }
     }
 }
+
 
 /**
  * The tab a navigation entry opens, or null for the rows that are not tabs (Games opens game mode,
@@ -9255,7 +9409,6 @@ private fun navEntrySlot(
     entries: List<com.nuvio.app.features.navbar.NavBarEntry>,
     tab: AppScreenTab,
 ): Int = entries.indexOfFirst { navRowTab(it) == tab }.takeIf { it >= 0 } ?: entries.size
-
 @Composable
 private fun RowScope.NavQuadrant(
     selected: Boolean,
@@ -9501,24 +9654,6 @@ internal fun youTubeMiniTopChromePadding(
     topBarDrawn: Boolean,
     statusBarPadding: Dp,
 ): Dp? = if (topBarDrawn) statusBarPadding + YouTubeTabTopBarMargin else null
-
-/**
- * fork:navbar-search - [text] with the part that matches [typed] in bold, so a prediction reads as a completion.
- */
-private fun boldMatch(text: String, typed: String): androidx.compose.ui.text.AnnotatedString {
-    val line = typed.trim()
-    val at = if (line.isEmpty()) -1 else text.indexOf(line, ignoreCase = true)
-    return androidx.compose.ui.text.buildAnnotatedString {
-        append(text)
-        if (at >= 0) {
-            addStyle(
-                androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-                at,
-                at + line.length,
-            )
-        }
-    }
-}
 
 /**
  * fork:navbar-search - what the top bar's Search searches. The bar keeps its tabs on every tab; only Search adapts:

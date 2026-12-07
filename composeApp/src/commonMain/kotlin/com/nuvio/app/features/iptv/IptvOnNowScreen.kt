@@ -63,6 +63,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.NuvioAsyncImage
 import com.nuvio.app.core.ui.NuvioGlass
 import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.core.ui.selectionTextColor
 import com.nuvio.app.core.ui.smoothBorder
 import com.nuvio.app.features.livescores.LiveMatch
 import com.nuvio.app.features.livescores.LiveScoreEngine
@@ -425,7 +426,7 @@ internal fun SportCardBackgroundToggle(tinted: Boolean, onChange: (Boolean) -> U
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (active) Color.White else tokens.colors.textMuted,
+                    color = if (active) tokens.colors.onAccent else tokens.colors.textMuted,
                     maxLines = 1,
                 )
             }
@@ -1262,14 +1263,14 @@ private fun FixtureDayPill(item: IptvWallItem.Action, focused: Boolean, onClick:
             text = item.label,
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.SemiBold,
-            color = if (item.selected) Color.White else tokens.colors.textPrimary,
+            color = if (item.selected) tokens.colors.onAccent else tokens.colors.textPrimary,
             maxLines = 1,
         )
         if (!item.note.isNullOrBlank()) {
             Text(
                 text = item.note,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (item.selected) Color.White.copy(alpha = 0.85f) else tokens.colors.textMuted,
+                color = if (item.selected) tokens.colors.onAccent.copy(alpha = 0.85f) else tokens.colors.textMuted,
                 maxLines = 1,
             )
         }

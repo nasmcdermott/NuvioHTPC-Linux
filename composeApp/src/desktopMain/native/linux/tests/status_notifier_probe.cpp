@@ -5,7 +5,7 @@
 
 int main() {
     std::cout << (nuvio::tray::available() ? "available" : "unavailable") << std::endl;
-    nuvio::tray::Config config{"Nuvio HTPC", "Open Nuvio", "Nuvio 1.2.3", "Exit", {}};
+    nuvio::tray::Config config{"Nuvio HTPC", "Open Nuvio", "Start Showcase", "Nuvio 1.2.3", "Exit", {}};
     config.icons.push_back({2, 2, std::vector<uint8_t>(16, 0x7f)});
     auto *item = nuvio::tray::open(config);
     std::cout << (item ? "opened" : "refused") << std::endl;

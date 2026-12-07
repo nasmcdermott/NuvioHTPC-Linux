@@ -215,25 +215,25 @@ object UsenetEngine {
         forDownload: Boolean,
     ): StreamItem = withContext(Dispatchers.IO) {
         mutex.withLock {
-            try {
-                open(stream, season, episode, forDownload)
-            } catch (first: UsenetPreparationException) {
-                // Another upload of the same release ("Show each release once" hid it) can have the
-                // articles this one lacks. A release that is unplayable as such (a password, a
-                // compressed 7z over the limit) is the same in every upload: not retried.
-                if (!usenetIncompleteUpload(first)) throw first
-                for (alternate in stream.usenetAlternates) {
-                    val other = stream.copy(nzbUrl = alternate, usenetAlternates = emptyList())
-                    if (UsenetFailedReleases.hasFailed(other)) continue
-                    log.i { "Usenet: trying another upload of \"${stream.name}\"" }
-                    try {
-                        return@withLock open(other, season, episode, forDownload)
-                    } catch (e: UsenetPreparationException) {
-                        if (!usenetIncompleteUpload(e)) throw e
-                    }
+            // Another upload of the same release ("Show each release once" hid it) can have the
+            // articles this one lacks. Uploads already known to fail are left out (this run, or kept
+            // from an earlier one), unless that leaves none: a row picked by hand is still tried.
+            // A release that is unplayable as such (a password, a compressed 7z over the limit) is
+            // the same in every upload: not retried.
+            val uploads = UsenetFailedReleases.uploads(stream)
+            val fresh = uploads.filter { UsenetFailedReleases.failure(it) == null }.ifEmpty { listOf(stream) }
+            if (fresh.first() !== stream) log.i { "Usenet: \"${stream.name}\" failed before; trying another upload of it" }
+            var first: UsenetPreparationException? = null
+            for ((index, upload) in fresh.withIndex()) {
+                if (index > 0) log.i { "Usenet: trying another upload of \"${stream.name}\"" }
+                try {
+                    return@withLock open(upload, season, episode, forDownload)
+                } catch (e: UsenetPreparationException) {
+                    if (first == null) first = e
+                    if (!usenetIncompleteUpload(e)) throw e
                 }
-                throw first
             }
+            throw first!!
         }
     }
 
@@ -325,55 +325,21 @@ object UsenetEngine {
         }
         start(configuration)
         val previousId = sessionId
-        val pipelineOne = usenetPipelineOne(
-            usenetPreferredConnections(servers).let { if (configuration.maxConnections > 0) minOf(it, configuration.maxConnections) else it },
-        )
+        val tuning = OpenTuning.of(servers, configuration)
+        val pipelineOne = tuning.pipelineOne
         UsenetSeekProbe.pipelineOne = pipelineOne
-        val ramp = usenetMarker(USENET_RAMP_MARKER)
+        val ramp = tuning.ramp
         UsenetSeekProbe.ramp = ramp
-        val noGrid = usenetMarker(USENET_NO_GRID_MARKER)
+        val noGrid = tuning.noGrid
         UsenetSeekProbe.noGrid = noGrid
-        val wide = usenetMarker(USENET_WIDE_MARKER)
+        val wide = tuning.wide
         UsenetSeekProbe.wide = wide
         try {
-            val request = buildJsonObject {
+            val request = releaseRequest(stream, season, episode, servers, configuration, tuning) {
                 // A download open keeps the playback session too: previousId is still the one playing.
                 put("keepSessionId", previousId ?: "")
                 putJsonArray("keepSessionIds") {
                     downloadSessions.values.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
-                }
-                put("cacheScope", "unscoped")
-                put("legacyCacheScope", "unscoped")
-                put("nzbUrl", nzbUrl)
-                // An addon's row can carry "{{password}}" in its name too.
-                (stream.usenetPassword ?: usenetNamePassword(stream.behaviorHints.filename ?: stream.title.orEmpty()).second)
-                    ?.let { put("password", it) }
-                putJsonArray("servers") { servers.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }
-                stream.fileIdx?.let { put("fileIdx", it) }
-                stream.fileMustInclude?.let { put("fileMustInclude", it) }
-                val (engineSeason, engineEpisode) = engineEpisode(stream, season, episode)
-                engineSeason?.let { put("season", it) }
-                engineEpisode?.let { put("episode", it) }
-                putJsonObject("headers") {
-                    nzbHeaders(stream, configuration).forEach { (name, value) -> put(name, value) }
-                }
-                putJsonObject("config") {
-                    put("profile", configuration.profile)
-                    put("readAhead", if (wide) maxOf(configuration.readAhead, WIDE_READ_AHEAD_ARTICLES) else configuration.readAhead)
-                    put("readAheadMiB", if (wide) WIDE_READ_AHEAD_MIB else 0)
-                    put("maxConnections", configuration.maxConnections)
-                    put("fastMkvStartup", configuration.fastMkvStartup)
-                    put("fastNzbFetch", configuration.fastNzbFetch)
-                    put("cacheNzb", configuration.cacheNzb)
-                    put("allowPrivateNetwork", configuration.allowPrivateNetwork)
-                    put("holeFilling", configuration.holeFilling)
-                    put("maxMissingArticles", configuration.maxMissingArticles)
-                    put("maxConsecutiveMissing", configuration.maxConsecutiveMissing)
-                    put("maxCompressedBytes", configuration.maxCompressedBytes)
-                    put("abortDrainBytes", if (usenetSeekDrain()) USENET_DRAIN_BYTES else 0L)
-                    put("pipeline", if (pipelineOne) 1 else 0)
-                    put("readAheadRamp", if (ramp) USENET_RAMP_FIRST_ARTICLES else 0)
-                    put("noPartGrid", noGrid)
                 }
             }
             val result = json.parseToJsonElement(control("/sessions", request.toString())).jsonObject
@@ -486,6 +452,108 @@ object UsenetEngine {
             }
             throw e
         }
+    }
+
+    /** The marker-file switches an open is made with. */
+    private class OpenTuning(val pipelineOne: Boolean, val ramp: Boolean, val noGrid: Boolean, val wide: Boolean) {
+        companion object {
+            fun of(servers: List<String>, configuration: UsenetConfiguration) = OpenTuning(
+                pipelineOne = usenetPipelineOne(
+                    usenetPreferredConnections(servers).let { if (configuration.maxConnections > 0) minOf(it, configuration.maxConnections) else it },
+                ),
+                ramp = usenetMarker(USENET_RAMP_MARKER),
+                noGrid = usenetMarker(USENET_NO_GRID_MARKER),
+                wide = usenetMarker(USENET_WIDE_MARKER),
+            )
+        }
+    }
+
+    /** The engine request that opens (or checks) [stream]'s release; [extra] adds an open's own fields. */
+    private fun releaseRequest(
+        stream: StreamItem,
+        season: Int?,
+        episode: Int?,
+        servers: List<String>,
+        configuration: UsenetConfiguration,
+        tuning: OpenTuning,
+        extra: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {},
+    ): JsonObject = buildJsonObject {
+        extra()
+        put("cacheScope", "unscoped")
+        put("legacyCacheScope", "unscoped")
+        put("nzbUrl", requireNotNull(stream.nzbUrl) { "Not a Usenet stream" })
+        // An addon's row can carry "{{password}}" in its name too.
+        (stream.usenetPassword ?: usenetNamePassword(stream.behaviorHints.filename ?: stream.title.orEmpty()).second)
+            ?.let { put("password", it) }
+        putJsonArray("servers") { servers.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }
+        stream.fileIdx?.let { put("fileIdx", it) }
+        stream.fileMustInclude?.let { put("fileMustInclude", it) }
+        val (engineSeason, engineEpisode) = engineEpisode(stream, season, episode)
+        engineSeason?.let { put("season", it) }
+        engineEpisode?.let { put("episode", it) }
+        putJsonObject("headers") {
+            nzbHeaders(stream, configuration).forEach { (name, value) -> put(name, value) }
+        }
+        putJsonObject("config") {
+            put("profile", configuration.profile)
+            put("readAhead", if (tuning.wide) maxOf(configuration.readAhead, WIDE_READ_AHEAD_ARTICLES) else configuration.readAhead)
+            put("readAheadMiB", if (tuning.wide) WIDE_READ_AHEAD_MIB else 0)
+            put("maxConnections", configuration.maxConnections)
+            put("fastMkvStartup", configuration.fastMkvStartup)
+            put("fastNzbFetch", configuration.fastNzbFetch)
+            put("cacheNzb", configuration.cacheNzb)
+            put("allowPrivateNetwork", configuration.allowPrivateNetwork)
+            put("holeFilling", configuration.holeFilling)
+            put("maxMissingArticles", configuration.maxMissingArticles)
+            put("maxConsecutiveMissing", configuration.maxConsecutiveMissing)
+            put("maxCompressedBytes", configuration.maxCompressedBytes)
+            put("abortDrainBytes", if (usenetSeekDrain()) USENET_DRAIN_BYTES else 0L)
+            put("pipeline", if (tuning.pipelineOne) 1 else 0)
+            put("readAheadRamp", if (tuning.ramp) USENET_RAMP_FIRST_ARTICLES else 0)
+            put("noPartGrid", tuning.noGrid)
+        }
+    }
+
+    /**
+     * Asks the running engine whether [stream]'s release would open, without opening it: the engine
+     * reads its NZB (kept for the open when NZBs are cached), finds its file and reads the first
+     * articles, as an open does. Several run at once beside an open; it never takes the session
+     * lock and never starts the engine. A release that fails is recorded as an open's failure is,
+     * so failover skips it; another upload of it ("Show each release once") is checked too.
+     */
+    suspend fun check(stream: StreamItem, season: Int?, episode: Int?): UsenetCheck = withContext(Dispatchers.IO) {
+        if (stream.nzbUrl.isNullOrBlank() || process?.isAlive != true || endpoint == null) return@withContext UsenetCheck.UNKNOWN
+        if (hasFailed(stream)) return@withContext UsenetCheck.FAILS
+        // The uploads not yet known to fail, the row's own first (see openRelease).
+        val fresh = UsenetFailedReleases.uploads(stream).filter { UsenetFailedReleases.failure(it) == null }
+        val configuration = UsenetSettingsRepository.engine
+        val servers = stream.usenetServers?.takeIf { it.isNotEmpty() } ?: UsenetSettingsRepository.sources.servers()
+        if (servers.isEmpty()) return@withContext UsenetCheck.UNKNOWN
+        val tuning = OpenTuning.of(servers, configuration)
+        suspend fun once(upload: StreamItem): Throwable? {
+            return try {
+                val answer = withTimeoutOrNull(CHECK_TIMEOUT_MS) {
+                    control("/check", releaseRequest(upload, season, episode, servers, configuration, tuning).toString())
+                }
+                if (answer == null) IllegalStateException("check timed out") else null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e
+            }
+        }
+        for (upload in fresh) {
+            val error = once(upload) ?: return@withContext UsenetCheck.OPENS
+            // A timeout, a busy engine or a provider failure says nothing of the release.
+            val failed = error as? UsenetPreparationException ?: return@withContext UsenetCheck.UNKNOWN
+            if (!failed.releaseUnplayable) return@withContext UsenetCheck.UNKNOWN
+            log.i { "Usenet check: \"${stream.name}\" would not open (${failed.failure})" }
+            UsenetFailedReleases.record(upload, failed.failure ?: "unplayable")
+            if (usenetCompressedSkip(failed)) upload.nzbUrl?.let(UsenetCompressedReleases::record)
+            // Unplayable as a release (a password, a compressed 7z): every upload is.
+            if (!usenetIncompleteUpload(failed)) break
+        }
+        UsenetCheck.FAILS
     }
 
     /**
@@ -651,4 +719,15 @@ object UsenetEngine {
 
     private val SESSION_ID = Regex("[0-9a-f]{48}")
     private const val IDLE_STOP_MS = 30_000L
+    private const val CHECK_TIMEOUT_MS = 20_000L
+}
+
+/** What [UsenetEngine.check] found about a release. */
+enum class UsenetCheck {
+    /** It would open. */
+    OPENS,
+    /** It would not, with these providers; it is recorded as failed. */
+    FAILS,
+    /** The engine could not tell (not running, busy, a provider or network failure). */
+    UNKNOWN,
 }

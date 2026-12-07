@@ -180,6 +180,8 @@ class GamepadInputTest {
                 AppShortcutAction.MoveDown,
                 AppShortcutAction.MoveLeft,
                 AppShortcutAction.MoveRight,
+                // Showcase is for a TV left alone; the idle timer starts it, and the keyboard or tray by hand.
+                AppShortcutAction.StartShowcase,
             ),
             AppShortcutAction.entries.toSet() - boundApp,
             "app actions with no button",

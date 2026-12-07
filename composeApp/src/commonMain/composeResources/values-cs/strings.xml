@@ -2084,6 +2084,9 @@
   <string name="settings_playback_skip_auto_accept_any_description">Automaticky přeskočí intra a rekapitulace i podle časování z komunity a API, jehož přesnost se podle zdroje liší.</string>
   <string name="settings_playback_skip_auto_accept_outros">Automaticky přeskakovat i závěry</string>
   <string name="settings_playback_skip_auto_accept_outros_description">Závěry se přeskakují jako úvody, ze stejných zdrojů. Když po závěru nic nenásleduje, přeskočení ukončí díl a pokračuje dál, jako stisk tlačítka.</string>
+  <string name="settings_playback_skip_auto_accept_delay">Zpoždění automatického přeskočení</string>
+  <string name="settings_playback_skip_auto_accept_delay_description">Jak dlouho zůstane tlačítko přeskočení na obrazovce, než se automaticky přeskočí. Když tlačítko mezitím zavřete, přeskočení se zruší.</string>
+  <string name="settings_playback_skip_auto_accept_delay_value">%1$d s</string>
   <string name="settings_playback_source_scope">Rozsah zdrojů pro auto. přehrávání</string>
   <string name="settings_playback_source_scope_all_addons">Všechny nainstalované doplňky</string>
   <string name="settings_playback_source_scope_all_addons_description">Automatické přehrávání zvažuje pouze streamy pocházející z vašich nainstalovaných doplňků.</string>
@@ -2654,6 +2657,14 @@
   <string name="streams_download_folder_sort_library">Pořadí v knihovně</string>
   <string name="streams_download_season_inspecting">Hledají se odpovídající soubory epizod z tohoto doplňku…</string>
   <string name="streams_download_season_queued">Do fronty přidáno epizod: %1$d (do %2$s)</string>
+  <string name="streams_download_season_toast_title">%1$s · %2$d. řada</string>
+  <string name="streams_download_season_progress">Hledám stejné vydání u epizody %1$d z %2$d…</string>
+  <string name="streams_download_season_already_running">Tato řada se už hledá. Počkejte, až hledání skončí.</string>
+  <string name="streams_download_season_queued_of">Do %3$s zařazeno %1$d z %2$d epizod.</string>
+  <string name="streams_download_season_all_present">Všechny epizody této řady už jsou ve frontě nebo v knihovně.</string>
+  <string name="streams_download_season_single_release">Tento řádek je vydání jedné epizody, takže z něj žádné další epizody nepocházejí. Pro zbytek vyberte řádek s balíčkem řady.</string>
+  <string name="streams_download_season_not_found">V tomto vydání nenalezeno: %1$s.</string>
+  <string name="streams_download_season_already_have">Už ve frontě nebo v knihovně: %1$s.</string>
   <string name="streams_download_season_no_files">V tomto balíčku nebyly nalezeny žádné soubory epizod.</string>
   <string name="streams_download_season_not_cached">Tento balíček není uložen ve vaší debrid službě.</string>
   <string name="streams_download_season_missing_provider">Stahování sezón vyžaduje TorBox nebo Premiumize se zapnutým zpracováním odkazů.</string>
@@ -2661,6 +2672,7 @@
   <string name="streams_download_season_failed">Balíček sezóny se nepodařilo otevřít.</string>
   <string name="streams_download_season_failed_reason">Balíček sezóny se nepodařilo otevřít: %1$s</string>
   <string name="streams_inspect_source">Zobrazit obsah</string>
+  <string name="streams_inspect_needs_link_resolving">Pro zobrazení souborů tohoto zdroje zapněte „%1$s“ v Nastavení &gt; Debrid.</string>
   <string name="streams_download_pack_title">Balíček sezóny</string>
   <string name="streams_download_pack_inspecting">Otevírá se tento balíček ve vaší debrid službě…</string>
   <string name="streams_download_season_pack_fallback">Obsah balíčku se nepodařilo přečíst – hledá se každá epizoda zvlášť…</string>
@@ -3374,6 +3386,7 @@
   <string name="plugins_error_enter_valid_url">Zadejte platnou URL pluginu.</string>
   <string name="plugins_error_install_failed">Repozitář pluginů se nepodařilo nainstalovat</string>
   <string name="plugins_error_provider_not_found">Poskytovatel nebyl nalezen</string>
+  <string name="plugins_error_repo_needs_https">Repozitáře pluginů vyžadují HTTPS. Prosté HTTP funguje jen v domácí síti.</string>
   <string name="plugins_error_refresh_failed">Repozitář se nepodařilo obnovit</string>
   <string name="plugins_error_unavailable_build">Pluginy nejsou v tomto sestavení k dispozici.</string>
   <string name="plugins_group_by_repo_desc">Ve Streamech zobrazit jednoho poskytovatele na repozitář místo jednoho na zdroj.</string>
@@ -3702,6 +3715,12 @@
   <string name="settings_home_hero_badge_position_bottom">Dole na pozadí</string>
   <string name="settings_home_hero_badge_position_top_horizontal">Vpravo nahoře vodorovně</string>
   <string name="settings_home_hero_badge_position_top_vertical">Vpravo nahoře svisle</string>
+  <string name="settings_home_hero_badge_position_top_center">Nahoře uprostřed</string>
+  <string name="settings_home_adaptive_source_picker">Výběr zdroje</string>
+  <string name="settings_home_adaptive_source_picker_hero">V hlavním panelu</string>
+  <string name="settings_home_adaptive_source_picker_hero_description">Otevře se v oblasti pozadí vedle podrobností a přizpůsobí se výšce panelu.</string>
+  <string name="settings_home_adaptive_source_picker_popup">Vyskakovací okno</string>
+  <string name="settings_home_adaptive_source_picker_popup_description">Otevře se jako okno nad obrazovkou.</string>
   <string name="settings_home_hero_badge_size">Velikost odznaků banneru</string>
   <string name="settings_home_hero_badge_size_description">Upravit velikosti odznaků.</string>
   <string name="settings_home_hero_height">Výška banneru</string>
@@ -3994,7 +4013,7 @@
   <string name="iptv_settings_section_playback">Přehrávání</string>
   <string name="iptv_settings_intro">Nuvio neobsahuje žádné kanály. Přidejte údaje, které vám poskytl váš poskytovatel IPTV.</string>
   <string name="iptv_settings_add_playlist">Přidat playlist</string>
-  <string name="iptv_settings_add_playlist_description">Přihlášení Xtream Codes, portál Stalker nebo odkaz M3U.</string>
+    <string name="iptv_settings_add_playlist_description">Přihlášení Xtream Codes, portál Stalker, odkaz M3U nebo seznam kanálů z doplňku.</string>
   <string name="iptv_settings_refresh_interval">Obnovit kanály a průvodce</string>
   <string name="iptv_settings_refresh_interval_description">Jak často znovu stahovat seznam kanálů a programového průvodce. Obojí se uchovává mezi spuštěními.</string>
   <string name="iptv_settings_refresh_every_launch">Při každém spuštění</string>
@@ -4009,6 +4028,7 @@
   <string name="iptv_playlist_type_xtream">Xtream</string>
   <string name="iptv_playlist_type_m3u">Odkaz M3U</string>
   <string name="iptv_playlist_type_stalker">Portál Stalker</string>
+    <string name="iptv_playlist_type_addon">Doplněk</string>
   <string name="iptv_playlist_summary_channels">%1$s · %2$d kanálů</string>
   <string name="iptv_playlist_summary_not_loaded">%1$s · zatím nenačteno</string>
   <string name="iptv_playlist_summary_loading">%1$s · aktualizace…</string>
@@ -4040,6 +4060,13 @@
   <string name="iptv_playlist_missing_fields">Vyplňte server, uživatelské jméno a heslo.</string>
   <string name="iptv_playlist_missing_url">Zadejte URL playlistu.</string>
   <string name="iptv_playlist_missing_stalker">Zadejte URL portálu a adresu MAC, např. 00:1A:79:12:34:56.</string>
+    <string name="iptv_playlist_missing_addon">Vyberte seznam kanálů z nainstalovaného doplňku.</string>
+    <string name="iptv_playlist_addon_catalog">Seznam kanálů</string>
+    <string name="iptv_playlist_addon_catalog_description">Vyberte seznam kanálů živé televize, který nabízí nainstalovaný doplněk.</string>
+    <string name="iptv_playlist_addon_all_lists">Všechny seznamy</string>
+    <string name="iptv_playlist_addon_empty">Žádný nainstalovaný doplněk nenabízí seznamy kanálů živé televize. Nejprve nějaký nainstalujte v Doplňcích (například Pengu Play nebo CNCVerse Bridge).</string>
+    <string name="iptv_playlist_addon_missing">%1$s (doplněk není nainstalován nebo je vypnutý)</string>
+    <string name="iptv_link_failed">%1$s: doplněk nevrátil žádný přehratelný stream.</string>
   <string name="iptv_test_ok_channels">Připojeno. Nalezeno kanálů: %1$d.</string>
   <string name="iptv_test_ok_account">Připojeno. Účet %1$s, až %2$d připojení.</string>
   <string name="iptv_test_ok_account_expires">Připojeno. Účet %1$s, až %2$d připojení, vyprší %3$s.</string>
@@ -4070,6 +4097,18 @@
   <string name="iptv_proxy_password">Heslo proxy</string>
   <string name="iptv_channel_picker_filter">Filtrovat kanály</string>
   <string name="iptv_category_other">Ostatní</string>
+  <string name="iptv_hide_channel">Skrýt tento kanál</string>
+  <string name="iptv_hide_group">Skrýt skupinu „%1$s“</string>
+  <string name="iptv_hidden_title">Skryté skupiny a kanály</string>
+  <string name="iptv_hidden_description">Skryjte skupiny jako Adult nebo XXX i jednotlivé kanály z celé Živé TV: ze seznamů, pohledů, průvodce, hledání i přepínání kanálů nahoru a dolů. Funguje pro všechny typy playlistů; obnovení je ponechá skryté.</string>
+  <string name="iptv_hidden_summary">Nyní skryto: %1$d skupin, %2$d kanálů.</string>
+  <string name="iptv_hidden_filter">Najít skupinu</string>
+  <string name="iptv_hidden_groups">Skupiny (vypnutím skryjete)</string>
+  <string name="iptv_hidden_channels">Skryté kanály (zapnutím znovu zobrazíte)</string>
+  <string name="iptv_hidden_group_channels">%1$d kanálů</string>
+  <string name="iptv_hidden_group_gone">Už není v playlistu</string>
+  <string name="iptv_hidden_loading">Načítání seznamu kanálů…</string>
+  <string name="iptv_hidden_playlist">Playlist</string>
   <string name="iptv_category_favourites">Oblíbené</string>
   <string name="iptv_category_recent">Nedávno sledované</string>
   <string name="iptv_category_all">Všechny kanály</string>
@@ -4077,7 +4116,7 @@
   <string name="iptv_tab_loading">Načítání kanálů…</string>
   <string name="iptv_tab_retry">Zkusit znovu</string>
   <string name="iptv_tab_open_settings">Nastavení živé televize</string>
-  <string name="iptv_tab_empty_no_playlist">Zatím žádný playlist živé televize. Přidejte ho v nastavení živé televize: přihlášení Xtream Codes, portál Stalker nebo odkaz M3U.</string>
+    <string name="iptv_tab_empty_no_playlist">Zatím žádný playlist živé televize. Přidejte ho v nastavení živé televize: přihlášení Xtream Codes, portál Stalker, odkaz M3U nebo seznam kanálů z doplňku.</string>
   <string name="iptv_tab_refresh">Obnovit kanály a průvodce</string>
   <string name="iptv_tab_next">Další %1$s  %2$s</string>
   <string name="iptv_tab_favourite_add">Přidat do oblíbených</string>
@@ -5334,4 +5373,21 @@
         <item quantity="many">Za %1$d minuty</item>
         <item quantity="other">Za %1$d minut</item>
     </plurals>
+    <string name="settings_screensaver_section_showcase">Showcase</string>
+    <string name="settings_showcase_enable">Přehrávat upoutávky při nečinnosti</string>
+    <string name="settings_showcase_enable_description">Po níže nastavené době nečinnosti Nuvio místo ztmavení přehrává upoutávky přes celou obrazovku, pro televizi, která zůstala zapnutá. Ukončí to jakákoli klávesa nebo pohyb myši; OK otevře titul.</string>
+    <string name="settings_showcase_idle_time">Nečinnost před spuštěním Showcase</string>
+    <string name="settings_showcase_idle_time_description">Jak dlouho Nuvio při procházení čeká bez vstupu. Nikdy, když je otevřený přehrávač.</string>
+    <string name="settings_showcase_source">Upoutávky z</string>
+    <string name="settings_showcase_source_description">Populární filmy a seriály, nebo jeden z vašich řádků na Domovské stránce.</string>
+    <string name="settings_showcase_source_trending">Populární</string>
+    <string name="settings_showcase_sound">Zvuk upoutávek</string>
+    <string name="settings_showcase_sound_description">Vypnuto přehrává upoutávky ztlumeně.</string>
+    <string name="settings_showcase_start">Spustit Showcase hned</string>
+    <string name="settings_showcase_start_description">Přehrává upoutávky, dokud nestisknete klávesu nebo nepohnete myší. Také v nabídce v oznamovací oblasti.</string>
+    <string name="settings_showcase_start_action">Spustit</string>
+    <string name="showcase_hint">OK otevře titul · jiná klávesa ukončí</string>
+    <string name="showcase_no_trailers">Showcase skončil: žádná upoutávka se nepřehrála</string>
+    <string name="shortcut_app_start_showcase">Spustit Showcase</string>
+    <string name="tray_start_showcase">Spustit Showcase</string>
 </resources>

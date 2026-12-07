@@ -254,9 +254,16 @@ enum class IptvLineupAction(val label: String) {
     Add("Add to Your 40"),
     Remove("Take out of Your 40"),
     Never("Never again"),
+    /** fork:live-tv-hide - out of every list, search and the guide too, until Settings > Live TV shows it again. */
+    HideChannel("Hide this channel"),
+    /** fork:live-tv-hide - the channel's whole group out of every list, search and the guide too. */
+    HideGroup("Hide its group"),
     ;
 
     companion object {
+        /** fork:live-tv-hide - offered under the lineup actions in every channel menu. */
+        val HIDING: List<IptvLineupAction> = listOf(HideChannel, HideGroup)
+
         /**
          * The actions for a channel: [position] is its place in the lineup (-1 when out), [size] the lineup's length.
          * A full lineup offers no Add.

@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 // Ported from Slokker's GoatTV (GOAThings/GoatTV), used with permission. See Docs/plans/iptv-plan.md.
 
 @Serializable
-enum class IptvPlaylistType { Xtream, M3u, Stalker }
+enum class IptvPlaylistType { Xtream, M3u, Stalker, Addon }
 
 /**
  * A provider the user added. Xtream uses [server]/[username]/[password]; M3U uses [url]; a Stalker
@@ -27,6 +27,8 @@ data class IptvPlaylist(
     val deviceId: String? = null,
     val deviceId2: String? = null,
     val signature: String? = null,
+    val addonType: String? = null,
+    val addonCatalog: String? = null,
 )
 
 @Serializable

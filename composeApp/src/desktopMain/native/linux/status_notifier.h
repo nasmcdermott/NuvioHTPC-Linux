@@ -7,7 +7,7 @@
 // Nothing calls back into the JVM: the caller drains events with next().
 namespace nuvio::tray {
 
-enum Event { None = 0, Open = 1, Exit = 2, HostLost = 3, HostBack = 4 };
+enum Event { None = 0, Open = 1, Exit = 2, HostLost = 3, HostBack = 4, Showcase = 5 };
 
 struct Pixmap {
     int width = 0, height = 0;
@@ -15,7 +15,7 @@ struct Pixmap {
 };
 
 struct Config {
-    std::string title, openLabel, infoLabel, exitLabel;
+    std::string title, openLabel, showcaseLabel, infoLabel, exitLabel;
     std::vector<Pixmap> icons;
 };
 

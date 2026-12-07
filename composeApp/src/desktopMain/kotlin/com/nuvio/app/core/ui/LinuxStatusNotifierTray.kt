@@ -14,7 +14,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 internal object LinuxTrayNative {
     external fun available(): Boolean
-    external fun open(title: String, openLabel: String, info: String, exitLabel: String, sizes: IntArray, icons: ByteArray): Long
+    external fun open(
+        title: String,
+        openLabel: String,
+        showcaseLabel: String,
+        info: String,
+        exitLabel: String,
+        sizes: IntArray,
+        icons: ByteArray,
+    ): Long
     external fun next(handle: Long, timeoutMs: Int): Int
     external fun close(handle: Long)
 }
@@ -25,6 +33,7 @@ internal object LinuxStatusNotifierTray {
     const val EventExit = 2
     const val EventHostLost = 3
     const val EventHostBack = 4
+    const val EventShowcase = 5
 
     private val IconSizes = intArrayOf(22, 32, 48, 64)
     private const val PollMs = 250
@@ -58,9 +67,16 @@ internal object LinuxStatusNotifierTray {
     }
 
     /** Runs one event from the native item; false when it was not one of ours. */
-    internal fun dispatch(event: Int, onOpen: () -> Unit, onExit: () -> Unit, onHostChanged: (Boolean) -> Unit): Boolean {
+    internal fun dispatch(
+        event: Int,
+        onOpen: () -> Unit,
+        onExit: () -> Unit,
+        onHostChanged: (Boolean) -> Unit,
+        onShowcase: () -> Unit = {},
+    ): Boolean {
         when (event) {
             EventOpen -> onOpen()
+            EventShowcase -> onShowcase()
             EventExit -> onExit()
             EventHostLost -> onHostChanged(false)
             EventHostBack -> onHostChanged(true)
@@ -79,16 +95,18 @@ internal object LinuxStatusNotifierTray {
         iconUrl: URL,
         title: String,
         openLabel: String,
+        showcaseLabel: String,
         info: String,
         exitLabel: String,
         onExit: () -> Unit,
+        onShowcase: () -> Unit,
         onAvailableChanged: (Boolean) -> Unit,
     ): (() -> Unit)? {
         val icons = IconSizes.toList().mapNotNull { size -> trayIconVariant(iconUrl, size)?.let { size to argbBytes(it) } }
         if (icons.isEmpty()) return null
         val handle = runCatching {
             NativePlayerBridge.ensureNativeLibraryLoaded()
-            LinuxTrayNative.open(title, openLabel, info, exitLabel, icons.map { it.first }.toIntArray(),
+            LinuxTrayNative.open(title, openLabel, showcaseLabel, info, exitLabel, icons.map { it.first }.toIntArray(),
                 icons.flatMap { it.second.asIterable() }.toByteArray())
         }.onFailure { log.w(it) { "status notifier unavailable" } }.getOrDefault(0L)
         if (handle == 0L) return null
@@ -104,10 +122,20 @@ internal object LinuxStatusNotifierTray {
             while (running.get()) {
                 val event = LinuxTrayNative.next(handle, PollMs)
                 if (event != 0) EventQueue.invokeLater {
-                    if (running.get()) dispatch(event, onOpen = restoreWindow, onExit = onExit) { hosted ->
-                        onAvailableChanged(hosted)
-                        if (!hosted) restoreWindow()
-                    }
+                    if (running.get()) dispatch(
+                        event,
+                        onOpen = restoreWindow,
+                        onExit = onExit,
+                        onHostChanged = { hosted ->
+                            onAvailableChanged(hosted)
+                            if (!hosted) restoreWindow()
+                        },
+                        // As upstream's tray: the window comes back first, then Showcase starts over it.
+                        onShowcase = {
+                            restoreWindow()
+                            EventQueue.invokeLater(onShowcase)
+                        },
+                    )
                 }
             }
             LinuxTrayNative.close(handle)

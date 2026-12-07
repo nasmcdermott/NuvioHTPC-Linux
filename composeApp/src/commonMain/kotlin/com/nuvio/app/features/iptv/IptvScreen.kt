@@ -246,8 +246,12 @@ fun IptvScreen(
         return
     }
 
-    var selectedPlaylistId by rememberSaveable { mutableStateOf(playlists.first().id) }
+    // The playlist last shown, also after a restart (IptvSettings.lastPlaylistId).
+    var selectedPlaylistId by rememberSaveable {
+        mutableStateOf(settings.lastPlaylistId?.takeIf { id -> playlists.any { it.id == id } } ?: playlists.first().id)
+    }
     val playlist = playlists.firstOrNull { it.id == selectedPlaylistId } ?: playlists.first()
+    LaunchedEffect(playlist.id) { IptvRepository.setLastPlaylist(playlist.id) }
     val state by remember(playlist.id) { IptvRepository.contentState(playlist.id) }.collectAsStateWithLifecycle()
     // Loads the disk cache at once, then downloads whatever the refresh setting says is stale.
     LaunchedEffect(playlist.id) { IptvRepository.refreshInBackground(playlist.id) }
@@ -287,7 +291,8 @@ fun IptvScreen(
     val triage = settings.triage[playlist.id]
     var triageOpen by rememberSaveable(playlist.id) { mutableStateOf(false) }
     // fork:live-tv-stage - Live TV opens on the stages; "All channels" there comes here, "Stages" goes back.
-    var stageOpen by rememberSaveable(playlist.id) { mutableStateOf(true) }
+    // Not per playlist: switching provider from the channel list stays on the channel list.
+    var stageOpen by rememberSaveable { mutableStateOf(true) }
     // fork:live-tv-brakes - the zap card's "Pick something for me" comes back to the stages.
     val stageRequested by IptvStageNav.requested.collectAsStateWithLifecycle()
     LaunchedEffect(stageRequested) { if (stageRequested != null) stageOpen = true }
@@ -720,7 +725,7 @@ fun IptvScreen(
 
     fun lineupPosition(channel: IptvMergedChannel): Int = IptvLineupRules.position(storedLineup.orEmpty(), channel)
     val menuActions = remember(menuChannel, storedLineup) {
-        menuChannel?.let { IptvLineupAction.forChannel(IptvLineupRules.position(storedLineup.orEmpty(), it), storedLineup.orEmpty().size) }.orEmpty()
+        menuChannel?.let { IptvLineupAction.forChannel(IptvLineupRules.position(storedLineup.orEmpty(), it), storedLineup.orEmpty().size) + IptvLineupAction.HIDING }.orEmpty()
     }
     menuIndex = menuIndex.coerceIn(0, (menuActions.size - 1).coerceAtLeast(0))
 
@@ -742,6 +747,10 @@ fun IptvScreen(
             IptvLineupAction.Add -> IptvLineupRules.add(current, whole)?.let { IptvRepository.setLineup(playlist.id, it) }
             IptvLineupAction.Remove -> IptvRepository.setLineup(playlist.id, IptvLineupRules.remove(current, whole))
             IptvLineupAction.Never -> IptvRepository.neverAgain(playlist.id, whole)
+            IptvLineupAction.HideChannel -> IptvRepository.hideChannel(playlist.id, whole)
+            IptvLineupAction.HideGroup -> whole.primary.categoryId.let { id ->
+                IptvRepository.hideGroup(playlist.id, id, content?.categoryNames?.get(id) ?: id)
+            }
         }
         menuChannel = null
     }
@@ -1062,6 +1071,7 @@ fun IptvScreen(
                 content == null -> IptvLoading()
                 menuChannel != null -> IptvLineupMenu(
                     channelName = menuChannel!!.primary.name,
+                    groupName = menuChannel!!.primary.categoryId.let { content.categoryNames[it] ?: it },
                     note = menuChannel!!.let { whole ->
                         val at = lineupPosition(whole)
                         if (at >= 0) "Number ${at + 1} in Your 40" else "Not in Your 40"

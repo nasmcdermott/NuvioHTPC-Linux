@@ -248,6 +248,7 @@ data class HomeCatalogSettingsUiState(
     val tvRowTransition: HomeTvRowTransition = HomeTvRowTransition.Off,
     val tvFullBackdropEnabled: Boolean = false,
     val adaptiveFullBackdropEnabled: Boolean = false,
+    val adaptiveDockedPickerEnabled: Boolean = true,
     val tvAmbientBackgroundEnabled: Boolean = false,
     val tvTwoRowsEnabled: Boolean = false,
     val randomPlayEnabled: Boolean = false,
@@ -319,6 +320,8 @@ data class HomeCatalogSettingsUiState(
             append(tvFullBackdropEnabled)
             append('|')
             append(adaptiveFullBackdropEnabled)
+            append('|')
+            append(adaptiveDockedPickerEnabled)
             append('|')
             append(tvAmbientBackgroundEnabled)
             append('|')
@@ -519,6 +522,10 @@ enum class HeroBadgePlacement {
     @SerialName("bottom_backdrop")
     BottomBackdrop,
 
+    /** Across the top, centred on the backdrop. Adaptive also uses it for Bottom of backdrop while its row-jump dots are on. */
+    @SerialName("top_center")
+    TopCenter,
+
     @SerialName("top_right_horizontal")
     TopRightHorizontal,
 
@@ -592,6 +599,7 @@ private data class StoredHomeCatalogSettingsPayload(
     val tvRowTransition: HomeTvRowTransition = HomeTvRowTransition.Off,
     val tvFullBackdropEnabled: Boolean = false,
     val adaptiveFullBackdropEnabled: Boolean = false,
+    val adaptiveDockedPickerEnabled: Boolean = true,
     val tvAmbientBackgroundEnabled: Boolean = false,
     val tvTwoRowsEnabled: Boolean = false,
     val randomPlayEnabled: Boolean = false,
@@ -678,6 +686,7 @@ object HomeCatalogSettingsRepository {
     private var tvRowTransition = HomeTvRowTransition.Off
     private var tvFullBackdropEnabled = false
     private var adaptiveFullBackdropEnabled = false
+    private var adaptiveDockedPickerEnabled = true
     private var tvAmbientBackgroundEnabled = false
     private var tvTwoRowsEnabled = false
     private var randomPlayEnabled = false
@@ -740,6 +749,7 @@ object HomeCatalogSettingsRepository {
         tvRowTransition = HomeTvRowTransition.Off
         tvFullBackdropEnabled = false
         adaptiveFullBackdropEnabled = false
+        adaptiveDockedPickerEnabled = true
         tvAmbientBackgroundEnabled = false
         tvTwoRowsEnabled = false
         resetRandomPlaySettings()
@@ -807,6 +817,7 @@ object HomeCatalogSettingsRepository {
         tvRowTransition = HomeTvRowTransition.Off
         tvFullBackdropEnabled = false
         adaptiveFullBackdropEnabled = false
+        adaptiveDockedPickerEnabled = true
         tvAmbientBackgroundEnabled = false
         tvTwoRowsEnabled = false
         resetRandomPlaySettings()
@@ -1472,6 +1483,19 @@ object HomeCatalogSettingsRepository {
     }
 
     /**
+     * Whether Adaptive opens the source picker docked in the hero's backdrop area (as TV Mode does)
+     * rather than as the pop-up. The dock follows the hero height, so it gets tight on small heroes;
+     * this lets people choose. Stored whatever the mode; read only in Adaptive.
+     */
+    fun setAdaptiveDockedPickerEnabled(enabled: Boolean) {
+        ensureLoaded()
+        if (adaptiveDockedPickerEnabled == enabled) return
+        adaptiveDockedPickerEnabled = enabled
+        publish()
+        persist()
+    }
+
+    /**
      * Whether TV Mode paints the Adaptive Ambient wash (blurred backdrop + accent tint) behind the
      * screen, so the shelf sits on a tinted picture instead of black. Stored regardless of the mode
      * being on, same as [setTvFullBackdropEnabled].
@@ -1692,6 +1716,7 @@ object HomeCatalogSettingsRepository {
         tvRowTransition = HomeTvRowTransition.Off
         tvFullBackdropEnabled = false
         adaptiveFullBackdropEnabled = false
+        adaptiveDockedPickerEnabled = true
         tvAmbientBackgroundEnabled = false
         tvTwoRowsEnabled = false
         resetRandomPlaySettings()
@@ -1830,6 +1855,7 @@ object HomeCatalogSettingsRepository {
             tvRowTransition = parsedPayload.tvRowTransition
             tvFullBackdropEnabled = parsedPayload.tvFullBackdropEnabled
             adaptiveFullBackdropEnabled = parsedPayload.adaptiveFullBackdropEnabled
+            adaptiveDockedPickerEnabled = parsedPayload.adaptiveDockedPickerEnabled
             tvAmbientBackgroundEnabled = parsedPayload.tvAmbientBackgroundEnabled
             tvTwoRowsEnabled = parsedPayload.tvTwoRowsEnabled
             randomPlayEnabled = parsedPayload.randomPlayEnabled
@@ -2025,6 +2051,7 @@ object HomeCatalogSettingsRepository {
             tvRowTransition = tvRowTransition,
             tvFullBackdropEnabled = tvFullBackdropEnabled,
             adaptiveFullBackdropEnabled = adaptiveFullBackdropEnabled,
+            adaptiveDockedPickerEnabled = adaptiveDockedPickerEnabled,
             tvAmbientBackgroundEnabled = tvAmbientBackgroundEnabled,
             tvTwoRowsEnabled = tvTwoRowsEnabled,
             randomPlayEnabled = randomPlayEnabled,
@@ -2145,6 +2172,7 @@ object HomeCatalogSettingsRepository {
                     tvRowDotsEnabled = tvRowDotsEnabled,
                     tvFullBackdropEnabled = tvFullBackdropEnabled,
                     adaptiveFullBackdropEnabled = adaptiveFullBackdropEnabled,
+                    adaptiveDockedPickerEnabled = adaptiveDockedPickerEnabled,
                     tvAmbientBackgroundEnabled = tvAmbientBackgroundEnabled,
                     tvTwoRowsEnabled = tvTwoRowsEnabled,
                     tvRowDotsAnchor = tvRowDotsAnchor,

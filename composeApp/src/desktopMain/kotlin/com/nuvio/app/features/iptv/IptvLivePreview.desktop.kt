@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,7 +47,9 @@ internal actual fun IptvLivePreview(
     val supported = DesktopHostOs.current == DesktopHostOs.WINDOWS || DesktopHostOs.current == DesktopHostOs.MACOS
     val linux = DesktopHostOs.current == DesktopHostOs.LINUX // fork:linux
     val latestOnShowing = rememberUpdatedState(onShowing)
-    if ((!supported && !linux) || url == null) {
+    // Showcase plays its own trailer over every screen; a live preview under it would fight it for the window.
+    val showcase by com.nuvio.app.features.showcase.ShowcaseController.active.collectAsState()
+    if ((!supported && !linux) || url == null || showcase) {
         LaunchedEffect(Unit) { latestOnShowing.value(false) }
         return
     }

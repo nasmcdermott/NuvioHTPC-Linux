@@ -27,6 +27,12 @@ internal data class StreamRowActions(
      */
     val onDownloadSeason: ((StreamItem) -> Unit)? = null,
     /**
+     * Opens the source's file listing on a row not detected as a pack. It only ever shows the
+     * listing: it used to share [onDownloadSeason], so where the listing could not be read it ran
+     * the season search instead and queued episodes the user had only asked to look at.
+     */
+    val onInspectSource: ((StreamItem) -> Unit)? = null,
+    /**
      * Season the stream list is being browsed for, or null when it is not a season view. Lets the
      * menu hide the pack route on a pack that covers some *other* season — that action opens this
      * specific torrent, so an S01 pack cannot serve an S03 episode.

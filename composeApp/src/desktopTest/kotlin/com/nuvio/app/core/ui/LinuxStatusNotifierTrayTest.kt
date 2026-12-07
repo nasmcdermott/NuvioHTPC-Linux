@@ -19,12 +19,15 @@ class LinuxStatusNotifierTrayTest {
 
     @Test fun eventsReachTheirActions() {
         val seen = mutableListOf<String>()
-        fun run(event: Int) = LinuxStatusNotifierTray.dispatch(event, { seen += "open" }, { seen += "exit" }, { seen += "host $it" })
+        fun run(event: Int) = LinuxStatusNotifierTray.dispatch(
+            event, { seen += "open" }, { seen += "exit" }, { seen += "host $it" }, onShowcase = { seen += "showcase" },
+        )
         assertTrue(run(LinuxStatusNotifierTray.EventOpen))
         assertTrue(run(LinuxStatusNotifierTray.EventExit))
         assertTrue(run(LinuxStatusNotifierTray.EventHostLost))
         assertTrue(run(LinuxStatusNotifierTray.EventHostBack))
+        assertTrue(run(LinuxStatusNotifierTray.EventShowcase))
         assertFalse(run(0))
-        assertEquals(listOf("open", "exit", "host false", "host true"), seen)
+        assertEquals(listOf("open", "exit", "host false", "host true", "showcase"), seen)
     }
 }

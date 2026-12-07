@@ -60,6 +60,9 @@ actual fun HeroTrailerPlayerSurface(
     // fork:pip-browse - no trailer over a film playing on in the corner box; the hero keeps its artwork.
     val browsePip by com.nuvio.app.features.player.PlayerBrowsePip.active.collectAsState()
     if (browsePip) return
+    // Showcase plays its own trailer over every screen; this native surface would fight it for the window.
+    val showcase by com.nuvio.app.features.showcase.ShowcaseController.active.collectAsState()
+    if (showcase) return
     val supported = DesktopHostOs.current == DesktopHostOs.WINDOWS ||
         DesktopHostOs.current == DesktopHostOs.MACOS || DesktopHostOs.current == DesktopHostOs.LINUX
     val effectivePlayWhenReady = linuxHeroPlayWhenReady(playWhenReady)

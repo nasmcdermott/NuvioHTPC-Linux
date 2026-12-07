@@ -3479,6 +3479,54 @@ fun HomeScreen(
         } else {
             null
         }
+    // Adaptive's row-jump dots (same setting as TV Mode's): drawn at the hero's bottom edge, in the
+    // Bottom of backdrop badges' slot (those badges move to Top centre). The active row is the
+    // first one whose middle is below the hero, since the rows scroll up under it.
+    val adaptiveRowDotsEnabled = adaptiveHeroEnabled && !tvModeEnabled &&
+        homeSettingsUiState.tvRowDotsEnabled && tvRowDots.size > 1
+    val adaptiveRowDotsActiveIndex by remember(currentListState) {
+        derivedStateOf {
+            val heroBottom = adaptiveHeroScrollClearancePx
+            currentListState.layoutInfo.visibleItemsInfo
+                .firstOrNull { it.index >= 1 && it.offset + it.size / 2 > heroBottom }
+                ?.let { it.index - 1 }
+                ?: 0
+        }
+    }
+
+    /** Jumps Adaptive to a row: focus moves there and the list scrolls it up to the hero's edge. */
+    fun jumpToAdaptiveRow(rowIndex: Int) {
+        if (tvRows.isEmpty()) return
+        val section = rowIndex.coerceIn(0, tvRows.lastIndex) + if (heroFocusable) 1 else 0
+        tvFocus.sectionIndex = section
+        tvFocus.itemIndex = tvFocus.itemIndex
+            .coerceIn(0, (tvItemCountForSection(section) - 1).coerceAtLeast(0))
+        val target = homeTvLazyScrollTarget(
+            sectionIndex = section,
+            heroFocusable = heroFocusable,
+            adaptiveHeroHeightPx = adaptiveHeroScrollClearancePx,
+        )
+        val log = co.touchlab.kermit.Logger.withTag("AdaptiveRowDots")
+        log.i {
+            "jump to row $rowIndex (section $section) -> item ${target.itemIndex} offset ${target.scrollOffset}; " +
+                "list at ${currentListState.firstVisibleItemIndex}/${currentListState.firstVisibleItemScrollOffset}"
+        }
+        tvCoroutineScope.launch {
+            try {
+                currentListState.animateScrollToItem(index = target.itemIndex, scrollOffset = target.scrollOffset)
+                log.i {
+                    "row $rowIndex reached: list at ${currentListState.firstVisibleItemIndex}/" +
+                        "${currentListState.firstVisibleItemScrollOffset}"
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                log.i {
+                    "row $rowIndex jump cut short at ${currentListState.firstVisibleItemIndex}/" +
+                        "${currentListState.firstVisibleItemScrollOffset}"
+                }
+                throw cancelled
+            }
+        }
+    }
 
     val tvFocusedRowIndex = when {
         tvModeEnabled -> getImmersiveRowIndex()
@@ -4588,7 +4636,13 @@ fun HomeScreen(
                     },
                     heroInfoLines = homeSettingsUiState.heroInfoLines,
                     heroInfoPriority = homeSettingsUiState.heroInfoPriority,
-                    heroBadgePlacement = homeSettingsUiState.heroBadgePlacement,
+                    heroBadgePlacement = homeSettingsUiState.heroBadgePlacement.let { placement ->
+                        if (adaptiveRowDotsEnabled && adaptiveHeroLayout != null && placement == HeroBadgePlacement.BottomBackdrop) {
+                            HeroBadgePlacement.TopCenter
+                        } else {
+                            placement
+                        }
+                    },
                     heroReleaseStatusUnavailableOnly = homeSettingsUiState.heroReleaseStatusUnavailableOnly,
                     trailersEnabledInCurrentMode = trailersEnabledForCurrentMode,
                     immersiveContentBottomPadding = tvStackedMetrics?.contentBottomPaddingDp?.dp
@@ -4612,7 +4666,10 @@ fun HomeScreen(
                         }
                     },
                     onHeroTrailerSurfaceDisposed = {
-                        requestHomeFocus()
+                        // Only while Home is still the foreground: a trailer stopped because something opened over
+                        // it (the search box, the source picker) must not pull focus back from that. Opening search
+                        // over a playing trailer took the box's focus the moment it opened.
+                        if (HomeHeroTrailerGate.homeActive.value) requestHomeFocus()
                         // Re-arm the "ignore next mouse move" guard right here, at the moment
                         // the native surface actually goes away and its synthetic re-entry
                         // event is imminent. The guard set at key-press time (see
@@ -5484,6 +5541,19 @@ fun HomeScreen(
                     },
                 ) {
                     renderHero(null)
+                    if (adaptiveRowDotsEnabled && !heroTrailerFullscreenActive) {
+                        HomeTvRowDotStrip(
+                            dots = tvRowDots,
+                            activeIndex = adaptiveRowDotsActiveIndex.coerceIn(0, tvRowDots.lastIndex),
+                            onDotClick = ::jumpToAdaptiveRow,
+                            listState = tvRowDotsListState,
+                            anchor = homeSettingsUiState.tvRowDotsAnchor,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .fillMaxWidth()
+                                .padding(bottom = AdaptiveRowDotsBottomPadding),
+                        )
+                    }
                 }
                 // Revert the stacked-rows hero-background override from 65ee7539/1185ed39:
                 // upstream's Full backdrop lets the artwork continue behind the rows and uses this
@@ -5683,6 +5753,9 @@ internal const val LIBRARY_FILTER_EMPTY_ROW_KEY = "library:filters-empty"
 private val LibraryFilterEmptyText: String get() = localizedString(Res.string.library_filter_empty)
 
 /** Space kept between a title-replacing header and the TV row-jump dots. */
+/** Adaptive's row-jump dots: how far above the hero's bottom edge they sit (the badges' Bottom of backdrop padding). */
+private val AdaptiveRowDotsBottomPadding = 42.dp
+
 private val TvRowDotsTitleGap = 24.dp
 private const val HOME_NEXT_UP_SECTION_KEY = "home:next-up"
 private const val HOME_UPCOMING_SECTION_KEY = "home:upcoming"

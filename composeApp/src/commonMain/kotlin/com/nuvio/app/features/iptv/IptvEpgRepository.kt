@@ -246,7 +246,7 @@ object IptvEpgRepository {
     /** Now and next for [channel]: the XMLTV guide, else (not M3U) a `get_short_epg` request. */
     suspend fun nowAndNext(playlist: IptvPlaylist, channel: IptvChannel): List<IptvEpgEntry> {
         cached(playlist, channel)?.let { return it }
-        if (playlist.type == IptvPlaylistType.M3u) return emptyList()
+        if (playlist.type == IptvPlaylistType.M3u || playlist.type == IptvPlaylistType.Addon) return emptyList()
         val streamId = channel.streamId ?: return emptyList()
         return try {
             val entries = if (playlist.type == IptvPlaylistType.Stalker) {
