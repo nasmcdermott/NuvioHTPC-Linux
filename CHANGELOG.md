@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.50.0 - 2026-12-06
+## 1.51.0 - 2026-12-06
 
 - **Hover Card Trailers, Cropped Hero Trailers, Live TV, Debrid And Image Cache Fixes** - from upstream (Umbra, Dec 7): hero trailers on Home and Details wait for Auto Crop and appear already cropped (in the Linux player too, see below); Live TV finds matches by channel name, lists an add-on channel's streams in the Sources panel, retries slow add-on servers, says "Looking up the fixtures…" and "Reading the guide…" while loading, loads Fixtures much faster and reads triage countries after an add-on's list name; a debrid key reset on the provider's site shows as **Key rejected** instead of Connected, and disconnecting the last key no longer turns link resolving off for good; the image cache stops losing posters, logos and GIFs on restart and lists the ones it had lost track of again; more leagues in Live Scores and Fixtures; Library history and media-server rows scroll on.
 - **Hover Card Trailers On Linux** - upstream's **Play trailer in hover preview** draws the trailer with libmpv's software renderer into an ordinary image on the card, so the card's rounded corners, fade and logo stay over it. The Linux player bridge now has the same software-rendered trailer (`swTrailer*`, its own mpv with no window, hardware decoding with copy-back, the bars cropped as the hero trailers' are), so the switch and its search entry show on Linux too. Not yet tried.
