@@ -4543,9 +4543,9 @@ private fun desktopHeroGenreParts(
 
 /**
  * The genre line, drawn part by part so each genre opens the title's sub-genre card (the same
- * [GenreSubgenres.card] as the details page). The last part is the one that ellipsises
- * when the line runs long, as the single joined string used to; the parts before it keep their
- * own width.
+ * [GenreSubgenres.card] as the details page). A long line first scales down so everything stays
+ * on screen ([heroGenreLineFit]); only below the floor do the tags go and the last part
+ * ellipsise, as the single joined string used to.
  */
 @Composable
 private fun HeroGenreLine(
@@ -4590,30 +4590,39 @@ private fun HeroGenreLine(
     val color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.76f)
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier = modifier) {
-    // The tags are extras: when the line is too long they go first, the last one first. Only the
-    // last part may shrink, and that was the runtime: with five genres and tags it shrank to
-    // nothing, leaving a "•" with the age badge far past it (Midsommar, Nov 18).
+    // The whole line scales down to fit first: every genre, tag, year, runtime and episode keeps
+    // its place on the line, just smaller. Only below [GenreLineFitScaleFloor] are the tags — the
+    // extras — dropped, the last one first, and only then may the last part ellipsise (which at a
+    // fixed size could shrink to nothing, leaving a "•" with the age badge far past it — Midsommar,
+    // Nov 18).
     val maxWidthPx = constraints.maxWidth
-    val fittedParts = remember(shownParts, maxWidthPx, style) {
-        if (tagCount <= 0 || maxWidthPx == Constraints.Infinity) return@remember shownParts
-        val measured = style.copy(fontWeight = FontWeight.SemiBold)
-        fun width(text: String) = measurer.measure(text, measured, maxLines = 1).size.width
-        val firstTag = parts.indexOfLast { it.genre != null } + 1 // Where the tags were put in.
-        val keep = heroLineTagsThatFit(
-            widths = shownParts.map { width(it.text) },
-            separatorWidth = width(" • "),
+    val measured = style.copy(fontWeight = FontWeight.SemiBold)
+    val firstTag = parts.indexOfLast { it.genre != null } + 1 // Where the tags were put in.
+    val fit = remember(shownParts, maxWidthPx, style) {
+        heroGenreLineFit(
+            widths = shownParts.map { measurer.measure(it.text, measured, maxLines = 1).size.width },
+            separatorWidth = measurer.measure(" • ", measured, maxLines = 1).size.width,
             firstTag = firstTag,
             tagCount = tagCount,
             maxWidth = maxWidthPx,
         )
-        shownParts.filterIndexed { index, _ -> index < firstTag || index >= firstTag + tagCount || index < firstTag + keep }
     }
+    val fittedParts = remember(fit, shownParts) {
+        if (fit.keptTags == tagCount) {
+            shownParts
+        } else {
+            shownParts.filterIndexed { index, _ ->
+                index < firstTag || index >= firstTag + tagCount || index < firstTag + fit.keptTags
+            }
+        }
+    }
+    val fitStyle = style.copy(fontSize = style.fontSize * fit.scale)
     Row(verticalAlignment = Alignment.CenterVertically) {
         fittedParts.forEachIndexed { index, part ->
             if (index > 0) {
                 Text(
                     text = " • ",
-                    style = style,
+                    style = fitStyle,
                     color = color,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -4628,7 +4637,7 @@ private fun HeroGenreLine(
             ) {
                 Text(
                     text = part.text,
-                    style = style,
+                    style = fitStyle,
                     color = color,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -4638,6 +4647,54 @@ private fun HeroGenreLine(
         }
     }
     }
+}
+
+/** The genre line never scales below this much of its base size; below it the tags go first. */
+internal const val GenreLineFitScaleFloor = 0.6f
+
+/** The genre line's fit: the font [scale] and how many of the extra tags stay ([keptTags]). */
+internal data class HeroGenreLineFit(val scale: Float, val keptTags: Int)
+
+/**
+ * How the genre line fits [maxWidth]: the whole line scales down (every part and tag together)
+ * until it fits, with [GenreLineFitScaleFloor] as the floor. Below the floor the tags — the
+ * extras — drop last-first ([heroLineTagsThatFit] at the floor's size) and the last part may
+ * still ellipsise. [widths] are the parts' widths at the base style, [firstTag] where the tags
+ * were put in.
+ */
+internal fun heroGenreLineFit(
+    widths: List<Int>,
+    separatorWidth: Int,
+    firstTag: Int,
+    tagCount: Int,
+    maxWidth: Int,
+    floor: Float = GenreLineFitScaleFloor,
+): HeroGenreLineFit {
+    if (widths.isEmpty() || maxWidth <= 0 || maxWidth == Constraints.Infinity) return HeroGenreLineFit(1f, tagCount)
+    fun shownWidth(keep: Int): Int {
+        // No tags: the whole line is the parts (firstTag may then point past them or at 0).
+        if (tagCount <= 0) {
+            return widths.sum() + separatorWidth * (widths.size - 1).coerceAtLeast(0)
+        }
+        val shown = widths.filterIndexed { index, _ ->
+            index < firstTag || index >= firstTag + tagCount || index < firstTag + keep
+        }
+        return shown.sum() + separatorWidth * (shown.size - 1).coerceAtLeast(0)
+    }
+    val full = shownWidth(tagCount)
+    if (full <= maxWidth) return HeroGenreLineFit(1f, tagCount)
+    val needed = maxWidth.toFloat() / full
+    if (needed >= floor) return HeroGenreLineFit(needed, tagCount)
+    // Below the floor the tags are the extras: drop them (last first) at the floor's size; the
+    // widths scale linearly with the font, so the floor's measurements are the base ones scaled.
+    val keep = heroLineTagsThatFit(
+        widths = widths.map { (it * floor).toInt() },
+        separatorWidth = (separatorWidth * floor).toInt(),
+        firstTag = firstTag,
+        tagCount = tagCount,
+        maxWidth = maxWidth,
+    )
+    return HeroGenreLineFit(floor, keep)
 }
 
 /**
