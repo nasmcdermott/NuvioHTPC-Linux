@@ -3362,14 +3362,16 @@ private fun DesktopHeroContentBlock(
 
                     // The adaptive layouts order these rows from the logo down: the metadata line (at the gap
                     // the layout keeps under the logo), the ratings, the synopsis, the footer.
+                    // Linux TV Mode stacked rows draw their own below (the stacked block under this one),
+                    // so the generic rows stay off there or every row renders twice.
                     val genreTopGap = when {
                         adaptiveMetrics != null && castRowShown -> adaptiveMetrics.gapCastToMeta
                         adaptiveMetrics != null -> adaptiveMetrics.gapLogoToNext
                         else -> 14.dp * sizeScale
                     }
-                    renderGenreRow(genreTopGap)
+                    if (tvStackedMetrics == null) renderGenreRow(genreTopGap)
 
-                    if (!item.heroMetadataPending) {
+                    if (tvStackedMetrics == null && !item.heroMetadataPending) {
                         renderRatingsRow()
                         val ratingsTopGap = when {
                             adaptiveMetrics != null && genreRowShown -> adaptiveMetrics.gapMetaToRatings
@@ -3567,7 +3569,14 @@ private fun HeroSynopsis(
     polished: Boolean = false,
     textScale: Float = 1f,
 ) {
-    val baseStyle = MaterialTheme.typography.bodyLarge.scaledBy(textScale)
+    // Slightly smaller than bodyLarge: at TV distance the synopsis was the widest, densest block
+    // and made the hierarchy read bottom-heavy against the metadata line. The extra 10% brings it
+    // down again without touching the genre line above or the footer below.
+    val scaled = MaterialTheme.typography.bodyLarge.scaledBy(textScale)
+    val baseStyle = scaled.copy(
+        fontSize = scaled.fontSize * 0.94f * HeroSynopsisShrink,
+        lineHeight = if (scaled.lineHeight.isSpecified) scaled.lineHeight * HeroSynopsisShrink else scaled.lineHeight,
+    )
     val style = if (polished) baseStyle.copy(shadow = HeroPolishedTextShadow) else baseStyle
     val color = MaterialTheme.colorScheme.onBackground.copy(alpha = if (polished) 0.86f else 0.82f)
     val density = LocalDensity.current
