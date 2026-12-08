@@ -3703,6 +3703,7 @@
     <string name="settings_home_display_mode_adaptive_description">Recorta el fondo del destacado para mantener a la vista el punto focal a medida que cambia.</string>
     <string name="settings_home_display_mode_basic">Básico</string>
     <string name="settings_home_display_mode_basic_description">Fondo de destacado estático sin efectos adicionales.</string>
+    <string name="settings_home_display_mode_needs_hero">Necesita la sección Destacado: activa Mostrar Destacado más abajo para cambiarlo. Mientras esté desactivada, el Modo TV se muestra como Básico.</string>
     <string name="settings_home_display_mode_tv">Modo TV</string>
     <string name="settings_home_display_mode_tv_description">El diseño inmersivo y elegante, fila por fila, de Nuvio HTPC.</string>
     <string name="settings_home_hero_badge_count">Número de insignias del destacado</string>
@@ -4126,6 +4127,8 @@
     <string name="iptv_tab_empty_filter">Ningún canal coincide con ese nombre.</string>
     <string name="iptv_settings_rewind">Búfer de retroceso</string>
     <string name="iptv_settings_rewind_description">Cuánto puedes retroceder en un canal en vivo. Los búferes más largos se guardan en disco, unos 90 MB por minuto, y se borran al detener la reproducción.</string>
+    <string name="iptv_settings_direct_hls">Reproducir canales directamente</string>
+    <string name="iptv_settings_direct_hls_description">Reproduce los canales HLS desde la dirección del proveedor, como al pegar el enlace, en lugar de a través de la copia local de Nuvio. Pruébalo si un canal se congela o salta en Nuvio pero va fluido en otros reproductores. Las pausas publicitarias en canales empalmados como Pluto TV pueden saltar, y los subtítulos repetidos ya no se eliminan.</string>
     <string name="iptv_settings_rewind_standard">Unos minutos</string>
     <string name="iptv_settings_rewind_minutes">%1$d minutos</string>
     <string name="iptv_tab_show_guide">Mostrar la guía de programación</string>

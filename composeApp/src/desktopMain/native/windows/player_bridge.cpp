@@ -2,6 +2,11 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+// After windows.h on purpose: WIN32_LEAN_AND_MEAN keeps winsock.h out, so winsock2.h can come in
+// here for netioapi.h (GetIfTable2, used by networkAdapterBytes).
+#include <winsock2.h>
+#include <ws2ipdef.h>
+#include <iphlpapi.h>
 #include <dwmapi.h>
 #include <dxgi1_6.h>
 #include <commctrl.h>
@@ -10705,6 +10710,71 @@ Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_processPrivateWork
         : -1;
     CloseHandle(process);
     return result;
+}
+
+// Bytes a process has moved since it started, from GetProcessIoCounters: out[0] read, out[1] written,
+// out[2] "other" (device control, where Winsock traffic mostly lands). [pid] <= 0 means this
+// process. For the once-a-minute I/O line (DesktopIoLog.kt), which looks for background traffic.
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_processIoBytes(
+    JNIEnv *env,
+    jobject,
+    jlong pid,
+    jlongArray out
+) {
+    if (!out || env->GetArrayLength(out) < 3) return JNI_FALSE;
+    const bool self = pid <= 0;
+    HANDLE process = self
+        ? GetCurrentProcess()
+        : OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
+    if (!process) return JNI_FALSE;
+    IO_COUNTERS counters{};
+    const BOOL ok = GetProcessIoCounters(process, &counters);
+    if (!self) CloseHandle(process);
+    if (!ok) return JNI_FALSE;
+    const jlong values[3] = {
+        static_cast<jlong>(counters.ReadTransferCount),
+        static_cast<jlong>(counters.WriteTransferCount),
+        static_cast<jlong>(counters.OtherTransferCount),
+    };
+    env->SetLongArrayRegion(out, 0, 3, values);
+    return JNI_TRUE;
+}
+
+// The whole PC's network traffic since boot, summed over the hardware adapters that are up:
+// out[0] bytes received, out[1] bytes sent. GetIfTable2 is looked up at run time so the bridge
+// needs no new import library. Same purpose as processIoBytes.
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_networkAdapterBytes(
+    JNIEnv *env,
+    jobject,
+    jlongArray out
+) {
+    if (!out || env->GetArrayLength(out) < 2) return JNI_FALSE;
+    using GetIfTable2Fn = DWORD(WINAPI *)(PMIB_IF_TABLE2 *);
+    using FreeMibTableFn = VOID(WINAPI *)(PVOID);
+    static HMODULE iphlpapi = LoadLibraryExW(L"iphlpapi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!iphlpapi) return JNI_FALSE;
+    static auto getTable = reinterpret_cast<GetIfTable2Fn>(GetProcAddress(iphlpapi, "GetIfTable2"));
+    static auto freeTable = reinterpret_cast<FreeMibTableFn>(GetProcAddress(iphlpapi, "FreeMibTable"));
+    if (!getTable || !freeTable) return JNI_FALSE;
+    PMIB_IF_TABLE2 table = nullptr;
+    if (getTable(&table) != NO_ERROR || !table) return JNI_FALSE;
+    unsigned long long received = 0;
+    unsigned long long sent = 0;
+    for (ULONG i = 0; i < table->NumEntries; ++i) {
+        const MIB_IF_ROW2 &row = table->Table[i];
+        // Hardware adapters only: the filter and virtual rows Windows stacks on each adapter
+        // repeat its counts, and loopback is not the network.
+        if (!row.InterfaceAndOperStatusFlags.HardwareInterface) continue;
+        if (row.Type == IF_TYPE_SOFTWARE_LOOPBACK || row.OperStatus != IfOperStatusUp) continue;
+        received += row.InOctets;
+        sent += row.OutOctets;
+    }
+    freeTable(table);
+    const jlong values[2] = { static_cast<jlong>(received), static_cast<jlong>(sent) };
+    env->SetLongArrayRegion(out, 0, 2, values);
+    return JNI_TRUE;
 }
 
 // File names of the DLLs loaded in this process, ';'-separated, for the memory overlay to say which

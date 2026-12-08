@@ -42,6 +42,11 @@ data class IptvSettings(
     /** How far back live TV can be rewound, in minutes; 0 = mpv's own default (a few minutes). */
     val rewindMinutes: Int = 0,
     /**
+     * Settings > Live TV > Play channels directly: mpv opens an HLS channel's own URL rather than the
+     * local copy IptvHlsSubtitleServer serves (re-timed ad breaks, de-duplicated subtitles).
+     */
+    val directHls: Boolean = false,
+    /**
      * Settings > Live TV > Show in navigation. Null until the switch is first used: the tab then shows
      * while a playlist exists, as it always did, so turning the switch into a setting moves nobody's bar.
      */
@@ -680,6 +685,11 @@ object IptvRepository {
         mutate { it.copy(rewindMinutes = minutes.takeIf { m -> m in IPTV_REWIND_OPTIONS } ?: 0) }
     }
 
+    fun setDirectHls(enabled: Boolean) {
+        ensureLoaded()
+        mutate { it.copy(directHls = enabled) }
+    }
+
     fun setTabEnabled(enabled: Boolean) {
         ensureLoaded()
         mutate { it.copy(tabEnabled = enabled) }
@@ -739,6 +749,9 @@ object IptvRepository {
                 now = now,
                 checkedSinceOpen = playlistId in checkedThisLaunch,
             )
+                // A sports add-on's matches come and go through the day: they are left out until shortly before
+                // kick-off, so a playlist holding them is read again every 15 minutes whatever the setting says.
+                || (cached != null && IptvAddonEvents.hasEvents(cached) && now - cached.fetchedAt >= IptvAddonEvents.REFRESH_MS)
             val backingOff = !force && cached != null &&
                 (lastFailureAt[playlistId]?.let { now - it < IptvRefreshPolicy.RETRY_MS } == true)
             if (!due || backingOff) return

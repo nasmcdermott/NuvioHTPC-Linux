@@ -5,6 +5,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import java.nio.file.Files
 import kotlin.test.Test
+import org.junit.Assume.assumeTrue
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -77,6 +78,8 @@ class GameLauncherTest {
 
     @Test
     fun derivesReadableTitleFromExecutable() {
+        // fork:linux - the display-name split is over a Windows path here.
+        assumeTrue("Windows-only executable path handling", System.getProperty("os.name").contains("Windows", ignoreCase = true))
         assertEquals("Super game", executableDisplayName("C:\\Games\\Super_game.exe"))
     }
 
@@ -342,6 +345,8 @@ class SteamArtworkTest {
 
     @Test
     fun findsTheInstallDirectoryAGameSitsUnder() {
+        // fork:linux - the Steam-install split is over a Windows library path here.
+        assumeTrue("Windows-only Steam install path handling", System.getProperty("os.name").contains("Windows", ignoreCase = true))
         assertEquals(
             "Hades",
             steamInstallDirectoryName("D:\\SteamLibrary\\steamapps\\common\\Hades\\x64\\Hades.exe"),

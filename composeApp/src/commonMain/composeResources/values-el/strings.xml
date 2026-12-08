@@ -3699,6 +3699,7 @@
   <string name="settings_home_display_mode_adaptive_description">Περικόπτει το backdrop του hero ώστε το σημείο εστίασης να παραμένει ορατό καθώς αλλάζει.</string>
   <string name="settings_home_display_mode_basic">Βασική</string>
   <string name="settings_home_display_mode_basic_description">Στατικό backdrop hero χωρίς επιπλέον εφέ.</string>
+  <string name="settings_home_display_mode_needs_hero">Χρειάζεται την ενότητα Hero: ενεργοποιήστε την Εμφάνιση Hero παρακάτω για να την αλλάξετε. Όσο το Hero είναι ανενεργό, η Λειτουργία TV εμφανίζεται ως Βασική.</string>
   <string name="settings_home_display_mode_tv">Λειτουργία TV</string>
   <string name="settings_home_display_mode_tv_description">Η όμορφη, καθηλωτική διάταξη γραμμή προς γραμμή του Nuvio HTPC.</string>
   <string name="settings_home_hero_badge_count">Πλήθος σημάτων hero</string>
@@ -4122,6 +4123,8 @@
   <string name="iptv_tab_empty_filter">Κανένα κανάλι δεν ταιριάζει με αυτό το όνομα.</string>
   <string name="iptv_settings_rewind">Προσωρινή μνήμη μετάβασης πίσω</string>
   <string name="iptv_settings_rewind_description">Πόσο πίσω μπορείτε να γυρίσετε ένα ζωντανό κανάλι. Οι μεγαλύτερες μνήμες αποθηκεύονται στον δίσκο, περίπου 90 MB ανά λεπτό, και καθαρίζονται όταν σταματά η αναπαραγωγή.</string>
+  <string name="iptv_settings_direct_hls">Άμεση αναπαραγωγή καναλιών</string>
+  <string name="iptv_settings_direct_hls_description">Αναπαράγει τα κανάλια HLS απευθείας από τη διεύθυνση του παρόχου, όπως η επικόλληση του συνδέσμου, αντί μέσω του τοπικού αντιγράφου του Nuvio. Δοκιμάστε το αν ένα κανάλι παγώνει ή πηδά στο Nuvio αλλά παίζει ομαλά αλλού. Τα διαλείμματα διαφημίσεων σε συναρμολογημένα κανάλια όπως το Pluto TV μπορεί τότε να πηδούν, και οι επαναλαμβανόμενοι υπότιτλοι δεν αφαιρούνται πλέον.</string>
   <string name="iptv_settings_rewind_standard">Μερικά λεπτά</string>
   <string name="iptv_settings_rewind_minutes">%1$d λεπτά</string>
   <string name="iptv_tab_show_guide">Εμφάνιση οδηγού προγράμματος</string>

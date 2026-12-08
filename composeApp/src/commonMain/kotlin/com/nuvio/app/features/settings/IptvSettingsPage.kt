@@ -107,6 +107,8 @@ import nuvio.composeapp.generated.resources.iptv_settings_format_hls
 import nuvio.composeapp.generated.resources.iptv_settings_format_ts
 import nuvio.composeapp.generated.resources.iptv_settings_intro
 import nuvio.composeapp.generated.resources.iptv_settings_preferred_format
+import nuvio.composeapp.generated.resources.iptv_settings_direct_hls
+import nuvio.composeapp.generated.resources.iptv_settings_direct_hls_description
 import nuvio.composeapp.generated.resources.iptv_settings_rewind
 import nuvio.composeapp.generated.resources.iptv_settings_rewind_description
 import nuvio.composeapp.generated.resources.iptv_settings_rewind_minutes
@@ -427,6 +429,15 @@ internal fun LazyListScope.iptvSettingsContent(
                     isTablet = isTablet,
                     modifier = Modifier.settingsScrollAnchor(SettingsScrollAnchor.searchKey("iptv-rewind")),
                     onSelected = IptvRepository::setRewindMinutes,
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.iptv_settings_direct_hls),
+                    description = stringResource(Res.string.iptv_settings_direct_hls_description),
+                    checked = settings.directHls,
+                    isTablet = isTablet,
+                    modifier = Modifier.settingsScrollAnchor(SettingsScrollAnchor.searchKey("iptv-direct-hls")),
+                    onCheckedChange = IptvRepository::setDirectHls,
                 )
             }
         }

@@ -3709,6 +3709,7 @@
   <string name="settings_home_display_mode_adaptive_description">Ořezává pozadí hlavního banneru tak, aby při změně zůstal v záběru hlavní motiv.</string>
   <string name="settings_home_display_mode_basic">Základní</string>
   <string name="settings_home_display_mode_basic_description">Statické pozadí hlavního banneru bez dalších efektů.</string>
+  <string name="settings_home_display_mode_needs_hero">Vyžaduje sekci Carousel (Hero): změníte ho zapnutím volby Zobrazit sekci Carousel (Hero) níže. Dokud je vypnutá, Režim TV se zobrazuje jako Základní.</string>
   <string name="settings_home_display_mode_tv">Režim TV</string>
   <string name="settings_home_display_mode_tv_description">Krásné, pohlcující rozvržení Nuvio HTPC po řadách.</string>
   <string name="settings_home_hero_badge_count">Počet odznaků banneru</string>
@@ -4132,6 +4133,8 @@
   <string name="iptv_tab_empty_filter">Žádné kanály neodpovídají tomuto názvu.</string>
   <string name="iptv_settings_rewind">Vyrovnávací paměť pro přetáčení</string>
   <string name="iptv_settings_rewind_description">Jak daleko zpět lze přetáčet živý kanál. Delší vyrovnávací paměť se ukládá na disk, zhruba 90 MB za minutu, a po zastavení přehrávání se smaže.</string>
+  <string name="iptv_settings_direct_hls">Přehrávat kanály přímo</string>
+  <string name="iptv_settings_direct_hls_description">Přehrává kanály HLS přímo z adresy poskytovatele, jako při vložení odkazu, místo přes místní kopii Nuvia. Zkuste to, pokud kanál v Nuviu zamrzá nebo skáče, ale jinde hraje plynule. Reklamní přestávky na skládaných kanálech, jako je Pluto TV, pak mohou skákat a opakované titulky se už neodstraňují.</string>
   <string name="iptv_settings_rewind_standard">Několik minut</string>
   <string name="iptv_settings_rewind_minutes">%1$d minut</string>
   <string name="iptv_tab_show_guide">Zobrazit programového průvodce</string>

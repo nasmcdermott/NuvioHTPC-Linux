@@ -3701,6 +3701,7 @@
   <string name="settings_home_display_mode_adaptive_description">Ritaglia lo sfondo hero per mantenere in vista il punto focale mentre cambia.</string>
   <string name="settings_home_display_mode_basic">Base</string>
   <string name="settings_home_display_mode_basic_description">Sfondo hero statico, senza effetti aggiuntivi.</string>
+  <string name="settings_home_display_mode_needs_hero">Richiede la sezione Hero: attiva Mostra Hero più in basso per cambiarla. Finché l’Hero è disattivato, la Modalità TV viene mostrata come Base.</string>
   <string name="settings_home_display_mode_tv">Modalità TV</string>
   <string name="settings_home_display_mode_tv_description">Il bellissimo layout immersivo a righe di Nuvio HTPC.</string>
   <string name="settings_home_hero_badge_count">Numero di badge hero</string>
@@ -4124,6 +4125,8 @@
   <string name="iptv_tab_empty_filter">Nessun canale corrisponde a questo nome.</string>
   <string name="iptv_settings_rewind">Buffer di riavvolgimento</string>
   <string name="iptv_settings_rewind_description">Quanto indietro puoi riavvolgere un canale in diretta. I buffer più lunghi vengono salvati su disco, circa 90 MB al minuto, e cancellati quando la riproduzione si interrompe.</string>
+  <string name="iptv_settings_direct_hls">Riproduci i canali direttamente</string>
+  <string name="iptv_settings_direct_hls_description">Riproduce i canali HLS dall’indirizzo del fornitore, come quando incolli il link, invece che tramite la copia locale di Nuvio. Provalo se un canale si blocca o salta in Nuvio ma altrove va fluido. Le pause pubblicitarie dei canali assemblati come Pluto TV possono allora saltare, e i sottotitoli ripetuti non vengono più rimossi.</string>
   <string name="iptv_settings_rewind_standard">Qualche minuto</string>
   <string name="iptv_settings_rewind_minutes">%1$d minuti</string>
   <string name="iptv_tab_show_guide">Mostra la guida ai programmi</string>

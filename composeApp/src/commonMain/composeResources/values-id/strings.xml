@@ -3696,6 +3696,7 @@
   <string name="settings_home_display_mode_adaptive_description">Memotong latar belakang hero agar titik fokus tetap terlihat saat berganti.</string>
   <string name="settings_home_display_mode_basic">Dasar</string>
   <string name="settings_home_display_mode_basic_description">Latar belakang hero statis tanpa efek tambahan.</string>
+  <string name="settings_home_display_mode_needs_hero">Memerlukan bagian hero: aktifkan Tampilkan Bagian Hero di bawah untuk mengubahnya. Selama hero nonaktif, Mode TV ditampilkan sebagai Dasar.</string>
   <string name="settings_home_display_mode_tv">Mode TV</string>
   <string name="settings_home_display_mode_tv_description">Tata letak baris demi baris Nuvio HTPC yang indah dan imersif.</string>
   <string name="settings_home_hero_badge_count">Jumlah lencana hero</string>
@@ -4119,6 +4120,8 @@
   <string name="iptv_tab_empty_filter">Tidak ada saluran yang cocok dengan nama itu.</string>
   <string name="iptv_settings_rewind">Buffer putar ulang</string>
   <string name="iptv_settings_rewind_description">Seberapa jauh Anda dapat memundurkan saluran langsung. Buffer yang lebih panjang disimpan di disk, sekitar 90 MB per menit, dan dihapus saat pemutaran berhenti.</string>
+  <string name="iptv_settings_direct_hls">Putar saluran secara langsung</string>
+  <string name="iptv_settings_direct_hls_description">Memutar saluran HLS langsung dari alamat penyedia, seperti saat menempelkan tautan, bukan melalui salinan lokal Nuvio. Coba ini jika saluran macet atau melompat di Nuvio tetapi lancar di tempat lain. Jeda iklan pada saluran gabungan seperti Pluto TV bisa melompat, dan subtitle berulang tidak lagi dihapus.</string>
   <string name="iptv_settings_rewind_standard">Beberapa menit</string>
   <string name="iptv_settings_rewind_minutes">%1$d menit</string>
   <string name="iptv_tab_show_guide">Tampilkan panduan program</string>

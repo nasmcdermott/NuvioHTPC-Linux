@@ -201,7 +201,8 @@ internal object IptvAddonClient {
 
     private val log = co.touchlab.kermit.Logger.withTag("IptvAddon")
 
-    private val TYPES = setOf("tv", "channel", "channels", "live")
+    /** `sport` and `sports`: a sports add-on (Sports Streams) lists its channels and its matches under these. */
+    private val TYPES = setOf("tv", "channel", "channels", "live") + IptvAddonEvents.SPORT_TYPES
     /** Catalog extras a channel list may require: the genre and date are filled in here, skip is paging. */
     private val FILLABLE_EXTRAS = setOf("genre", "skip", "date")
     /** Lists of recordings rather than channels. Movies and series are not here: "Live Movies" is a channel list. */
@@ -305,8 +306,12 @@ internal object IptvAddonClient {
         val channels = ArrayList<IptvChannel>()
         val kept = HashSet<String>()
         var uid = 0
+        val now = System.currentTimeMillis()
         for (load in loads) {
             val catalogType = load.catalog.str("type")
+            // A sports list mixes 24/7 channels with single matches. Matches are kept under their sport and only
+            // from shortly before kick-off; the channels go under the playlist's name.
+            val sport = IptvAddonEvents.isSportType(catalogType)
             val catalogName = cleanName(load.catalog.str("name")).ifBlank { load.catalog.str("id") }
             // Single list: by genre, else under the playlist's name. All lists: under the list's name, split by
             // genre only when that list itself mixes genres ("Pluto TV · News"); "Sports – UK" stays one category.
@@ -315,22 +320,33 @@ internal object IptvAddonClient {
                 .filter { it.isNotBlank() }.toSet()
             for ((genre, metas) in load.groups) {
                 for (meta in metas) {
+                    val event = sport && IptvAddonEvents.isEvent(meta.name, meta.startMs)
+                    if (event && !IptvAddonEvents.showNow(meta.live, meta.startMs, now)) continue
                     if (!kept.add(meta.id)) continue
                     val sub = genre.ifBlank { meta.genre.orEmpty() }
                     val groupName = when {
+                        sport && event -> meta.genre?.takeIf { it.isNotBlank() } ?: catalogName
+                        sport -> playlist.name.ifBlank { IptvAddonUrls.host(baseUrl) }
                         !allLists -> sub.ifBlank { singleName }
                         subgroups.size >= 2 && sub.isNotBlank() -> "$catalogName · $sub"
                         else -> catalogName
                     }
                     // From the name, as an M3U group's is: a position moved whenever a genre came, went or
-                    // failed to load, and hidden groups are kept by id.
-                    val catId = categoryIds.getOrPut(groupName) { "addon_cat:$groupName" }
+                    // failed to load, and hidden groups are kept by id. A sports list's groups get their own
+                    // prefixes, which is how its playlist is told apart (it reloads more often, see IptvRepository).
+                    val catId = categoryIds.getOrPut(groupName) {
+                        when {
+                            event -> IptvAddonEvents.CATEGORY_PREFIX + groupName
+                            sport -> IptvAddonEvents.SPORT_CHANNELS_PREFIX + groupName
+                            else -> "addon_cat:$groupName"
+                        }
+                    }
                     uid++
                     channels += IptvChannel(
                         uid = uid,
                         key = meta.id,
                         num = uid,
-                        name = meta.name,
+                        name = if (event) IptvAddonEvents.displayName(meta.name, meta.live, meta.startMs) else meta.name,
                         logo = meta.logo,
                         categoryId = catId,
                         url = IptvAddonUrls.ref(baseUrl, meta.type.ifBlank { catalogType }, meta.id),
@@ -606,6 +622,10 @@ internal object IptvAddonClient {
         val name: String,
         val logo: String?,
         val genre: String?,
+        /** The add-on marks it as on now (`releaseInfo` "LIVE", or "LIVE NOW" in the description). */
+        val live: Boolean = false,
+        /** Kick-off, when the entry gives one: what makes it a match rather than a channel. */
+        val startMs: Long? = null,
     )
 
     private suspend fun readAllPages(
@@ -654,7 +674,12 @@ internal object IptvAddonClient {
                 val logo = m.str("logo").ifBlank { m.str("poster") }.trim()
                     .takeIf { it.startsWith("http://") || it.startsWith("https://") }
                 val ownGenre = (m["genres"] as? JsonArray)?.firstOrNull()?.let { it as? JsonPrimitive }?.contentOrNull?.trim()?.ifBlank { null }
-                list += MetaItem(id, m.str("type").trim(), name, logo, ownGenre)
+                val releaseInfo = m.str("releaseInfo")
+                list += MetaItem(
+                    id, m.str("type").trim(), name, logo, ownGenre,
+                    live = IptvAddonEvents.isLive(releaseInfo, m.str("description")),
+                    startMs = IptvAddonEvents.startMs(releaseInfo, m.str("released")),
+                )
             }
             // Without a declared skip there is no next page to ask for.
             if (!paging.skip || metas.isEmpty() || added == 0 || full) break
@@ -815,4 +840,72 @@ internal fun java.io.Reader.readTextAtMost(limit: Int): String? {
         if (out.length + read > limit) return null
         out.appendRange(buffer, 0, read)
     }
+}
+
+/**
+ * Single matches in a sports add-on's lists, told apart from its 24/7 channels. A match is listed hours or days
+ * ahead and has nothing to play until it starts, so it is left out until [LEAD_MS] before kick-off, and a
+ * playlist holding matches is reloaded every [REFRESH_MS] instead of by the refresh setting.
+ */
+internal object IptvAddonEvents {
+    val SPORT_TYPES = setOf("sport", "sports")
+
+    /** The category id prefix of a match group. */
+    const val CATEGORY_PREFIX = "addon_events:"
+    /** The category id prefix of a sports list's channel group: the playlist reloads often even with no match on. */
+    const val SPORT_CHANNELS_PREFIX = "addon_sport:"
+
+    const val LEAD_MS = 15 * 60_000L
+    const val REFRESH_MS = 15 * 60_000L
+
+    /** Past this after kick-off, a match the add-on no longer calls live is taken as over. */
+    private const val OVER_AFTER_MS = 5 * 60 * 60_000L
+
+    // "07 Dec 2026 · 17:30 UTC", the form Sports Streams gives in `releaseInfo`.
+    private val DAY_TIME = Regex("""(\d{1,2})\s+([A-Za-z]{3})[A-Za-z]*\.?\s+(\d{4})\D{1,6}?(\d{1,2}):(\d{2})""")
+    private val VERSUS = Regex("""(?i)\s(vs?\.?|@)\s""")
+    private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+    private val CLOCK = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+
+    fun isSportType(type: String): Boolean = type.trim().lowercase(Locale.ROOT) in SPORT_TYPES
+
+    /** A playlist read from a sports list, whose matches come and go (whether or not any is on just now). */
+    fun hasEvents(content: IptvPlaylistContent): Boolean =
+        content.playlist.type == IptvPlaylistType.Addon && (
+            isSportType(content.playlist.addonType.orEmpty()) ||
+                content.categories.any { it.id.startsWith(CATEGORY_PREFIX) || it.id.startsWith(SPORT_CHANNELS_PREFIX) }
+            )
+
+    fun isLive(releaseInfo: String, description: String): Boolean =
+        releaseInfo.trim().equals("live", ignoreCase = true) || description.contains("LIVE NOW", ignoreCase = true)
+
+    /** Kick-off from `releaseInfo` ("07 Dec 2026 · 17:30 UTC", read as UTC) or an ISO `released`. */
+    fun startMs(releaseInfo: String, released: String): Long? {
+        DAY_TIME.find(releaseInfo)?.destructured?.let { (day, mon, year, hour, minute) ->
+            val month = MONTHS.indexOf(mon.lowercase(Locale.ROOT)) + 1
+            if (month > 0) {
+                runCatching {
+                    return LocalDateTime.of(year.toInt(), month, day.toInt(), hour.toInt(), minute.toInt())
+                        .toInstant(ZoneOffset.UTC).toEpochMilli()
+                }
+            }
+        }
+        val iso = released.trim().takeIf { it.isNotEmpty() } ?: return null
+        return runCatching { OffsetDateTime.parse(iso).toInstant().toEpochMilli() }.getOrNull()
+            ?: runCatching { Instant.parse(iso).toEpochMilli() }.getOrNull()
+    }
+
+    /** A match ("A vs B", or with a kick-off time), not a channel. */
+    fun isEvent(name: String, startMs: Long?): Boolean = startMs != null || VERSUS.containsMatchIn(name)
+
+    /** Live, about to start, or (with no kick-off given and not marked live) of unknown timing and so kept. */
+    fun showNow(live: Boolean, startMs: Long?, now: Long): Boolean = when {
+        live -> true
+        startMs == null -> true
+        else -> startMs - now <= LEAD_MS && now - startMs <= OVER_AFTER_MS
+    }
+
+    /** A match not yet live carries its kick-off in local time ("17:30 · A vs B"). */
+    fun displayName(name: String, live: Boolean, startMs: Long?, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String =
+        if (live || startMs == null) name else "${CLOCK.format(Instant.ofEpochMilli(startMs).atZone(zone))} · $name"
 }

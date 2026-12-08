@@ -492,7 +492,7 @@ fun homeDisplayModeOf(flags: HomeDisplayModeFlags): HomeDisplayMode = homeDispla
  * choice made for the other one across.
  */
 fun HomeCatalogSettingsUiState.hoverPreviewEnabledFor(
-    mode: HomeDisplayMode = homeDisplayModeOf(this),
+    mode: HomeDisplayMode = homeShownDisplayModeOf(this),
 ): Boolean = when (mode) {
     HomeDisplayMode.Basic -> hoverPreviewBasicEnabled
     HomeDisplayMode.Adaptive -> hoverPreviewAdaptiveEnabled
@@ -504,7 +504,7 @@ fun HomeCatalogSettingsUiState.hoverPreviewEnabledFor(
  * trailer of the row under the pointer, and two videos for one title would fight over the sound.
  */
 fun HomeCatalogSettingsUiState.hoverPreviewTrailerActive(
-    mode: HomeDisplayMode = homeDisplayModeOf(this),
+    mode: HomeDisplayMode = homeShownDisplayModeOf(this),
 ): Boolean = mode == HomeDisplayMode.Basic && hoverPreviewBasicEnabled && hoverPreviewTrailerEnabled
 
 /**
@@ -527,6 +527,18 @@ fun homeDisplayModeOf(state: HomeCatalogSettingsUiState): HomeDisplayMode = home
     adaptiveHeroEnabled = state.adaptiveHeroEnabled,
     tvModeEnabled = state.tvModeEnabled,
 )
+
+/**
+ * The mode Home is drawn in, which is what every mode-dependent behaviour and setting must follow. It is the chosen
+ * [homeDisplayModeOf] except that TV Mode is its full-screen hero: with Show Hero Section off, Home lays itself out as
+ * Basic (HomeScreen gates its TV layout on the hero slot), and reading the stored TV Mode there left Basic's hover
+ * preview, wheel scrolling and background style switched off or hidden. Adaptive still draws as Adaptive.
+ */
+fun homeShownDisplayModeOf(state: HomeCatalogSettingsUiState): HomeDisplayMode =
+    homeShownDisplayModeOf(homeDisplayModeOf(state), state.heroEnabled)
+
+fun homeShownDisplayModeOf(chosen: HomeDisplayMode, heroEnabled: Boolean): HomeDisplayMode =
+    if (chosen == HomeDisplayMode.TvMode && !heroEnabled) HomeDisplayMode.Basic else chosen
 
 @Serializable
 enum class HeroBadgePlacement {

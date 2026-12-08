@@ -3703,6 +3703,7 @@
     <string name="settings_home_display_mode_adaptive_description">Recadre le fond du Hero pour garder le point focal visible à chaque changement.</string>
     <string name="settings_home_display_mode_basic">Basique</string>
     <string name="settings_home_display_mode_basic_description">Fond du Hero statique, sans effets supplémentaires.</string>
+    <string name="settings_home_display_mode_needs_hero">Nécessite la section Hero : activez Afficher le Hero plus bas pour le modifier. Tant que le Hero est désactivé, le Mode TV s’affiche en Basique.</string>
     <string name="settings_home_display_mode_tv">Mode TV</string>
     <string name="settings_home_display_mode_tv_description">La belle disposition immersive de Nuvio HTPC, rangée par rangée.</string>
     <string name="settings_home_hero_badge_count">Nombre de badges du Hero</string>
@@ -4126,6 +4127,8 @@
     <string name="iptv_tab_empty_filter">Aucune chaîne ne correspond à ce nom.</string>
     <string name="iptv_settings_rewind">Tampon de retour en arrière</string>
     <string name="iptv_settings_rewind_description">Jusqu’où tu peux revenir en arrière sur une chaîne en direct. Les tampons plus longs sont conservés sur le disque, environ 90 Mo par minute, et effacés à l’arrêt de la lecture.</string>
+    <string name="iptv_settings_direct_hls">Lire les chaînes directement</string>
+    <string name="iptv_settings_direct_hls_description">Lit les chaînes HLS depuis l’adresse du fournisseur, comme en collant le lien, au lieu de passer par la copie locale de Nuvio. Essaie-le si une chaîne se fige ou saute dans Nuvio mais passe sans souci ailleurs. Les coupures pub des chaînes assemblées comme Pluto TV peuvent alors sauter, et les sous-titres répétés ne sont plus retirés.</string>
     <string name="iptv_settings_rewind_standard">Quelques minutes</string>
     <string name="iptv_settings_rewind_minutes">%1$d minutes</string>
     <string name="iptv_tab_show_guide">Afficher le guide des programmes</string>

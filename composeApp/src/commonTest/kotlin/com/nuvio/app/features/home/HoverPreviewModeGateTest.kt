@@ -89,4 +89,17 @@ class HoverPreviewModeGateTest {
         val basicState = HomeCatalogSettingsUiState(hoverPreviewBasicEnabled = true)
         assertTrue(basicState.hoverPreviewEnabledFor())
     }
+
+    @Test
+    fun `tv mode with the hero off is drawn as basic and uses basic's switch`() {
+        // HomeScreen lays out TV Mode only with the hero on; reading the stored TV Mode there switched the preview off.
+        val state = HomeCatalogSettingsUiState(tvModeEnabled = true, heroEnabled = false, hoverPreviewBasicEnabled = true)
+        assertEquals(HomeDisplayMode.TvMode, homeDisplayModeOf(state))
+        assertEquals(HomeDisplayMode.Basic, homeShownDisplayModeOf(state))
+        assertTrue(state.hoverPreviewEnabledFor())
+        assertFalse(state.copy(heroEnabled = true).hoverPreviewEnabledFor())
+        // Adaptive still draws as Adaptive without the hero.
+        val adaptive = HomeCatalogSettingsUiState(adaptiveHeroEnabled = true, heroEnabled = false)
+        assertEquals(HomeDisplayMode.Adaptive, homeShownDisplayModeOf(adaptive))
+    }
 }

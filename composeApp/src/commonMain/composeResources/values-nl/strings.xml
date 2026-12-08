@@ -3818,6 +3818,7 @@
     <string name="settings_home_display_mode_adaptive_description">Snijdt de hero-achtergrond bij zodat het brandpunt in beeld blijft als die wisselt.</string>
     <string name="settings_home_display_mode_basic">Basis</string>
     <string name="settings_home_display_mode_basic_description">Statische hero-achtergrond zonder extra effecten.</string>
+    <string name="settings_home_display_mode_needs_hero">Vereist de herosectie: zet Herosectie tonen hieronder aan om dit te wijzigen. Zolang die uit staat, wordt TV-modus als Basis getoond.</string>
     <string name="settings_home_display_mode_tv">TV-modus</string>
     <string name="settings_home_display_mode_tv_description">De mooie, meeslepende indeling van Nuvio HTPC, rij voor rij.</string>
     <string name="settings_home_hero_badge_count">Aantal hero-badges</string>
@@ -4241,6 +4242,8 @@
     <string name="iptv_tab_empty_filter">Geen zenders komen overeen met die naam.</string>
     <string name="iptv_settings_rewind">Terugspoelbuffer</string>
     <string name="iptv_settings_rewind_description">Hoever je een live zender kunt terugspoelen. Langere buffers worden op schijf bewaard, ongeveer 90 MB per minuut, en gewist als het afspelen stopt.</string>
+    <string name="iptv_settings_direct_hls">Zenders direct afspelen</string>
+    <string name="iptv_settings_direct_hls_description">Speelt HLS-zenders rechtstreeks af vanaf het adres van de aanbieder, zoals bij het plakken van de link, in plaats van via Nuvio’s lokale kopie. Probeer het als een zender in Nuvio hapert of verspringt maar elders vloeiend speelt. Reclameblokken op samengestelde zenders zoals Pluto TV kunnen dan verspringen, en herhaalde ondertitels worden niet meer verwijderd.</string>
     <string name="iptv_settings_rewind_standard">Een paar minuten</string>
     <string name="iptv_settings_rewind_minutes">%1$d minuten</string>
     <string name="iptv_tab_show_guide">De programmagids tonen</string>

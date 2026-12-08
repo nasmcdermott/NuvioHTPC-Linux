@@ -16,7 +16,7 @@ import com.nuvio.app.features.home.HomeCatalogSettingsUiState
 import com.nuvio.app.features.home.HomeDisplayMode
 import com.nuvio.app.features.home.adaptiveAmbientActive
 import com.nuvio.app.features.home.adaptiveFullBackdropActive
-import com.nuvio.app.features.home.homeDisplayModeOf
+import com.nuvio.app.features.home.homeShownDisplayModeOf
 
 /**
  * The Home styles whose browsing pages draw the page background when nothing is stored: Basic only.
@@ -48,10 +48,10 @@ internal fun effectiveBrowsePageBackgroundMode(
 ): BrowsePageBackgroundMode {
     // Adaptive full backdrop is a picture behind the whole page too, so it overrides like ambient.
     val ambientActive = homeSettings.adaptiveAmbientActive || homeSettings.adaptiveFullBackdropActive ||
-        (homeSettings.tvModeEnabled && homeSettings.tvAmbientBackgroundEnabled)
+        (homeSettings.tvModeEnabled && homeSettings.heroEnabled && homeSettings.tvAmbientBackgroundEnabled)
     return when {
         ambientActive -> BrowsePageBackgroundMode.MatchBackground
-        homeDisplayModeOf(homeSettings) !in homeStyles -> BrowsePageBackgroundMode.MatchBackground
+        homeShownDisplayModeOf(homeSettings) !in homeStyles -> BrowsePageBackgroundMode.MatchBackground
         else -> mode
     }
 }

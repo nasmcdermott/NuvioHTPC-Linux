@@ -3832,6 +3832,7 @@
     <string name="settings_home_display_mode_adaptive_description">Обрізає фон банера так, щоб головний об’єкт лишався в кадрі під час зміни.</string>
     <string name="settings_home_display_mode_basic">Базовий</string>
     <string name="settings_home_display_mode_basic_description">Статичний фон банера без додаткових ефектів.</string>
+    <string name="settings_home_display_mode_needs_hero">Потрібен головний банер: щоб змінити, увімкніть «Показувати головний банер» нижче. Поки банер вимкнено, Режим ТБ показується як Базовий.</string>
     <string name="settings_home_display_mode_tv">Режим ТБ</string>
     <string name="settings_home_display_mode_tv_description">Чудовий, імерсивний макет Nuvio HTPC по одному рядку.</string>
     <string name="settings_home_hero_badge_count">Кількість значків банера</string>
@@ -4255,6 +4256,8 @@
     <string name="iptv_tab_empty_filter">Жоден канал не відповідає цій назві.</string>
     <string name="iptv_settings_rewind">Буфер перемотування</string>
     <string name="iptv_settings_rewind_description">Як далеко назад можна перемотати живий канал. Довші буфери зберігаються на диску, близько 90 МБ на хвилину, і очищаються після зупинки відтворення.</string>
+    <string name="iptv_settings_direct_hls">Відтворювати канали напряму</string>
+    <string name="iptv_settings_direct_hls_description">Відтворює HLS-канали просто з адреси провайдера, як під час вставлення посилання, а не через локальну копію Nuvio. Спробуйте, якщо канал у Nuvio зависає чи перескакує, а деінде йде плавно. Рекламні паузи на склеєних каналах, як-от Pluto TV, тоді можуть перескакувати, а повторювані субтитри більше не видаляються.</string>
     <string name="iptv_settings_rewind_standard">Кілька хвилин</string>
     <string name="iptv_settings_rewind_minutes">Хвилин: %1$d</string>
     <string name="iptv_tab_show_guide">Показати телепрограму</string>

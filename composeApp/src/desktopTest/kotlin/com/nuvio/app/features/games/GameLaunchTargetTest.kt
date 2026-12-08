@@ -8,6 +8,7 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import org.junit.Assume.assumeTrue
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -45,6 +46,8 @@ class GameLaunchTargetTest {
 
     @Test
     fun environmentVariableTargetWinsWhenTheLiteralPathIsStale() {
+        // fork:linux - the stale literal drives a Windows shortcut's absolute path semantics.
+        assumeTrue("Windows-only shortcut path handling", System.getProperty("os.name").contains("Windows", ignoreCase = true))
         val root = tempRoot("env")
         val game = root.file("Game/game.exe")
         val link = File(root, "Game.lnk")
@@ -64,6 +67,8 @@ class GameLaunchTargetTest {
 
     @Test
     fun relativePathResolvesAgainstTheShortcutsFolderWhenThereIsNoLinkInfo() {
+        // fork:linux - the stale literal drives a Windows shortcut's absolute path semantics.
+        assumeTrue("Windows-only shortcut path handling", System.getProperty("os.name").contains("Windows", ignoreCase = true))
         val root = tempRoot("relative")
         val game = root.file("bin/game.exe")
         val link = File(root, "Game.lnk")
@@ -77,6 +82,8 @@ class GameLaunchTargetTest {
 
     @Test
     fun itemIdListNamesTheTargetWhenThereIsNoLinkInfoAndTheRelativePathIsWrong() {
+        // fork:linux - the stale literal drives a Windows shortcut's absolute path semantics.
+        assumeTrue("Windows-only shortcut path handling", System.getProperty("os.name").contains("Windows", ignoreCase = true))
         // Riot's shortcuts: no LinkInfo, a relative path that does not lead to the game from
         // where the shortcut sits, and the real target only in the id list.
         val root = tempRoot("idlist")

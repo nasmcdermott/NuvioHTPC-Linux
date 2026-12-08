@@ -3812,6 +3812,7 @@
     <string name="settings_home_display_mode_adaptive_description">随画面变化裁剪顶部背景图，使焦点始终保持在视野内。</string>
     <string name="settings_home_display_mode_basic">基础</string>
     <string name="settings_home_display_mode_basic_description">静态顶部背景图，无额外效果。</string>
+    <string name="settings_home_display_mode_needs_hero">需要头图区域：在下方开启“显示头图区域”即可更改。头图关闭时，电视模式会以基础模式显示。</string>
     <string name="settings_home_display_mode_tv">电视模式</string>
     <string name="settings_home_display_mode_tv_description">Nuvio HTPC 精美沉浸的逐行布局。</string>
     <string name="settings_home_hero_badge_count">顶部徽章数量</string>
@@ -4235,6 +4236,8 @@
     <string name="iptv_tab_empty_filter">没有名称匹配的频道。</string>
     <string name="iptv_settings_rewind">回看缓冲</string>
     <string name="iptv_settings_rewind_description">直播频道可回看多久。较长的缓冲会保存在磁盘上，每分钟约 90 MB，播放停止后清除。</string>
+    <string name="iptv_settings_direct_hls">直接播放频道</string>
+    <string name="iptv_settings_direct_hls_description">以粘贴链接相同的方式，直接从提供商的地址播放 HLS 频道，而不经过 Nuvio 的本地副本。如果某个频道在 Nuvio 中卡住或跳跃，在其他地方却播放流畅，可以试试。Pluto TV 等拼接频道的广告插播处可能会跳跃，重复的字幕也不再去除。</string>
     <string name="iptv_settings_rewind_standard">几分钟</string>
     <string name="iptv_settings_rewind_minutes">%1$d 分钟</string>
     <string name="iptv_tab_show_guide">显示节目指南</string>

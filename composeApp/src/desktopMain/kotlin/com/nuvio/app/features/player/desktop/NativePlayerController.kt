@@ -652,7 +652,12 @@ internal class NativePlayerController(
                 // playlist fetch, made here off the UI thread and outside the lifecycle lock.
                 val isIptv = com.nuvio.app.features.iptv.IptvPlaybackSession.isIptvUrl(pending.sourceUrl)
                 val mpvSourceUrl = if (isIptv) {
-                    com.nuvio.app.features.iptv.IptvHlsSubtitleServer.playbackUrlFor(pending.sourceUrl, pending.headerLines)
+                    // Settings > Live TV > Play channels directly: the provider's own URL, as Ctrl+V plays it.
+                    if (com.nuvio.app.features.iptv.IptvRepository.settings.value.directHls) {
+                        pending.sourceUrl
+                    } else {
+                        com.nuvio.app.features.iptv.IptvHlsSubtitleServer.playbackUrlFor(pending.sourceUrl, pending.headerLines)
+                    }
                 } else {
                     // fork:faststream-optin - the loopback copy while FastStream is on for this stream.
                     com.nuvio.app.features.youtube.YouTubeFastStream.playbackUrl(pending.sourceUrl)

@@ -3832,6 +3832,7 @@
     <string name="settings_home_display_mode_adaptive_description">Обрезает фон шапки, сохраняя в кадре главный объект при смене изображения.</string>
     <string name="settings_home_display_mode_basic">Базовый</string>
     <string name="settings_home_display_mode_basic_description">Статичный фон шапки без дополнительных эффектов.</string>
+    <string name="settings_home_display_mode_needs_hero">Нужна витрина: чтобы изменить, включите «Показывать витрину» ниже. Пока витрина выключена, Режим ТВ показывается как Базовый.</string>
     <string name="settings_home_display_mode_tv">Режим ТВ</string>
     <string name="settings_home_display_mode_tv_description">Красивый, погружающий макет Nuvio HTPC с построчным просмотром.</string>
     <string name="settings_home_hero_badge_count">Число значков шапки</string>
@@ -4255,6 +4256,8 @@
     <string name="iptv_tab_empty_filter">Нет каналов с таким названием.</string>
     <string name="iptv_settings_rewind">Буфер перемотки</string>
     <string name="iptv_settings_rewind_description">Насколько назад можно перемотать прямой эфир. Более длинные буферы хранятся на диске, около 90 МБ в минуту, и очищаются при остановке воспроизведения.</string>
+    <string name="iptv_settings_direct_hls">Воспроизводить каналы напрямую</string>
+    <string name="iptv_settings_direct_hls_description">Воспроизводит HLS-каналы прямо с адреса провайдера, как при вставке ссылки, а не через локальную копию Nuvio. Попробуйте, если канал в Nuvio зависает или перескакивает, а в других плеерах идёт плавно. Рекламные паузы на склеенных каналах, таких как Pluto TV, тогда могут перескакивать, а повторяющиеся субтитры больше не удаляются.</string>
     <string name="iptv_settings_rewind_standard">Несколько минут</string>
     <string name="iptv_settings_rewind_minutes">%1$d мин</string>
     <string name="iptv_tab_show_guide">Показать телепрограмму</string>

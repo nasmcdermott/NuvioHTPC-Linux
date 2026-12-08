@@ -3698,6 +3698,7 @@
   <string name="settings_home_display_mode_adaptive_description">Hero arka planını değiştikçe odak noktası görünür kalacak şekilde kırpar.</string>
   <string name="settings_home_display_mode_basic">Temel</string>
   <string name="settings_home_display_mode_basic_description">Ekstra efekt olmadan sabit hero arka planı.</string>
+  <string name="settings_home_display_mode_needs_hero">Öne çıkanlar bölümü gerekir: değiştirmek için aşağıdan Öne çıkanları göster seçeneğini açın. Kapalıyken TV modu Temel olarak gösterilir.</string>
   <string name="settings_home_display_mode_tv">TV modu</string>
   <string name="settings_home_display_mode_tv_description">Nuvio HTPC'nin güzel, sürükleyici, satır satır düzeni.</string>
   <string name="settings_home_hero_badge_count">Hero rozet sayısı</string>
@@ -4121,6 +4122,8 @@
   <string name="iptv_tab_empty_filter">Bu ada uyan kanal yok.</string>
   <string name="iptv_settings_rewind">Geri sarma arabelleği</string>
   <string name="iptv_settings_rewind_description">Canlı bir kanalı ne kadar geriye sarabileceğin. Daha uzun arabellekler diskte tutulur, dakika başına yaklaşık 90 MB, ve oynatma durunca temizlenir.</string>
+  <string name="iptv_settings_direct_hls">Kanalları doğrudan oynat</string>
+  <string name="iptv_settings_direct_hls_description">HLS kanallarını Nuvio'nun yerel kopyası yerine, bağlantıyı yapıştırdığında olduğu gibi doğrudan sağlayıcının adresinden oynatır. Bir kanal Nuvio'da donuyor veya atlıyor ama başka yerde akıcı oynuyorsa dene. Pluto TV gibi birleştirilmiş kanallarda reklam araları atlayabilir ve tekrarlanan altyazılar artık kaldırılmaz.</string>
   <string name="iptv_settings_rewind_standard">Birkaç dakika</string>
   <string name="iptv_settings_rewind_minutes">%1$d dakika</string>
   <string name="iptv_tab_show_guide">Program rehberini göster</string>

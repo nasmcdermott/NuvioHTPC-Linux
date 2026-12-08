@@ -3812,6 +3812,7 @@
     <string name="settings_home_display_mode_adaptive_description">ヒーローの背景画像が切り替わっても、焦点が見えるように切り抜きます。</string>
     <string name="settings_home_display_mode_basic">ベーシック</string>
     <string name="settings_home_display_mode_basic_description">追加のエフェクトがない、固定のヒーロー背景画像。</string>
+    <string name="settings_home_display_mode_needs_hero">ヒーローセクションが必要です。変更するには、下の「ヒーローセクションを表示」をオンにしてください。オフの間、TVモードはベーシックとして表示されます。</string>
     <string name="settings_home_display_mode_tv">TVモード</string>
     <string name="settings_home_display_mode_tv_description">Nuvio HTPC の美しく没入感のある、1行ずつ表示するレイアウト。</string>
     <string name="settings_home_hero_badge_count">ヒーローのバッジ数</string>
@@ -4235,6 +4236,8 @@
     <string name="iptv_tab_empty_filter">その名前に一致するチャンネルはありません。</string>
     <string name="iptv_settings_rewind">巻き戻しバッファー</string>
     <string name="iptv_settings_rewind_description">ライブチャンネルをどこまで巻き戻せるか。長いバッファーはディスクに保存され（1分あたり約90 MB）、再生を止めると消去されます。</string>
+    <string name="iptv_settings_direct_hls">チャンネルを直接再生</string>
+    <string name="iptv_settings_direct_hls_description">HLS チャンネルを Nuvio のローカルコピーを通さず、リンクを貼り付けたときと同じようにプロバイダーのアドレスから直接再生します。Nuvio ではチャンネルが止まったり飛んだりするのに、ほかでは滑らかに再生される場合に試してください。Pluto TV のようなつなぎ合わせのチャンネルでは CM の切れ目で映像が飛ぶことがあり、繰り返される字幕も取り除かれなくなります。</string>
     <string name="iptv_settings_rewind_standard">数分</string>
     <string name="iptv_settings_rewind_minutes">%1$d 分</string>
     <string name="iptv_tab_show_guide">番組表を表示</string>

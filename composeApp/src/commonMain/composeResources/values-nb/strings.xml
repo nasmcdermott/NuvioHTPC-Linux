@@ -3699,6 +3699,7 @@
   <string name="settings_home_display_mode_adaptive_description">Beskjærer hero-bakgrunnen for å holde brennpunktet i bildet når den endres.</string>
   <string name="settings_home_display_mode_basic">Enkel</string>
   <string name="settings_home_display_mode_basic_description">Statisk hero-bakgrunn uten ekstra effekter.</string>
+  <string name="settings_home_display_mode_needs_hero">Krever hero-seksjonen: slå på Vis hero-seksjon lenger ned for å endre den. Så lenge den er av, vises TV-modus som Enkel.</string>
   <string name="settings_home_display_mode_tv">TV-modus</string>
   <string name="settings_home_display_mode_tv_description">Nuvio HTPCs vakre, oppslukende rad-for-rad-oppsett.</string>
   <string name="settings_home_hero_badge_count">Antall hero-merker</string>
@@ -4122,6 +4123,8 @@
   <string name="iptv_tab_empty_filter">Ingen kanaler samsvarer med det navnet.</string>
   <string name="iptv_settings_rewind">Tilbakespolingsbuffer</string>
   <string name="iptv_settings_rewind_description">Hvor langt tilbake du kan spole en direktekanal. Lengre buffere lagres på disk, omtrent 90 MB per minutt, og tømmes når avspillingen stopper.</string>
+  <string name="iptv_settings_direct_hls">Spill av kanaler direkte</string>
+  <string name="iptv_settings_direct_hls_description">Spiller av HLS-kanaler direkte fra leverandørens adresse, som når du limer inn lenken, i stedet for gjennom Nuvios lokale kopi. Prøv det hvis en kanal fryser eller hopper i Nuvio, men spiller jevnt andre steder. Reklamepauser på sammensatte kanaler som Pluto TV kan da hoppe, og gjentatte undertekster fjernes ikke lenger.</string>
   <string name="iptv_settings_rewind_standard">Noen minutter</string>
   <string name="iptv_settings_rewind_minutes">%1$d minutter</string>
   <string name="iptv_tab_show_guide">Vis programguiden</string>

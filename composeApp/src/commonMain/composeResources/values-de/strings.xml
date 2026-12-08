@@ -3699,6 +3699,7 @@
     <string name="settings_home_display_mode_adaptive_description">Beschneidet das Hero-Hintergrundbild so, dass der Blickpunkt beim Wechsel im Bild bleibt.</string>
     <string name="settings_home_display_mode_basic">Einfach</string>
     <string name="settings_home_display_mode_basic_description">Statisches Hero-Hintergrundbild ohne zusätzliche Effekte.</string>
+    <string name="settings_home_display_mode_needs_hero">Braucht den Hero-Bereich: Schalte weiter unten Hero anzeigen ein, um ihn zu ändern. Solange der Hero aus ist, wird der TV-Modus als Einfach angezeigt.</string>
     <string name="settings_home_display_mode_tv">TV-Modus</string>
     <string name="settings_home_display_mode_tv_description">Das schöne, immersive Reihenlayout von Nuvio HTPC.</string>
     <string name="settings_home_hero_badge_count">Anzahl der Hero-Badges</string>
@@ -4122,6 +4123,8 @@
     <string name="iptv_tab_empty_filter">Kein Sender passt zu diesem Namen.</string>
     <string name="iptv_settings_rewind">Zurückspul-Puffer</string>
     <string name="iptv_settings_rewind_description">Wie weit du einen Live-Sender zurückspulen kannst. Längere Puffer werden auf der Festplatte gespeichert, etwa 90 MB pro Minute, und beim Beenden der Wiedergabe gelöscht.</string>
+    <string name="iptv_settings_direct_hls">Sender direkt abspielen</string>
+    <string name="iptv_settings_direct_hls_description">Spielt HLS-Sender direkt von der Adresse des Anbieters ab, wie beim Einfügen des Links, statt über Nuvios lokale Kopie. Probiere es, wenn ein Sender in Nuvio ruckelt oder springt, anderswo aber flüssig läuft. Werbepausen auf zusammengesetzten Sendern wie Pluto TV können dann springen, und wiederholte Untertitel werden nicht mehr entfernt.</string>
     <string name="iptv_settings_rewind_standard">Einige Minuten</string>
     <string name="iptv_settings_rewind_minutes">%1$d Minuten</string>
     <string name="iptv_tab_show_guide">Programmführer anzeigen</string>

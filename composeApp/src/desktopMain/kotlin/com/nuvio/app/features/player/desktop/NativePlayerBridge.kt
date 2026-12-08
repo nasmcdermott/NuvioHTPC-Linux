@@ -386,6 +386,15 @@ internal object NativePlayerBridge {
     /** Another process's private working set in bytes (for child processes); -1 = unknown. */
     external fun processPrivateWorkingSet(pid: Long): Long
 
+    /**
+     * Bytes [pid] has moved since it started (this process when [pid] <= 0): [out][0] read,
+     * [out][1] written, [out][2] other I/O, where socket traffic mostly lands. For [com.nuvio.app.core.diagnostics.DesktopIoLog].
+     */
+    external fun processIoBytes(pid: Long, out: LongArray): Boolean
+
+    /** The PC's network bytes since boot over its hardware adapters that are up: [out][0] in, [out][1] out. */
+    external fun networkAdapterBytes(out: LongArray): Boolean
+
     /** File names of the DLLs loaded in this process, ';'-separated. */
     external fun loadedModuleNames(): String
 

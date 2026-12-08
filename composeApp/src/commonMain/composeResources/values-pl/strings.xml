@@ -3709,6 +3709,7 @@
   <string name="settings_home_display_mode_adaptive_description">Przycina tło hero, aby punkt centralny pozostawał w kadrze podczas zmian.</string>
   <string name="settings_home_display_mode_basic">Podstawowy</string>
   <string name="settings_home_display_mode_basic_description">Statyczne tło hero bez dodatkowych efektów.</string>
+  <string name="settings_home_display_mode_needs_hero">Wymaga sekcji Hero: włącz Pokaż Hero poniżej, aby to zmienić. Dopóki jest wyłączona, Tryb TV jest wyświetlany jako Podstawowy.</string>
   <string name="settings_home_display_mode_tv">Tryb TV</string>
   <string name="settings_home_display_mode_tv_description">Piękny, immersyjny układ wiersz po wierszu z Nuvio HTPC.</string>
   <string name="settings_home_hero_badge_count">Liczba plakietek hero</string>
@@ -4132,6 +4133,8 @@
   <string name="iptv_tab_empty_filter">Żaden kanał nie pasuje do tej nazwy.</string>
   <string name="iptv_settings_rewind">Bufor przewijania</string>
   <string name="iptv_settings_rewind_description">Jak daleko można cofnąć kanał na żywo. Dłuższe bufory są przechowywane na dysku (około 90 MB na minutę) i czyszczone po zatrzymaniu odtwarzania.</string>
+  <string name="iptv_settings_direct_hls">Odtwarzaj kanały bezpośrednio</string>
+  <string name="iptv_settings_direct_hls_description">Odtwarza kanały HLS prosto z adresu dostawcy, jak po wklejeniu linku, zamiast przez lokalną kopię Nuvio. Wypróbuj, jeśli kanał zacina się lub przeskakuje w Nuvio, a gdzie indziej działa płynnie. Przerwy reklamowe na składanych kanałach, takich jak Pluto TV, mogą wtedy przeskakiwać, a powtarzane napisy nie są już usuwane.</string>
   <string name="iptv_settings_rewind_standard">Kilka minut</string>
   <string name="iptv_settings_rewind_minutes">%1$d min</string>
   <string name="iptv_tab_show_guide">Pokaż przewodnik programowy</string>

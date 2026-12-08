@@ -4,6 +4,7 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import org.junit.Assume.assumeTrue
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -78,6 +79,7 @@ class InstallManifestMigrationTest {
 
     @Test
     fun aJvmInstallWithoutAManifestStillLosesItsJarsAndRuntime() {
+        assumeTrue("Windows-only install migration", System.getProperty("os.name").contains("Windows", ignoreCase = true))
         // app\*.jar, app\*.jsa and runtime\ only ever hold the build's own files, so they are
         // cleaned without a manifest. Anything else unlisted (an old DLL at the root, the user's
         // own files) stays, because nothing proves it was ours.
@@ -91,6 +93,8 @@ class InstallManifestMigrationTest {
 
     @Test
     fun jarsLeftByHandUnzippedUpdatesAreRemoved() {
+        // fork:linux - upstream's JVM-install migration names Windows layout paths (app\...).
+        assumeTrue("Windows-only install migration", System.getProperty("os.name").contains("Windows", ignoreCase = true))
         // Every build's jar names carry a content hash; unzipping updates over the folder kept the
         // old ones (one user's app folder: 179 files, 1.4 GB). A manifest written after that never
         // names them, but the next update still clears them.

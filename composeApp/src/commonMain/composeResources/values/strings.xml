@@ -3919,6 +3919,7 @@
     <string name="settings_home_display_mode_adaptive_description">Crops the hero backdrop to keep the focal point in view as it changes.</string>
     <string name="settings_home_display_mode_basic">Basic</string>
     <string name="settings_home_display_mode_basic_description">Static hero backdrop with no extra effects.</string>
+    <string name="settings_home_display_mode_needs_hero">Needs the hero section: turn on Show Hero Section below to change it. While the hero is off, TV Mode is shown as Basic.</string>
     <string name="settings_home_display_mode_tv">TV Mode</string>
     <string name="settings_home_display_mode_tv_description">Nuvio HTPC's beautiful, immersive, row-by-row layout.</string>
     <string name="settings_home_hero_badge_count">Hero badge count</string>
@@ -4354,6 +4355,8 @@
     <string name="iptv_tab_empty_filter">No channels match that name.</string>
     <string name="iptv_settings_rewind">Rewind buffer</string>
     <string name="iptv_settings_rewind_description">How far back you can rewind a live channel. Longer buffers are kept on disk, about 90 MB per minute, and cleared when playback stops.</string>
+    <string name="iptv_settings_direct_hls">Play channels directly</string>
+    <string name="iptv_settings_direct_hls_description">Plays HLS channels from the provider's own address, as pasting the link does, instead of through Nuvio's local copy. Try it if a channel freezes or jumps in Nuvio but plays smoothly elsewhere. Ad breaks on joined-up channels such as Pluto TV can then jump, and repeated subtitles are no longer removed.</string>
     <string name="iptv_settings_rewind_standard">A few minutes</string>
     <string name="iptv_settings_rewind_minutes">%1$d minutes</string>
     <string name="iptv_tab_show_guide">Show the programme guide</string>
