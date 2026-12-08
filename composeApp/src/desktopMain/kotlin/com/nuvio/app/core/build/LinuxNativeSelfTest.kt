@@ -318,9 +318,23 @@ internal object LinuxNativeSelfTest {
     }
 
     private fun awaitTrue(seconds: Long, state: () -> String, condition: () -> Boolean) {
+        // A condition may throw while the thing it polls is still coming up — the MPRIS probe's first
+        // gdbus call races the name registration on the private bus it just started and fails with
+        // ServiceUnknown (three smoke runs lost to it on 2026-12-08). A throw is a not-yet, not a
+        // failure: keep retrying until the deadline, then surface the last error with the state.
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)
-        while (!condition()) {
-            check(System.nanoTime() < deadline) { "timed out after ${seconds}s: ${state()}" }
+        var lastError: Throwable? = null
+        while (true) {
+            try {
+                if (condition()) return
+            } catch (error: Throwable) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                lastError = error
+            }
+            if (System.nanoTime() >= deadline) {
+                val message = "timed out after ${seconds}s: ${state()}"
+                throw (lastError?.let { IllegalStateException(message, it) } ?: IllegalStateException(message))
+            }
             Thread.sleep(50)
         }
     }
