@@ -15,6 +15,9 @@ import java.awt.event.AWTEventListener
 import java.awt.event.KeyEvent
 import java.awt.event.MouseEvent
 
+/** fork:linux - re-arms [UiStallSampler] during playback before its 1.5 s window runs out. */
+private const val PLAYBACK_REARM_MS = 1_000L
+
 /**
  * Feeds [UiStallSampler] (perf logging only): arms it on key presses, clicks and wheel ticks, and
  * keeps the frame clock running while it is armed so that a gap between frames is a stall rather
@@ -41,6 +44,17 @@ internal fun UiStallProbe() {
             AWTEvent.KEY_EVENT_MASK or AWTEvent.MOUSE_EVENT_MASK or AWTEvent.MOUSE_WHEEL_EVENT_MASK,
         )
         onDispose { Toolkit.getDefaultToolkit().removeAWTEventListener(listener) }
+    }
+    // fork:linux - while a video plays, keep the sampler armed too. Input arming stays off under the
+    // player (see above), but that left playback-only stalls unexplained: a Linux report
+    // (2026-12-07) had the UI thread at 67% with ~620ms gaps every second during torrent playback
+    // only, and a GraalVM native image has no jstack. Perf logging is opt-in, and the forced frames
+    // are what Performance logging's FrameCadenceTelemetry already draws under the player.
+    LaunchedEffect(Unit) {
+        while (true) {
+            if (DesktopScreensaver.playerActive) UiStallSampler.arm("playback")
+            delay(PLAYBACK_REARM_MS)
+        }
     }
     LaunchedEffect(Unit) {
         UiStallSampler.armedUntil.collectLatest { until ->

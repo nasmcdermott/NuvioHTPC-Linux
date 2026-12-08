@@ -230,6 +230,10 @@ struct Player {
     jmethodID onEvent = nullptr;
     std::mutex operations;
     std::mutex callbacks;
+    // fork:linux - guards the controls pointer for the HUD-only JNI calls (withControls). close()
+    // moves controls out holding operations AND this lock (always in that order), so either lock is
+    // enough to read it. The overlay's own methods are thread-safe (inbox mutex, GTK-thread posts).
+    std::mutex controlsLock;
     std::unique_ptr<LinuxControlsOverlay> controls;
     std::unique_ptr<LinuxSeekThumbnails> thumbnails;
     std::thread events;
@@ -339,7 +343,10 @@ struct Player {
         std::unique_ptr<LinuxSeekThumbnails> closingThumbnails;
         {
             std::lock_guard<std::mutex> lock(operations);
-            closingControls = std::move(controls);
+            {
+                std::lock_guard<std::mutex> controlsGuard(controlsLock);
+                closingControls = std::move(controls);
+            }
             // Taken under the lock: setAuxiliarySource may swap the decoder until stopping is seen.
             closingThumbnails = std::move(thumbnails);
             if (mpv && events.joinable()) mpv_wakeup(mpv);
@@ -740,6 +747,26 @@ template<class F> auto withPlayer(JNIEnv *env, jlong handle, F action) -> declty
         std::lock_guard<std::mutex> lock(player->operations);
         if (!player->mpv || player->stopping) throw std::runtime_error("Linux native player is disposed.");
         return action(*player);
+    });
+}
+
+// fork:linux - withPlayer for calls that only reach the HUD overlay. Those must not wait on
+// operations: while mpv opens a file its core can block synchronous property calls for a second,
+// and a thread holding operations through one (finishAttach's setters, the event pump) made the
+// EDT's setWindowFocused/setCursorHidden wait with it - a ~1.1 s UI freeze on every playback start
+// (Linux report, 2026-12-07). Same errors as withPlayer; mpv is nulled only after stopping is set.
+template<class F> void withControls(JNIEnv *env, jlong handle, F action) {
+    guarded(env, [&]() {
+        std::shared_ptr<Player> player;
+        {
+            std::lock_guard<std::mutex> lock(playersLock);
+            auto found = players.find(handle);
+            if (found == players.end()) throw std::runtime_error("Linux native player handle is not active.");
+            player = found->second;
+        }
+        std::lock_guard<std::mutex> lock(player->controlsLock);
+        if (player->stopping) throw std::runtime_error("Linux native player is disposed.");
+        if (player->controls) action(*player->controls);
     });
 }
 
@@ -2379,11 +2406,12 @@ JNI_METHOD(void, applySubtitleStyle)(
     });
 }
 
+// fork:linux - the HUD-only calls below use withControls, so the EDT never waits on mpv for them.
 JNI_METHOD(void, updateControls)(JNIEnv *env, jobject, jlong handle, jstring json) {
-    withPlayer(env, handle, [&](Player &p) { if (p.controls) p.controls->updateControls(text(env, json)); });
+    withControls(env, handle, [&](LinuxControlsOverlay &c) { c.updateControls(text(env, json)); });
 }
 JNI_METHOD(void, runJavaScript)(JNIEnv *env, jobject, jlong handle, jstring script) {
-    withPlayer(env, handle, [&](Player &p) { if (p.controls) p.controls->runJavaScript(text(env, script)); });
+    withControls(env, handle, [&](LinuxControlsOverlay &c) { c.runJavaScript(text(env, script)); });
 }
 // Upstream's Windows keep-awake request, called on every desktop while a video plays. Linux keeps
 // the display awake from the same keepScreenAwake flag through LinuxPlaybackInhibition (portal or
@@ -2391,15 +2419,13 @@ JNI_METHOD(void, runJavaScript)(JNIEnv *env, jobject, jlong handle, jstring scri
 JNI_METHOD(jboolean, setWindowsDisplaySleepInhibited)(JNIEnv *, jobject, jboolean) { return JNI_TRUE; }
 // controls.js emits cursorVisibility, which the shared Kotlin controller routes here.
 JNI_METHOD(void, setCursorHidden)(JNIEnv *env, jobject, jlong handle, jboolean hidden) {
-    withPlayer(env, handle, [&](Player &p) { if (p.controls) p.controls->setCursorHidden(hidden); });
+    withControls(env, handle, [&](LinuxControlsOverlay &c) { c.setCursorHidden(hidden); });
 }
 extern "C" JNIEXPORT void JNICALL
 Java_com_nuvio_app_features_player_desktop_LinuxPlayerControlsBridge_setWindowFocused(
     JNIEnv *env, jobject, jlong handle, jboolean focused) {
     linuxBezelSetWindowFocused(focused == JNI_TRUE);
-    withPlayer(env, handle, [&](Player &p) {
-        if (p.controls) p.controls->setWindowFocused(focused == JNI_TRUE);
-    });
+    withControls(env, handle, [&](LinuxControlsOverlay &c) { c.setWindowFocused(focused == JNI_TRUE); });
 }
 // Media session integration is still absent.
 JNI_METHOD(void, setMediaSessionMetadata)(JNIEnv *, jobject, jlong, jstring, jstring, jstring) {}
@@ -2416,7 +2442,7 @@ JNI_METHOD(void, forceVideoRedraw)(JNIEnv *, jobject, jlong) {}
 // 250 ms tick, which left the controls at the old size for that long (the YouTube watch page's corner
 // player going back to its place, a window resize). mpv's X11 VO follows the Canvas by itself.
 JNI_METHOD(void, layoutToHost)(JNIEnv *env, jobject, jlong handle) {
-    withPlayer(env, handle, [&](Player &p) { if (p.controls) p.controls->layoutNow(); });
+    withControls(env, handle, [](LinuxControlsOverlay &c) { c.layoutNow(); });
 }
 
 // Experimental native-Wayland HDR session (Linux only). The session is an ordinary
