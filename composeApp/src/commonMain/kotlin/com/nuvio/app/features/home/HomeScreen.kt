@@ -3129,6 +3129,39 @@ fun HomeScreen(
     /** fork:linux-keyboard-nav - hands Up at the top row to the bar above the page; false when none is drawn. */
     fun homeTvUpEntersTopBar(): Boolean = homeTvUpMovesNowhere() && RootNavFocus.enterTopBar()
 
+    /**
+     * The one Select dispatch for Home, shared by [handleHomeTvKey] (gamepad/remote Select) and the
+     * keyboard Enter funnel below, so both agree on [homeTvSelectTarget]'s precedence: a focused
+     * Continue Watching hero acts on the CW card, not on the catalog hero's pager item. The raw
+     * funnel used to open effectiveHeroItems[itemIndex] on the hero section directly — at launch the
+     * hero section is still the focused one while the hero displays the focused CW card, so Select
+     * opened a stale hero-catalog title (2026-12-08: the user's launch hero showed the newest
+     * continue-watching item and Select opened a golf channel from the hero catalog).
+     *
+     * [sectionIndex]/[itemIndex] are the press-time focus: a hold-to-select release must act on the
+     * item that was focused when the key went down.
+     */
+    fun dispatchHomeTvSelect(sectionIndex: Int, itemIndex: Int) {
+        when (
+            homeTvSelectTarget(
+                resumePromptOpen = resumeHeroPreview != null && onResumePromptAction != null,
+                continueWatchingHeroFocused = tvModeEnabled && continueWatchingHeroFocused.value,
+                heroFocusable = heroFocusable,
+                onHeroSection = sectionIndex == 0,
+            )
+        ) {
+            HomeTvSelectTarget.ResumePrompt -> onResumePromptAction?.invoke()
+            HomeTvSelectTarget.ContinueWatchingHero -> continueWatchingHeroItem.value?.let {
+                (onContinueWatchingPlay ?: onContinueWatchingClick)?.invoke(it)
+            }
+            HomeTvSelectTarget.CatalogHero ->
+                effectiveHeroItems.getOrNull(itemIndex)?.let { posterClickHandler?.invoke(it) }
+            HomeTvSelectTarget.Row -> tvRows.getOrNull(tvRowIndexForSection(sectionIndex))
+                ?.onEnter
+                ?.invoke(itemIndex)
+        }
+    }
+
     fun handleHomeTvKey(key: HomeTvKey): Boolean {
         // Snapshotted before syncImmersiveTvFocusSection() below so navigation keys pick up
         // wherever the row shelf/mouse actually left focus (including mouse-wheel or hover
@@ -3236,24 +3269,7 @@ fun HomeScreen(
             true
         }
         HomeTvKey.Select -> {
-            when (
-                homeTvSelectTarget(
-                    resumePromptOpen = resumeHeroPreview != null && onResumePromptAction != null,
-                    continueWatchingHeroFocused = tvModeEnabled && continueWatchingHeroFocused.value,
-                    heroFocusable = heroFocusable,
-                    onHeroSection = tvFocus.sectionIndex == 0,
-                )
-            ) {
-                HomeTvSelectTarget.ResumePrompt -> onResumePromptAction?.invoke()
-                HomeTvSelectTarget.ContinueWatchingHero -> continueWatchingHeroItem.value?.let {
-                    (onContinueWatchingPlay ?: onContinueWatchingClick)?.invoke(it)
-                }
-                HomeTvSelectTarget.CatalogHero ->
-                    effectiveHeroItems.getOrNull(tvFocus.itemIndex)?.let { posterClickHandler?.invoke(it) }
-                HomeTvSelectTarget.Row -> tvRows.getOrNull(tvRowIndexForSection(tvFocus.sectionIndex))
-                    ?.onEnter
-                    ?.invoke(tvFocus.itemIndex)
-            }
+            dispatchHomeTvSelect(tvFocus.sectionIndex, tvFocus.itemIndex)
             true
         }
         HomeTvKey.ToggleTrailer -> {
@@ -4269,12 +4285,9 @@ fun HomeScreen(
                                 return@onPreviewKeyEvent homeSelectHold.handle(
                                     event = event,
                                     onSelect = {
-                                        if (heroSelected) {
-                                            effectiveHeroItems.getOrNull(itemIndex)
-                                                ?.let { posterClickHandler?.invoke(it) }
-                                        } else {
-                                            row?.onEnter?.invoke(itemIndex)
-                                        }
+                                        // The shared dispatch, so the focused CW hero wins over the
+                                        // catalog hero here exactly as in handleHomeTvKey.
+                                        dispatchHomeTvSelect(sectionIndex, itemIndex)
                                     },
                                     // The hero has no card of its own to open actions beside,
                                     // so select there stays a plain press.

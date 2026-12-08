@@ -27,6 +27,13 @@ class HomeTvSelectTargetTest {
             HomeTvSelectTarget.ContinueWatchingHero,
             target(continueWatchingHeroFocused = true, heroFocusable = false, onHeroSection = false),
         )
+        // 2026-12-08: at launch the hero section is still the focused section while the hero shows
+        // the focused CW card (the keyboard Enter funnel used to open the catalog hero's pager item
+        // there — a stale hero-catalog title — instead of the displayed card).
+        assertEquals(
+            HomeTvSelectTarget.ContinueWatchingHero,
+            target(continueWatchingHeroFocused = true, heroFocusable = true, onHeroSection = true),
+        )
     }
 
     @Test
