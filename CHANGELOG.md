@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.51.1 - 2026-12-08
+
+- **Select On The Launch Hero Opens The Displayed Title** - pressing Select on the focused Continue Watching card right after launch opened the details of a stale hero-catalog item (the card the hero pager sat on) instead of the displayed title. Both Select funnels - the keyboard Enter hold-to-select and the gamepad/remote Select - now share one dispatch, so the focused Continue Watching hero always wins.
+- **Language Labels Render Faster** - from upstream (PR #176): the language label lookup no longer recomputes on every recomposition.
+- **Hero Trailer HUD No Longer Stalls Playback** - from upstream (PR #177): HUD-only mpv JNI calls no longer take the mpv operations lock, so touching the trailer controls cannot block playback operations.
+
 ## 1.51.0 - 2026-12-06
 
 - **Hover Card Trailers, Cropped Hero Trailers, Live TV, Debrid And Image Cache Fixes** - from upstream (Umbra, Dec 7): hero trailers on Home and Details wait for Auto Crop and appear already cropped (in the Linux player too, see below); Live TV finds matches by channel name, lists an add-on channel's streams in the Sources panel, retries slow add-on servers, says "Looking up the fixtures…" and "Reading the guide…" while loading, loads Fixtures much faster and reads triage countries after an add-on's list name; a debrid key reset on the provider's site shows as **Key rejected** instead of Connected, and disconnecting the last key no longer turns link resolving off for good; the image cache stops losing posters, logos and GIFs on restart and lists the ones it had lost track of again; more leagues in Live Scores and Fixtures; Library history and media-server rows scroll on.
