@@ -393,7 +393,7 @@ private val WhitespaceRun = Regex("\\s+")
 // Sorted once, longest name first (a stable sort, so the same order the per-call sort gave).
 // languageLabelForCode normalizes every addon subtitle's language on each player recomposition, and
 // re-sorting this table per call made that a 600-690 ms UI-thread stall about once a second during
-// playback with a long addon subtitle list (Linux report, 2026-12-07).
+// playback with a long addon subtitle list (user report, 2026-12-07).
 private val LanguageNameAliasesLongestFirst = LanguageNameAliases.entries.sortedByDescending { it.key.length }
 
 fun normalizeLanguageCode(language: String?): String? {

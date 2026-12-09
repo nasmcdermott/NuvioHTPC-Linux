@@ -1,11 +1,13 @@
 // The memory overlay's process figures on Linux (memory_breakdown.h), as the Windows bridge's
-// processMemoryBreakdown, processPrivateWorkingSet and loadedModuleNames give them there.
+// processMemoryBreakdown, processPrivateWorkingSet and loadedModuleNames give them there, and the
+// I/O log's processIoBytes and networkAdapterBytes.
 #include "memory_breakdown.h"
 #include <dirent.h>
 #include <dlfcn.h>
 #include <jni.h>
 #include <unistd.h>
 #include <climits>
+#include <cstdlib>
 #include <fstream>
 #include <mutex>
 #include <set>
@@ -142,6 +144,45 @@ extern "C" JNIEXPORT jlong JNICALL
 Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_processPrivateWorkingSet(JNIEnv *, jobject, jlong pid) {
     if (pid <= 0) return -1;
     return linux_memory::privateResident(readFile("/proc/" + std::to_string(pid) + "/smaps_rollup"));
+}
+
+// Bytes a process has moved since it started, as the Windows bridge's processIoBytes gives them
+// (DesktopIoLog.kt's once-a-minute line): out[0] read from storage, out[1] written to storage,
+// out[2] every byte through read and write calls, sockets included (see LinuxProcessIo). [pid] <= 0
+// means this process. Another process's file needs ptrace-read access, which Nuvio has over its
+// own children; for anything else it is false.
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_processIoBytes(JNIEnv *env, jobject, jlong pid, jlongArray out) {
+    if (!out || env->GetArrayLength(out) < 3) return JNI_FALSE;
+    const std::string path = pid <= 0 ? std::string("/proc/self/io") : "/proc/" + std::to_string(pid) + "/io";
+    linux_memory::LinuxProcessIo io;
+    if (!linux_memory::processIo(readFile(path), io)) return JNI_FALSE;
+    const jlong values[3] = {io.read, io.written, io.other};
+    env->SetLongArrayRegion(out, 0, 3, values);
+    return JNI_TRUE;
+}
+
+// The PC's network bytes since boot over its hardware adapters that are up, from /sys/class/net:
+// out[0] received, out[1] sent. The Flatpak shares the host's network, so it sees the same adapters.
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_networkAdapterBytes(JNIEnv *env, jobject, jlongArray out) {
+    if (!out || env->GetArrayLength(out) < 2) return JNI_FALSE;
+    DIR *interfaces = opendir("/sys/class/net");
+    if (!interfaces) return JNI_FALSE;
+    unsigned long long received = 0;
+    unsigned long long sent = 0;
+    while (dirent *entry = readdir(interfaces)) {
+        if (entry->d_name[0] == '.') continue;
+        const std::string base = std::string("/sys/class/net/") + entry->d_name;
+        const bool hasDevice = access((base + "/device").c_str(), F_OK) == 0;
+        if (!linux_memory::countsAsNetworkAdapter(entry->d_name, hasDevice, readFile(base + "/operstate"))) continue;
+        received += std::strtoull(readFile(base + "/statistics/rx_bytes").c_str(), nullptr, 10);
+        sent += std::strtoull(readFile(base + "/statistics/tx_bytes").c_str(), nullptr, 10);
+    }
+    closedir(interfaces);
+    const jlong values[2] = {static_cast<jlong>(received), static_cast<jlong>(sent)};
+    env->SetLongArrayRegion(out, 0, 2, values);
+    return JNI_TRUE;
 }
 
 // File names of the shared libraries mapped in this process, each also without its version, ';'-separated.

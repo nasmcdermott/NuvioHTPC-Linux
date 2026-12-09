@@ -1,5 +1,6 @@
 // The memory overlay's /proc parsing (memory_breakdown.h) against fixed smaps, smaps_rollup and
-// DRM fdinfo text. Pure strings: no process, window or device is touched.
+// DRM fdinfo text, and the I/O log's /proc/<pid>/io and network adapter rules. Pure strings: no
+// process, window or device is touched.
 #include "memory_breakdown.h"
 #include <iostream>
 #include <stdexcept>
@@ -103,6 +104,33 @@ void testDrm() {
     require(!linux_memory::drmClient("pos:\t0\nflags:\t0100002\n", none), "not a DRM fd");
 }
 
+void testProcessIo() {
+    linux_memory::LinuxProcessIo io;
+    require(linux_memory::processIo(
+        "rchar: 5000\nwchar: 700\nsyscr: 12\nsyscw: 3\nread_bytes: 4096\nwrite_bytes: 512\n"
+        "cancelled_write_bytes: 0\n", io), "a full /proc/<pid>/io");
+    require(io.read == 4096 && io.written == 512, "storage bytes");
+    require(io.other == 5700, "other is every byte through read and write calls");
+
+    linux_memory::LinuxProcessIo noStorage;
+    require(linux_memory::processIo("rchar: 10\nwchar: 20\n", noStorage), "no storage fields");
+    require(noStorage.read == 0 && noStorage.written == 0 && noStorage.other == 30, "storage defaults to 0");
+
+    linux_memory::LinuxProcessIo empty;
+    require(!linux_memory::processIo("", empty), "unreadable file");
+    require(!linux_memory::processIo("read_bytes: 1\n", empty), "no rchar or wchar");
+    require(!linux_memory::processIo("rcharx: 1\nwchar: 2\n", empty), "keys must match whole");
+}
+
+void testNetworkAdapters() {
+    require(linux_memory::countsAsNetworkAdapter("enp3s0", true, "up\n"), "wired adapter up");
+    require(linux_memory::countsAsNetworkAdapter("wlp2s0", true, "up"), "wireless adapter up");
+    require(!linux_memory::countsAsNetworkAdapter("enp3s0", true, "down\n"), "adapter down");
+    require(!linux_memory::countsAsNetworkAdapter("lo", true, "unknown\n"), "loopback");
+    require(!linux_memory::countsAsNetworkAdapter("docker0", false, "up\n"), "virtual bridge");
+    require(!linux_memory::countsAsNetworkAdapter("wg0", false, "unknown\n"), "WireGuard tunnel");
+}
+
 } // namespace
 
 int main() {
@@ -111,6 +139,8 @@ int main() {
         testRollup();
         testNames();
         testDrm();
+        testProcessIo();
+        testNetworkAdapters();
     } catch (const std::exception &error) {
         std::cerr << "memory_breakdown_test FAILED: " << error.what() << '\n';
         return 1;

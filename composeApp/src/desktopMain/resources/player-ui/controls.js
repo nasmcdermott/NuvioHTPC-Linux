@@ -68,6 +68,36 @@ const root = document.getElementById("playerRoot");
 // which the DEB runs on there), so the vendor in between is allowed.
 const linuxHost = /\(X11;[^)]*\bLinux\b/.test(navigator.userAgent);
 root.classList.toggle("linux-host", linuxHost);
+// fork:linux - text writes that change nothing are skipped. renderChrome runs on every state push
+// (four times a second) and assigns every label's textContent again, mostly with the same string.
+// WebKitGTK, which paints the Linux HUD in software, then lays out and repaints each of them, and
+// under the pause screen's full-window layers that kept the web process at ~45% of a core while
+// paused on a user's laptop (2026-12-09). A write is skipped only when the node already holds
+// exactly that text (one text child, or none for ""), so no element or listener is ever kept that
+// the real write would have removed; every other write goes through untouched.
+if (linuxHost && typeof Node === "function") {
+  const nativeTextContent = Object.getOwnPropertyDescriptor(Node.prototype, "textContent");
+  if (nativeTextContent && nativeTextContent.get && nativeTextContent.set) {
+    Object.defineProperty(Node.prototype, "textContent", {
+      configurable: true,
+      enumerable: nativeTextContent.enumerable,
+      get: nativeTextContent.get,
+      set(value) {
+        const text = value == null ? "" : String(value);
+        let unchanged = false;
+        if (this.nodeType === Node.ELEMENT_NODE || this.nodeType === Node.DOCUMENT_FRAGMENT_NODE) {
+          const children = this.childNodes;
+          unchanged = children.length === 0
+            ? text === ""
+            : children.length === 1 && children[0].nodeType === Node.TEXT_NODE && children[0].data === text;
+        } else if (this.nodeType === Node.TEXT_NODE || this.nodeType === Node.COMMENT_NODE) {
+          unchanged = this.data === text;
+        }
+        if (!unchanged) nativeTextContent.set.call(this, value);
+      },
+    });
+  }
+}
 // fork:youtube-mini-player - the YouTube corner player wears PiP's controls (play, seek, move and
 // resize; see the pip-ui class). Its exit button goes back up to the video and its X closes it; any
 // other click on the picture does nothing, as in PiP, so a drag never also starts something.

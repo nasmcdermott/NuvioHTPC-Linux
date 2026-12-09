@@ -53,6 +53,54 @@ inline bool isSharedObject(std::string_view path) {
     return so != std::string_view::npos && (so + 3 == name.size() || name[so + 3] == '.');
 }
 
+// What a process has moved since it started, from /proc/<pid>/io, for the once-a-minute I/O line
+// (DesktopIoLog.kt) that the Windows bridge feeds from GetProcessIoCounters. [read] and [written]
+// are what went to and from storage (read_bytes, write_bytes). [other] is every byte through read
+// and write calls (rchar + wchar): sockets and pipes included, so network traffic shows there, as
+// it lands in Windows' "other" counter. It also counts file reads served from the page cache.
+struct LinuxProcessIo {
+    int64_t read = 0;
+    int64_t written = 0;
+    int64_t other = 0;
+};
+
+// "rchar: 1234" -> 1234; -1 when [line] is not [key].
+inline int64_t ioField(std::string_view line, std::string_view key) {
+    if (line.size() <= key.size() || line.substr(0, key.size()) != key || line[key.size()] != ':') return -1;
+    const std::string rest(line.substr(key.size() + 1));
+    char *end = nullptr;
+    const long long value = std::strtoll(rest.c_str(), &end, 10);
+    if (end == rest.c_str() || value < 0) return -1;
+    return static_cast<int64_t>(value);
+}
+
+// False when [procIo] has no rchar and wchar (an unreadable or empty file).
+inline bool processIo(const std::string &procIo, LinuxProcessIo &io) {
+    int64_t rchar = -1, wchar = -1, readBytes = -1, writeBytes = -1;
+    std::istringstream in(procIo);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (int64_t value = ioField(line, "rchar"); value >= 0) rchar = value;
+        else if (int64_t value = ioField(line, "wchar"); value >= 0) wchar = value;
+        else if (int64_t value = ioField(line, "read_bytes"); value >= 0) readBytes = value;
+        else if (int64_t value = ioField(line, "write_bytes"); value >= 0) writeBytes = value;
+    }
+    if (rchar < 0 || wchar < 0) return false;
+    io.read = readBytes < 0 ? 0 : readBytes;
+    io.written = writeBytes < 0 ? 0 : writeBytes;
+    io.other = rchar + wchar;
+    return true;
+}
+
+// Whether a /sys/class/net interface counts towards the PC's network bytes, as the Windows bridge
+// counts hardware adapters that are up: [hasDevice] is whether it has a "device" link, which
+// bridges, veth, tun, docker and WireGuard interfaces lack; loopback is not the network.
+inline bool countsAsNetworkAdapter(std::string_view name, bool hasDevice, std::string_view operstate) {
+    if (name == "lo" || !hasDevice) return false;
+    while (!operstate.empty() && (operstate.back() == '\n' || operstate.back() == ' ')) operstate.remove_suffix(1);
+    return operstate == "up";
+}
+
 inline bool isDriverMapping(std::string_view path) {
     return path.substr(0, 9) == "/dev/dri/" || path.substr(0, 11) == "/dev/nvidia";
 }

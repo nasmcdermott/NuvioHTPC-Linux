@@ -2172,6 +2172,22 @@ button svg * {
   }
 }
 
+/* These layers hide by fading to opacity 0 and stay in the page, so their endless animations kept
+   running behind the video. WebKitGTK draws the Linux controls in software, and the two spinners
+   alone kept it repainting every frame (2026-12-08: about half a core plus Xwayland, even paused).
+   Each animation runs only while its layer is shown; the fade-out freezes it in place. */
+.center-status:not(.visible) .center-spinner,
+.opening-overlay:not(.visible) .opening-spinner,
+.opening-overlay:not(.visible) .opening-logo,
+.opening-overlay:not(.visible) .opening-title,
+.opening-overlay:not(.visible) .opening-artwork,
+.opening-overlay:not(.visible)::before,
+.next-episode-card:not(.visible) .next-episode-progress-fill,
+.next-episode-card:not(.visible) .next-episode-thumb::before,
+.skip-submit-toast:not(.visible) .skip-submit-toast-title::before {
+  animation-play-state: paused !important;
+}
+
 .side-control,
 .play-control {
   display: grid;
