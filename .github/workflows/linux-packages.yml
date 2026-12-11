@@ -135,7 +135,28 @@ jobs:
         shell: bash
         run: |
           unset DISPLAY WAYLAND_DISPLAY NUVIO_RUN_LIVE_DISPLAY_TESTS
-          tools/linux/media-runtime/build.sh --jobs 2
+          # snapshot.ubuntu.com fails intermittently (502/503) while building the media
+          # builder image. build.sh keeps verified downloads and cached image layers, so
+          # a retry repeats only what failed. Any other failure stops at once.
+          # apt inside the builder also retries each failed request with backoff. The
+          # config is bind-mounted only while RUN steps execute (podman build --volume),
+          # so the recipe, the builder seed and the installed packages stay the same.
+          shim="$RUNNER_TEMP/podman-apt-retries"
+          mkdir -p "$shim"
+          printf '%s\n' 'Acquire::Retries "10";' 'Acquire::Retries::Delay::Maximum "120";' > "$shim/90nuvio-retries"
+          real=$(command -v podman)
+          printf '#!/bin/bash\nif [[ $1 == build ]]; then shift; exec %q build --volume %q "$@"; fi\nexec %q "$@"\n' \
+            "$real" "$shim/90nuvio-retries:/etc/apt/apt.conf.d/90nuvio-retries:ro" "$real" > "$shim/podman"
+          chmod +x "$shim/podman"
+          export PATH="$shim:$PATH"
+          set -o pipefail
+          for delay in 60 180 300 600 900 0; do
+            tools/linux/media-runtime/build.sh --jobs 2 2>&1 | tee "$RUNNER_TEMP/media-build.log" && exit 0
+            grep -qE 'Failed to fetch https://snapshot\.ubuntu\.com/' "$RUNNER_TEMP/media-build.log" || exit 1
+            (( delay )) || exit 1
+            echo "::warning::Ubuntu snapshot unavailable; retrying the media build in ${delay}s"
+            sleep "$delay"
+          done
       - name: Build canonical Compose image, DEB and RPM
         id: native
         continue-on-error: true # Preserve independent Flatpak evidence on a format failure.

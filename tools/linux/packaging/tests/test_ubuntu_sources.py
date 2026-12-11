@@ -135,11 +135,12 @@ class UbuntuSourceTest(unittest.TestCase):
         def failure(code):
             return source.urllib.error.HTTPError(spec['url'], code, 'fixture', {}, None)
         stream = io.BytesIO(self.dsc); stream.url = spec['url']
+        # Snapshot 503, Launchpad times out, wait once, snapshot answers.
         with patch.object(source.urllib.request, 'urlopen', side_effect=[failure(503), TimeoutError(), stream]) as fetch, \
                 patch.object(source.time, 'sleep') as sleep:
             self.assertEqual(source.retain(lock, self.root)['verified_inputs'], 2)
         self.assertEqual(fetch.call_count, 3)
-        self.assertEqual([c.args[0] for c in sleep.call_args_list], list(source.RETRY_DELAYS[:2]))
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], list(source.RETRY_DELAYS[:1]))
         (self.root / spec['sha256']).unlink()
         with patch.object(source.urllib.request, 'urlopen', side_effect=failure(404)) as fetch, \
                 patch.object(source.time, 'sleep') as sleep:
@@ -147,9 +148,39 @@ class UbuntuSourceTest(unittest.TestCase):
         self.assertEqual((fetch.call_count, sleep.call_count), (1, 0))
         with patch.object(source.urllib.request, 'urlopen', side_effect=failure(500)) as fetch, \
                 patch.object(source.time, 'sleep'):
-            with self.assertRaises(source.urllib.error.HTTPError): source.retain(lock, self.root)
-        self.assertEqual(fetch.call_count, len(source.RETRY_DELAYS) + 1)
+            with self.assertRaises(source.urllib.error.HTTPError) as raised: source.retain(lock, self.root)
+        self.assertEqual(fetch.call_count, 2 * (len(source.RETRY_DELAYS) + 1))
+        self.assertEqual(raised.exception.filename, spec['url'], 'the snapshot error is the one reported')
         self.assertFalse((self.root / (spec['sha256'] + '.partial')).exists())
+
+    def test_launchpad_serves_the_same_signed_bytes_while_snapshot_is_down(self):
+        lock = self.lock()
+        (self.root / digest(b'source')).write_bytes(b'source')
+        spec = lock['source_packages'][0]['inputs'][0]
+        mirror = source.launchpad_url('fixture', '1:2-3', 'fixture.dsc')
+        self.assertEqual(mirror, 'https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/fixture/1:2-3/fixture.dsc')
+        def failure(code, url):
+            return source.urllib.error.HTTPError(url, code, 'fixture', {}, None)
+        def served(data):
+            stream = io.BytesIO(data); stream.url = 'https://launchpadlibrarian.net/1/fixture.dsc'; return stream
+        with patch.object(source.urllib.request, 'urlopen', side_effect=[failure(503, spec['url']), served(self.dsc)]) as fetch, \
+                patch.object(source.time, 'sleep') as sleep:
+            self.assertEqual(source.retain(lock, self.root)['verified_inputs'], 2)
+        self.assertEqual([c.args[0] for c in fetch.call_args_list], [spec['url'], mirror])
+        self.assertEqual(sleep.call_count, 0)
+        (self.root / spec['sha256']).unlink()
+        # A Launchpad 404 does not end the attempts; the snapshot is tried again.
+        stream = io.BytesIO(self.dsc); stream.url = spec['url']
+        with patch.object(source.urllib.request, 'urlopen',
+                          side_effect=[failure(502, spec['url']), failure(404, mirror), stream]), \
+                patch.object(source.time, 'sleep'):
+            self.assertEqual(source.retain(lock, self.root)['verified_inputs'], 2)
+        (self.root / spec['sha256']).unlink()
+        # Bytes that differ from the signed size or hash fail the release, from either place.
+        with patch.object(source.urllib.request, 'urlopen', side_effect=[failure(503, spec['url']), served(b'other')]), \
+                patch.object(source.time, 'sleep'):
+            with self.assertRaisesRegex(ValueError, 'tampered'): source.retain(lock, self.root)
+        self.assertFalse((self.root / spec['sha256']).exists())
 
     def test_publish_does_not_overwrite_concurrently_created_final_input(self):
         lock = self.lock()

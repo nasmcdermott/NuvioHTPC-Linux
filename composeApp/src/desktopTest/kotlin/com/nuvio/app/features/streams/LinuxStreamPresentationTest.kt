@@ -50,6 +50,9 @@ internal object LinuxStreamPresentationProbe {
         context: StreamScoreContext = StreamScoreContext.MOVIE): List<StreamItem> =
         DebridStreamPresentation.apply(listOf(AddonStreamGroup("Fixture", "addon:fixture", streams)),
             settings, StreamScoring(StreamScoreRepository.profile, context)).single().streams
+            // The formatter now keeps each debrid row's own text beside it (upstream 053ee61e6) so it can
+            // format it again; the order and the filters are what these cases check.
+            .map { it.copy(unformattedText = null) }
 
     @JvmStatic fun main(args: Array<String>) {
         val scenario = args[1]

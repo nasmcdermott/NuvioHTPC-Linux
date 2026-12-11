@@ -18,9 +18,15 @@ import shutil
 import subprocess
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 SNAPSHOT = 'https://snapshot.ubuntu.com/ubuntu/20261001T000000Z/'
+# Launchpad keeps every source file ever published to the primary archive,
+# including versions the snapshot pins but the archive has since superseded.
+# It is only a second place to fetch the same bytes from: verify_file still
+# checks the signed size and SHA256 before anything is kept.
+LAUNCHPAD = 'https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/'
 SIGNER = 'F6ECB3762474EDA9D21B7022871920D1991BC93C'
 SUITES = ('jammy', 'jammy-updates', 'jammy-security')
 SECTIONS = ('main', 'universe')
@@ -33,6 +39,10 @@ def transient(error):
     if isinstance(error, urllib.error.HTTPError):
         return error.code >= 500 or error.code == 429
     return isinstance(error, (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError))
+
+
+def launchpad_url(package, version, filename):
+    return LAUNCHPAD + '/'.join(urllib.parse.quote(part, safe='+~:') for part in (package, version, filename))
 
 
 
@@ -242,7 +252,7 @@ def safe_output_directory(output):
 
 def retain(lock, output, offline=False):
     safe_output_directory(output)
-    unique = {}
+    unique, fallback = {}, {}
     for row in lock['source_packages']:
         for spec in row['inputs']:
             safe_path(spec['filename'])
@@ -255,25 +265,38 @@ def retain(lock, output, offline=False):
             if spec['sha256'] in unique and unique[spec['sha256']]['size'] != spec['size']:
                 raise ValueError('Conflicting source size')
             unique[spec['sha256']] = spec
+            fallback.setdefault(spec['sha256'], launchpad_url(row['package'], row['version'], spec['filename']))
     def get(spec):
         path = output / spec['sha256']
         if path.exists() or path.is_symlink() or offline:
             verify_file(path, spec)
             return
-        for delay in RETRY_DELAYS:
+        # The snapshot service has had outages of hours. After each transient
+        # snapshot failure, try Launchpad once before waiting. A snapshot 4xx
+        # still fails at once (a wrong pin), and a Launchpad file that differs
+        # from the signed size or SHA256 still fails the release.
+        for delay in (*RETRY_DELAYS, None):
             try:
-                return fetch(spec, path)
+                return fetch(spec, path, spec['url'])
             except Exception as error:
                 if not transient(error):
                     raise
-                print(f"{spec['filename']}: {error}; retrying in {delay}s", flush=True)
-                time.sleep(delay)
-        fetch(spec, path)
-    def fetch(spec, path):
+                failure = error
+            try:
+                return fetch(spec, path, fallback[spec['sha256']])
+            except Exception as error:
+                if not isinstance(error, urllib.error.HTTPError) and not transient(error):
+                    raise
+                print(f"{spec['filename']}: snapshot {failure}; Launchpad {error}", flush=True)
+            if delay is None:
+                raise failure
+            print(f"{spec['filename']}: retrying in {delay}s", flush=True)
+            time.sleep(delay)
+    def fetch(spec, path, url):
         partial = output / (spec['sha256'] + '.partial')
         created = False
         try:
-            with urllib.request.urlopen(spec['url'], timeout=90) as src, partial.open('xb') as dst:
+            with urllib.request.urlopen(url, timeout=90) as src, partial.open('xb') as dst:
                 created = True
                 if not src.url.startswith('https://'):
                     raise ValueError('Insecure source redirect')
