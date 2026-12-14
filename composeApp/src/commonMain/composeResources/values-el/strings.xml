@@ -4685,6 +4685,7 @@
   <string name="player_hud_submit_intro">Υποβολή εισαγωγής</string>
   <string name="player_hud_watch_party">Watch party</string>
   <string name="player_hud_picture_in_picture">Εικόνα σε εικόνα</string>
+  <string name="player_hud_loop">Επανάληψη</string>
   <string name="player_hud_more_controls">Περισσότεροι έλεγχοι</string>
   <string name="player_hud_fullscreen">Πλήρης οθόνη</string>
   <string name="player_hud_locked_player_controls">Οι έλεγχοι αναπαραγωγής είναι κλειδωμένοι</string>

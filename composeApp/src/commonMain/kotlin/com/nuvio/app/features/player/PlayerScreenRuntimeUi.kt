@@ -576,6 +576,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi() {
             desktopAnimeSvpEnabled = playerSettingsUiState.desktopAnimeSvpEnabled,
             rtxVsrEnabled = playerSettingsUiState.effectiveRtxVsrEnabled,
             rtxTrueHdrEnabled = playerSettingsUiState.effectiveRtxTrueHdrEnabled,
+            loopEnabled = playerSettingsUiState.playerLoopSessionEnabled,
         ),
         hud = PlayerHudSettings(
             playbackInfoPanelEnabled = playerSettingsUiState.desktopPlaybackInfoPanelEnabled,
@@ -1768,7 +1769,7 @@ private fun PlayerScreenRuntime.handlePlayerControlsEvent(type: String, value: D
         }
         "subtitleBottomOffsetDelta" -> {
             updateSubtitleStyle(
-                liveSubtitleStyle.copy(bottomOffset = (liveSubtitleStyle.bottomOffset + value.toInt()).coerceIn(0, 200)),
+                liveSubtitleStyle.copy(bottomOffset = (liveSubtitleStyle.bottomOffset + value.toInt()).coerceIn(SUBTITLE_BOTTOM_OFFSET_MIN, SUBTITLE_BOTTOM_OFFSET_MAX)),
             )
         }
         "subtitleTextColor" -> {

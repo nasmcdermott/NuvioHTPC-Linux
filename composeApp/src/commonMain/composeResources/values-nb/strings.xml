@@ -4685,6 +4685,7 @@
   <string name="player_hud_submit_intro">Send inn intro</string>
   <string name="player_hud_watch_party">Se sammen</string>
   <string name="player_hud_picture_in_picture">Bilde-i-bilde</string>
+  <string name="player_hud_loop">Gjenta</string>
   <string name="player_hud_more_controls">Flere kontroller</string>
   <string name="player_hud_fullscreen">Fullskjerm</string>
   <string name="player_hud_locked_player_controls">Låste avspillerkontroller</string>

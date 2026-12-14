@@ -4695,6 +4695,7 @@
   <string name="player_hud_submit_intro">Prześlij intro</string>
   <string name="player_hud_watch_party">Wspólne oglądanie</string>
   <string name="player_hud_picture_in_picture">Obraz w obrazie</string>
+  <string name="player_hud_loop">Zapętl</string>
   <string name="player_hud_more_controls">Więcej opcji sterowania</string>
   <string name="player_hud_fullscreen">Pełny ekran</string>
   <string name="player_hud_locked_player_controls">Sterowanie odtwarzaczem zablokowane</string>

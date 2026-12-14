@@ -4682,6 +4682,7 @@
   <string name="player_hud_submit_intro">Kirim intro</string>
   <string name="player_hud_watch_party">Nonton bareng</string>
   <string name="player_hud_picture_in_picture">Picture in picture</string>
+  <string name="player_hud_loop">Ulangi</string>
   <string name="player_hud_more_controls">Kontrol lainnya</string>
   <string name="player_hud_fullscreen">Layar penuh</string>
   <string name="player_hud_locked_player_controls">Kontrol pemutar terkunci</string>

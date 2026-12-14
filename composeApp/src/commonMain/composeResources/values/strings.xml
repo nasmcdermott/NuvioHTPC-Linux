@@ -4928,6 +4928,7 @@
     <string name="player_hud_submit_intro">Submit intro</string>
     <string name="player_hud_watch_party">Watch party</string>
     <string name="player_hud_picture_in_picture">Picture in picture</string>
+    <string name="player_hud_loop">Loop</string>
     <string name="player_hud_more_controls">More controls</string>
     <string name="player_hud_fullscreen">Fullscreen</string>
     <string name="player_hud_locked_player_controls">Locked player controls</string>

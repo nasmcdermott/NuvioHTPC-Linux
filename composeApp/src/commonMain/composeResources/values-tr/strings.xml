@@ -4684,6 +4684,7 @@
   <string name="player_hud_submit_intro">Intro gönder</string>
   <string name="player_hud_watch_party">Birlikte izle</string>
   <string name="player_hud_picture_in_picture">Pencere içinde pencere</string>
+  <string name="player_hud_loop">Döngü</string>
   <string name="player_hud_more_controls">Diğer kontroller</string>
   <string name="player_hud_fullscreen">Tam ekran</string>
   <string name="player_hud_locked_player_controls">Oynatıcı kontrolleri kilitli</string>

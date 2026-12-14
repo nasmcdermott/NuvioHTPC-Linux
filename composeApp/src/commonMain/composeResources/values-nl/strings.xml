@@ -4809,6 +4809,7 @@
     <string name="player_hud_submit_intro">Intro insturen</string>
     <string name="player_hud_watch_party">Kijkfeest</string>
     <string name="player_hud_picture_in_picture">Beeld-in-beeld</string>
+    <string name="player_hud_loop">Herhalen</string>
     <string name="player_hud_more_controls">Meer bediening</string>
     <string name="player_hud_fullscreen">Volledig scherm</string>
     <string name="player_hud_locked_player_controls">Spelerbediening vergrendeld</string>

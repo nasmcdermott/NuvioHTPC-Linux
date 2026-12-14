@@ -2107,7 +2107,9 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
             // time the credits are. That is incompatible with "Apply To Next Episode": there is no
             // search to run ahead, and firing here would pop the source list over the last minute
             // of the episode. Let the end-of-file path open it instead.
+            // Loop holds the episode: mpv repeats it, so nothing should advance past it.
             val willTrigger = playerSettingsUiState.streamAutoPlayNextEpisodeEnabled &&
+                !playerSettingsUiState.playerLoopSessionEnabled &&
                 !shouldOpenManualNextEpisodeSelection(
                     sourceAffinity = sourceAffinity,
                 ) &&

@@ -4823,6 +4823,7 @@
     <string name="player_hud_submit_intro">Отправить заставку</string>
     <string name="player_hud_watch_party">Совместный просмотр</string>
     <string name="player_hud_picture_in_picture">Картинка в картинке</string>
+    <string name="player_hud_loop">Повтор</string>
     <string name="player_hud_more_controls">Дополнительные элементы управления</string>
     <string name="player_hud_fullscreen">Во весь экран</string>
     <string name="player_hud_locked_player_controls">Управление плеером заблокировано</string>

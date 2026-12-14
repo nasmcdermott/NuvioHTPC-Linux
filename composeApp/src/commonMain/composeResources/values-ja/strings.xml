@@ -4803,6 +4803,7 @@
     <string name="player_hud_submit_intro">イントロを送信</string>
     <string name="player_hud_watch_party">ウォッチパーティー</string>
     <string name="player_hud_picture_in_picture">ピクチャーインピクチャー</string>
+    <string name="player_hud_loop">ループ</string>
     <string name="player_hud_more_controls">その他の操作</string>
     <string name="player_hud_fullscreen">全画面</string>
     <string name="player_hud_locked_player_controls">プレーヤーの操作をロック中</string>

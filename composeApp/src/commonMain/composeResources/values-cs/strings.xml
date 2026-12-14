@@ -4695,6 +4695,7 @@
   <string name="player_hud_submit_intro">Odeslat intro</string>
   <string name="player_hud_watch_party">Společné sledování</string>
   <string name="player_hud_picture_in_picture">Obraz v obraze</string>
+  <string name="player_hud_loop">Opakovat</string>
   <string name="player_hud_more_controls">Další ovládací prvky</string>
   <string name="player_hud_fullscreen">Celá obrazovka</string>
   <string name="player_hud_locked_player_controls">Ovládání přehrávače je zamčeno</string>

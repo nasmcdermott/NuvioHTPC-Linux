@@ -4809,6 +4809,7 @@
     <string name="player_hud_submit_intro">Enviar abertura</string>
     <string name="player_hud_watch_party">Watch party</string>
     <string name="player_hud_picture_in_picture">Picture in picture</string>
+    <string name="player_hud_loop">Repetir</string>
     <string name="player_hud_more_controls">Mais controles</string>
     <string name="player_hud_fullscreen">Tela cheia</string>
     <string name="player_hud_locked_player_controls">Controles do player bloqueados</string>

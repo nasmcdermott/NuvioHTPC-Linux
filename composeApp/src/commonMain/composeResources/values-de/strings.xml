@@ -4685,6 +4685,7 @@
     <string name="player_hud_submit_intro">Intro senden</string>
     <string name="player_hud_watch_party">Watch Party</string>
     <string name="player_hud_picture_in_picture">Bild-in-Bild</string>
+    <string name="player_hud_loop">Wiederholen</string>
     <string name="player_hud_more_controls">Weitere Steuerelemente</string>
     <string name="player_hud_fullscreen">Vollbild</string>
     <string name="player_hud_locked_player_controls">Player-Steuerung gesperrt</string>

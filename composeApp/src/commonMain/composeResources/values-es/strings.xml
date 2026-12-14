@@ -4689,6 +4689,7 @@
     <string name="player_hud_submit_intro">Enviar intro</string>
     <string name="player_hud_watch_party">Watch party</string>
     <string name="player_hud_picture_in_picture">Imagen en imagen</string>
+    <string name="player_hud_loop">Repetir</string>
     <string name="player_hud_more_controls">Más controles</string>
     <string name="player_hud_fullscreen">Pantalla completa</string>
     <string name="player_hud_locked_player_controls">Controles del reproductor bloqueados</string>

@@ -4803,6 +4803,7 @@
     <string name="player_hud_submit_intro">提交片头</string>
     <string name="player_hud_watch_party">一起看</string>
     <string name="player_hud_picture_in_picture">画中画</string>
+    <string name="player_hud_loop">循环播放</string>
     <string name="player_hud_more_controls">更多控件</string>
     <string name="player_hud_fullscreen">全屏</string>
     <string name="player_hud_locked_player_controls">播放器控件已锁定</string>

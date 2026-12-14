@@ -4685,6 +4685,7 @@
   <string name="player_hud_submit_intro">Submeter intro</string>
   <string name="player_hud_watch_party">Sessão de visualização em grupo</string>
   <string name="player_hud_picture_in_picture">Imagem em imagem</string>
+  <string name="player_hud_loop">Repetir</string>
   <string name="player_hud_more_controls">Mais controlos</string>
   <string name="player_hud_fullscreen">Ecrã inteiro</string>
   <string name="player_hud_locked_player_controls">Controlos do leitor bloqueados</string>
