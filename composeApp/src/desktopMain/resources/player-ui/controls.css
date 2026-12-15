@@ -8290,6 +8290,19 @@ svg {
   outline-offset: 3px;
 }
 .player.linux-host #seek.chrome-nav-focus { border-radius: var(--hud-bar-radius); }
+/* The Compose surfaces zoom a focused control to 1.08 (the profiles grid's focusScale); the HUD's
+ * icons match when D-pad focused, same treatment as the mouse-hover glow one octave lower. */
+.player.linux-host :is(.header-button, .locked-button, .side-control, .play-control, .action).chrome-nav-focus {
+  transform: translateZ(0) scale(1.08);
+  transition: transform 120ms ease;
+}
+.player.linux-host :is(.header-button, .locked-button, .side-control, .play-control, .action).chrome-nav-focus svg {
+  transform: translateZ(0) scale(1.08);
+  filter:
+    brightness(1.18)
+    drop-shadow(0 0 3px rgba(255, 255, 255, .4))
+    drop-shadow(0 0 6px var(--theme-selected-ring));
+}
 
 /* fork:preshow */
 /* Pre-show pipeline: a Skip pill only. The volume slider and mute button are hidden; the rules use

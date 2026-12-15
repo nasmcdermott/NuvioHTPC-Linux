@@ -908,6 +908,7 @@ const navSetFocus = el => {
   el.classList.add("chrome-nav-focus");
   el.focus({ preventScroll: true });
   syncHudNavState();
+  window.pokeLinuxDamageDriver?.();
 };
 
 // Every navigation key while the HUD is visible is user activity. The JS timer restarts here, and
@@ -8064,6 +8065,10 @@ const renderChrome = () => {
   syncHudSubtitleClearance(isChromeHidden);
   root.classList.toggle("source-visible", Boolean(!showError && !isPlaying && !state.isLoading && (state.streamTitle || state.providerName)));
   const showOpening = renderOpeningOverlay(showError);
+  // The pause overlay, loading and opening screens all fade full-bleed gradients over the
+  // transparent window while the chrome is hidden; each needs the driver's full-window frames
+  // or the blend bug doubles their scrims (driver block near the resize workaround).
+  if (linuxHost) window.syncLinuxDamageDriver?.(!isChromeHidden || !state.isPlaying || showOpening);
   renderPauseMetadataOverlay(showOpening || showError);
   syncParentalGuide(showOpening || showError);
 
@@ -11436,6 +11441,52 @@ updateViewportUiScale();
 focusShortcutRoot();
 render();
 send("controlsReady", 0);
+
+// fork:linux - WebKitGTK presents a partial update by replacing the whole transparent window's
+// content with only the damaged region, and a partial present blends the current page over stale
+// buffer content (doubled scrims, ghost tooltips, an old clock value flashing back). Keeping the
+// page's own background flipping forces full-window presents, which replace cleanly. Throttled:
+// display-rate for 500ms after arming and for 1.5s after any focus change, ~18fps otherwise, so
+// the WebProcess is not starved the way an always-on 60fps driver starved it (a 5s-old frame
+// blended back into the clock). Paused while the chrome hides, so idle playback keeps the
+// upstream idle-CPU behaviour.
+if (linuxHost) {
+  const damageDriver = document.createElement("div");
+  damageDriver.setAttribute("aria-hidden", "true");
+  damageDriver.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.004);pointer-events:none";
+  let damageDriverRaf = 0;
+  let damageDriverLast = 0;
+  let damageDriverBurstUntil = 0;
+  window.pokeLinuxDamageDriver = () => {
+    damageDriverBurstUntil = window.performance.now() + 1500;
+  };
+  let damageDriverPhase = 0;
+  const damageDriverTick = now => {
+    damageDriverRaf = window.requestAnimationFrame(damageDriverTick);
+    if (now < damageDriverBurstUntil || now - damageDriverLast >= 55) {
+      damageDriverLast = now;
+      damageDriverPhase ^= 1;
+      // background-color flips between two visually identical values; the style change is
+      // paint-only, so each flip repaints the whole page once.
+      document.documentElement.style.backgroundColor = damageDriverPhase ? "rgba(0, 0, 0, .004)" : "rgba(0, 0, 0, 0)";
+    }
+  };
+  let damageDriverLinger = 0;
+  window.syncLinuxDamageDriver = active => {
+    window.clearTimeout(damageDriverLinger);
+    if (!active) {
+      damageDriverLinger = window.setTimeout(() => {
+        if (damageDriverRaf) { window.cancelAnimationFrame(damageDriverRaf); damageDriverRaf = 0; }
+      }, 700);
+    }
+    if (active && !damageDriver.isConnected) document.body.prepend(damageDriver);
+    if (active && !damageDriverRaf) {
+      damageDriverBurstUntil = window.performance.now() + 500;
+      damageDriverLast = 0;
+      damageDriverRaf = window.requestAnimationFrame(damageDriverTick);
+    }
+  };
+}
 
 // fork:linux - the HUD window changing size (the YouTube corner player's drags) leaves WebKitGTK's CPU
 // painting with stale or empty regions: buttons cut off, a seek bar left at its old length while
