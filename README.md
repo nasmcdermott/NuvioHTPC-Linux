@@ -9,7 +9,7 @@
   [![License][license-shield]][license-url]
 
   <p>
-    Nuvio HTPC (Home Theatre PC) is a feature rich Windows media client for either desk or couch.
+    Nuvio HTPC (Home Theatre PC) is a feature rich Linux media client for either desk or couch.
     <br>To see it in action, click the image for a showcase video.<br/>
   </p> 
 </div>
