@@ -24,8 +24,9 @@ expect fun EnterImmersivePlayerMode(keepScreenAwake: Boolean)
 @Composable
 expect fun PausePlayerWhenBackgrounded(
     enabled: Boolean,
+    shouldPlay: Boolean,
     isPlaying: Boolean,
-    playerController: PlayerEngineController?,
+    onPause: () -> Unit,
 )
 
 @Composable

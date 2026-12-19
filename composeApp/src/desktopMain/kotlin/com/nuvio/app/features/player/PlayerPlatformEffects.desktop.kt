@@ -8,6 +8,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.unit.IntSize
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.player.desktop.DesktopForegroundWatcher
@@ -54,15 +55,29 @@ private fun setDisplaySleepInhibited(inhibited: Boolean) {
 
 private val PlayerKeepAwakeLog = Logger.withTag("PlayerKeepAwake")
 
+internal fun pausePlayerIfBackgrounded(
+    enabled: Boolean,
+    appForeground: Boolean,
+    shouldPlay: Boolean,
+    isPlaying: Boolean,
+    onPause: () -> Unit,
+) {
+    if (enabled && !appForeground && (shouldPlay || isPlaying)) onPause()
+}
+
 @Composable
 actual fun PausePlayerWhenBackgrounded(
     enabled: Boolean,
+    shouldPlay: Boolean,
     isPlaying: Boolean,
-    playerController: PlayerEngineController?,
+    onPause: () -> Unit,
 ) {
-    LaunchedEffect(enabled, isPlaying, playerController) {
+    val latestOnPause = rememberUpdatedState(onPause)
+    LaunchedEffect(enabled, shouldPlay, isPlaying) {
         DesktopForegroundWatcher.isForeground.collect { appForeground ->
-            if (enabled && !appForeground && isPlaying) playerController?.pause()
+            pausePlayerIfBackgrounded(enabled, appForeground, shouldPlay, isPlaying) {
+                latestOnPause.value()
+            }
         }
     }
 }

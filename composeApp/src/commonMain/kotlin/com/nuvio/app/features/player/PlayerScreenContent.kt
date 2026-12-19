@@ -148,8 +148,12 @@ internal fun PlayerScreenContent(args: PlayerScreenArgs) {
         EnterImmersivePlayerMode(keepScreenAwake = keepScreenAwake)
         PausePlayerWhenBackgrounded(
             enabled = playerSettingsUiState.desktopPauseWhenBackgroundedEnabled,
+            shouldPlay = runtime.shouldPlay,
             isPlaying = runtime.playbackSnapshot.isPlaying,
-            playerController = runtime.playerController,
+            onPause = {
+                runtime.shouldPlay = false
+                runtime.playerController?.pause()
+            },
         )
         ManagePlayerPictureInPicture(
             isActive = runtime.pictureInPictureActive,
