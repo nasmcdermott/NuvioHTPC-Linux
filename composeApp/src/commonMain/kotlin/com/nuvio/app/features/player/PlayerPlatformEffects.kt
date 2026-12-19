@@ -22,6 +22,13 @@ expect fun LockPlayerToLandscape()
 expect fun EnterImmersivePlayerMode(keepScreenAwake: Boolean)
 
 @Composable
+expect fun PausePlayerWhenBackgrounded(
+    enabled: Boolean,
+    isPlaying: Boolean,
+    playerController: PlayerEngineController?,
+)
+
+@Composable
 expect fun ManagePlayerPictureInPicture(
     isActive: Boolean,
     onActiveChange: (Boolean) -> Unit,

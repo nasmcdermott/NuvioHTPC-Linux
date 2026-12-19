@@ -924,6 +924,16 @@ private fun PlaybackSettingsSection(
                         )
                         SettingsGroupDivider(isTablet = isTablet)
                     }
+                    if (isDesktop) {
+                        SettingsSwitchRow(
+                            title = stringResource(Res.string.settings_playback_pause_when_backgrounded),
+                            description = stringResource(Res.string.settings_playback_pause_when_backgrounded_description),
+                            checked = autoPlayPlayerSettings.desktopPauseWhenBackgroundedEnabled,
+                            isTablet = isTablet,
+                            onCheckedChange = PlayerSettingsRepository::setDesktopPauseWhenBackgroundedEnabled,
+                        )
+                        SettingsGroupDivider(isTablet = isTablet)
+                    }
                     SettingsSwitchRow(
                         title = stringResource(Res.string.settings_playback_show_loading_overlay),
                         description = stringResource(Res.string.settings_playback_show_loading_overlay_description),

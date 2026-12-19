@@ -98,6 +98,8 @@ data class PlayerSettingsUiState(
     val desktopPauseOverlaySourceEnabled: Boolean = false,
     /** The "You're watching" card a few seconds into a pause. */
     val desktopPauseOverlayEnabled: Boolean = true,
+    /** Pause built-in playback when the desktop app loses foreground focus. */
+    val desktopPauseWhenBackgroundedEnabled: Boolean = false,
     // When true, the desktop speed button / speed keyboard shortcuts step by 0.1 instead of
     // jumping between the coarse preset stages (1, 1.25, 1.5, 2, 3, 4).
     val desktopPlaybackSpeedFineIncrementsEnabled: Boolean = false,
@@ -344,6 +346,7 @@ object PlayerSettingsRepository {
     private var desktopAlwaysShowClockEnabled = false
     private var desktopPauseOverlaySourceEnabled = false
     private var desktopPauseOverlayEnabled = true
+    private var desktopPauseWhenBackgroundedEnabled = false
     private var desktopPlaybackSpeedFineIncrementsEnabled = false
     private var desktopPlayerZoneInput = DesktopPlayerZoneInput.Off
     private var desktopPlayerZoneActions = DesktopPlayerZoneActions()
@@ -510,6 +513,7 @@ object PlayerSettingsRepository {
         desktopAlwaysShowClockEnabled = false
         desktopPauseOverlaySourceEnabled = false
         desktopPauseOverlayEnabled = true
+        desktopPauseWhenBackgroundedEnabled = false
         desktopPlaybackSpeedFineIncrementsEnabled = false
         desktopPlayerZoneInput = DesktopPlayerZoneInput.Off
         desktopPlayerZoneActions = DesktopPlayerZoneActions()
@@ -699,6 +703,8 @@ object PlayerSettingsRepository {
         desktopAlwaysShowClockEnabled = PlayerSettingsStorage.loadDesktopAlwaysShowClockEnabled() ?: false
         desktopPauseOverlaySourceEnabled = PlayerSettingsStorage.loadDesktopPauseOverlaySourceEnabled() ?: false
         desktopPauseOverlayEnabled = PlayerSettingsStorage.loadDesktopPauseOverlayEnabled() ?: true
+        desktopPauseWhenBackgroundedEnabled =
+            PlayerSettingsStorage.loadDesktopPauseWhenBackgroundedEnabled() ?: false
         desktopPlaybackSpeedFineIncrementsEnabled =
             PlayerSettingsStorage.loadDesktopPlaybackSpeedFineIncrementsEnabled() ?: false
         // Before zones had a choice of input they were a wheel-only switch; an old "on" reads as Wheel.
@@ -1137,6 +1143,14 @@ object PlayerSettingsRepository {
         desktopPauseOverlayEnabled = enabled
         publish()
         PlayerSettingsStorage.saveDesktopPauseOverlayEnabled(enabled)
+    }
+
+    fun setDesktopPauseWhenBackgroundedEnabled(enabled: Boolean) {
+        ensureLoaded()
+        if (desktopPauseWhenBackgroundedEnabled == enabled) return
+        desktopPauseWhenBackgroundedEnabled = enabled
+        publish()
+        PlayerSettingsStorage.saveDesktopPauseWhenBackgroundedEnabled(enabled)
     }
 
     fun setDesktopPlaybackSpeedFineIncrementsEnabled(enabled: Boolean) {
@@ -1981,6 +1995,7 @@ object PlayerSettingsRepository {
             desktopVolumeControlEnabled = DesktopHudVolumeCommand !in desktopHiddenHudButtons,
             desktopPauseOverlaySourceEnabled = desktopPauseOverlaySourceEnabled,
             desktopPauseOverlayEnabled = desktopPauseOverlayEnabled,
+            desktopPauseWhenBackgroundedEnabled = desktopPauseWhenBackgroundedEnabled,
             desktopPlaybackSpeedFineIncrementsEnabled = desktopPlaybackSpeedFineIncrementsEnabled,
             desktopPlayerZoneInput = desktopPlayerZoneInput,
             desktopPlayerZoneActions = desktopPlayerZoneActions,

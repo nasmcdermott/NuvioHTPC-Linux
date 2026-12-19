@@ -2179,6 +2179,8 @@
     <string name="settings_playback_section_subtitle_audio">SUBTITLE AND AUDIO</string>
     <string name="settings_playback_section_subtitle_rendering">SUBTITLE RENDERING</string>
     <string name="settings_playback_selected_count">%1$d selected</string>
+    <string name="settings_playback_pause_when_backgrounded">Pause when app is in the background</string>
+    <string name="settings_playback_pause_when_backgrounded_description">Pause built-in playback when another app comes to the foreground or Nuvio is minimized. Playback will not resume automatically.</string>
     <string name="settings_playback_show_loading_overlay">Loading Overlay</string>
     <string name="settings_playback_show_loading_overlay_description">Show loading screen until first video frame appears.</string>
     <string name="settings_playback_double_click">Double-click on the video</string>

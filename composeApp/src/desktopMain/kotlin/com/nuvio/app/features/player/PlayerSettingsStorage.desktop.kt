@@ -37,6 +37,7 @@ internal actual object PlayerSettingsStorage {
     private const val desktopVolumeControlEnabledKey = "desktop_volume_control_enabled"
     private const val desktopPauseOverlaySourceEnabledKey = "desktop_pause_overlay_source_enabled"
     private const val desktopPauseOverlayEnabledKey = "desktop_pause_overlay_enabled"
+    private const val desktopPauseWhenBackgroundedEnabledKey = "desktop_pause_when_backgrounded_enabled"
     private const val desktopPlaybackSpeedFineIncrementsEnabledKey = "desktop_playback_speed_fine_increments_enabled"
     private const val desktopPlayerScrollZonesEnabledKey = "desktop_player_scroll_zones_enabled"
     private const val desktopPlayerZoneInputKey = "desktop_player_zone_input"
@@ -323,6 +324,10 @@ internal actual object PlayerSettingsStorage {
     actual fun loadDesktopPauseOverlayEnabled(): Boolean? = loadBoolean(desktopPauseOverlayEnabledKey)
     actual fun saveDesktopPauseOverlayEnabled(enabled: Boolean) =
         saveBoolean(desktopPauseOverlayEnabledKey, enabled)
+    actual fun loadDesktopPauseWhenBackgroundedEnabled(): Boolean? =
+        loadBoolean(desktopPauseWhenBackgroundedEnabledKey)
+    actual fun saveDesktopPauseWhenBackgroundedEnabled(enabled: Boolean) =
+        saveBoolean(desktopPauseWhenBackgroundedEnabledKey, enabled)
     actual fun loadDesktopPlaybackSpeedFineIncrementsEnabled(): Boolean? = loadBoolean(desktopPlaybackSpeedFineIncrementsEnabledKey)
     actual fun saveDesktopPlaybackSpeedFineIncrementsEnabled(enabled: Boolean) = saveBoolean(desktopPlaybackSpeedFineIncrementsEnabledKey, enabled)
     actual fun loadDesktopPlayerScrollZonesEnabled(): Boolean? = loadBoolean(desktopPlayerScrollZonesEnabledKey)

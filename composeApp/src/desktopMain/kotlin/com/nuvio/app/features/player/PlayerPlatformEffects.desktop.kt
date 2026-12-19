@@ -10,10 +10,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.unit.IntSize
 import co.touchlab.kermit.Logger
+import com.nuvio.app.features.player.desktop.DesktopForegroundWatcher
 import com.nuvio.app.features.player.desktop.DesktopIdleHeapTrim
 import com.nuvio.app.features.player.desktop.NativePlayerBridge
 import com.nuvio.app.features.player.desktop.setDesktopPictureInPicture
 import com.nuvio.app.features.player.desktop.desktopPictureInPictureState
+import kotlinx.coroutines.flow.collect
 
 @Composable
 actual fun LockPlayerToLandscape() = Unit
@@ -51,6 +53,19 @@ private fun setDisplaySleepInhibited(inhibited: Boolean) {
 }
 
 private val PlayerKeepAwakeLog = Logger.withTag("PlayerKeepAwake")
+
+@Composable
+actual fun PausePlayerWhenBackgrounded(
+    enabled: Boolean,
+    isPlaying: Boolean,
+    playerController: PlayerEngineController?,
+) {
+    LaunchedEffect(enabled, isPlaying, playerController) {
+        DesktopForegroundWatcher.isForeground.collect { appForeground ->
+            if (enabled && !appForeground && isPlaying) playerController?.pause()
+        }
+    }
+}
 
 @Composable
 actual fun ManagePlayerPictureInPicture(
