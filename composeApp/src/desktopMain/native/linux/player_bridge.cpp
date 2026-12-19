@@ -1530,10 +1530,10 @@ private:
         return listed;
     }
 
-    // The first pid found from [active] up to its top-level, on the window itself or on its client leader, decides;
-    // a window with none anywhere can't be told, so it counts as ours (fail open, as everywhere here). Not every X client
-    // sets _NET_WM_PID, and if AWT's frames were among them a "not ours" here would hold the trailers while Nuvio is in
-    // front; the cost the other way is only a trailer that keeps playing behind such an app, as before this existed.
+    // The first pid found from [active] up to its top-level, on the window itself or on its client leader, decides.
+    // If no owner can be established, treat it as another application: keeping playback running in the background is
+    // worse than pausing briefly when the window manager exposes an ownerless active window (as KWin does on minimize).
+    // Normal AWT frames and the player/HUD windows publish _NET_WM_PID on the window or an ancestor/client leader.
     bool ours(Window active, Window root) {
         const unsigned long self = static_cast<unsigned long>(getpid());
         Window window = active;
@@ -1551,7 +1551,7 @@ private:
             if (!valid) break;
             window = parent;
         }
-        return true;
+        return false;
     }
 };
 }
