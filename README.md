@@ -27,6 +27,35 @@ overview below includes Windows-specific features; it is not a Linux parity or
 native HDR guarantee. DEB, RPM, Flatpak and AppImage development artifacts exist, but
 redistribution remains blocked by the documented source/rights/availability review.
 
+## Install & updates (Linux)
+
+This app is distributed through my signed package repository. Adding a
+package repository is a one-time, safe operation: it only tells your system
+where to look for this app and its future updates — it changes nothing else
+on your system. After the one-liner below, your normal upgrade routine
+(`dnf upgrade` / `apt upgrade` / `flatpak update`) automatically delivers
+new versions. You never need to re-download installers or revisit this page.
+
+```bash
+# Fedora / RHEL (RPM)
+sudo dnf5 config-manager addrepo --from-repofile=https://nasmcdermott.github.io/packages/rpm/nasmcdermott.repo
+sudo dnf install nuvio-desktop
+
+# Debian / Ubuntu (deb)
+curl -fsSL https://nasmcdermott.github.io/packages/apt/KEY.gpg | sudo tee /usr/share/keyrings/nasmcdermott.gpg > /dev/null
+echo "deb [signed-by=/usr/share/keyrings/nasmcdermott.gpg] https://nasmcdermott.github.io/packages/apt stable main" | sudo tee /etc/apt/sources.list.d/nasmcdermott.list
+sudo apt update && sudo apt install nuvio-desktop
+
+# Flatpak (signed bundle repo; requires Flathub for the runtime)
+flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak remote-add --if-not-exists nasmcdermott https://nasmcdermott.github.io/packages/flatpak/nasmcdermott.flatpakrepo
+flatpak install nasmcdermott com.nuvio.media.desktop
+```
+
+Built from the release artifacts of this repository by the
+[nasmcdermott/packages](https://github.com/nasmcdermott/packages) release
+pipeline.
+
 # Home Theatre features
 
 * A brand new sports page with 55 leagues, live scores, play by plays, tables, and live IPTV/Nuvio addon integration.
