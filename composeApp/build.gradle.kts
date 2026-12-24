@@ -2369,7 +2369,7 @@ compose.desktop {
             // straight from Nuvio.exe (and the taskbar tooltip). The exe itself stays Nuvio.exe:
             // the in-place updater, taskbar pins and the official app's shortcut-name checks all
             // key on that filename.
-            description = if (isLinuxHost) "Nuvio Desktop" else "Nuvio HTPC"
+            description = "Nuvio HTPC"
             // jdk.management is here for one call: the decoded-animation cache budget is a fraction
             // of physical RAM (see animatedImageCacheBudgetBytes), and OperatingSystemMXBean is the
             // only way to read that without going native. Measured cost of the module in a jlink

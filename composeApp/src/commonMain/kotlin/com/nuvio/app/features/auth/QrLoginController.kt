@@ -244,7 +244,7 @@ class QrLoginController(
 internal fun defaultDeviceName(): String =
     runCatching { java.net.InetAddress.getLocalHost().hostName }.getOrNull()
         ?.takeIf { it.isNotBlank() }
-        ?: "Nuvio Desktop"
+        ?: "Nuvio HTPC"
 
 /** Backend timestamps are ISO-8601 with an offset; be liberal about the trailing form. */
 internal fun String.toEpochMillis(): Long? = runCatching {

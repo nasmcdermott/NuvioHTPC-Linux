@@ -43,7 +43,7 @@ SOURCE_ARCHIVE = 'Nuvio-TorrServer-source.tar.gz'
 # The names `go mod vendor` copies from a module root next to each vendored package.
 NOTICE_PREFIXES = ('license', 'licence', 'copying', 'copyright', 'copyleft', 'notice', 'patents', 'legal')
 
-BUILD_TXT = """TorrServer {version} as built for Nuvio Desktop (Linux x86_64)
+BUILD_TXT = """TorrServer {version} as built for Nuvio HTPC (Linux x86_64)
 
 upstream/{tarball}   the tag archive from {url}
                      (SHA-256 {source_sha256}), unmodified

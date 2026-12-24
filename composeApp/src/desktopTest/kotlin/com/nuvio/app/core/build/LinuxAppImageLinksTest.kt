@@ -27,7 +27,7 @@ class LinuxAppImageLinksTest {
     @Test
     fun `the entry opens this AppImage with the link, hidden from menus`() {
         assertEquals(
-            "[Desktop Entry]\nType=Application\nName=Nuvio Desktop\nComment=Opens nuvio:// links in this AppImage\n" +
+            "[Desktop Entry]\nType=Application\nName=Nuvio HTPC\nComment=Opens nuvio:// links in this AppImage\n" +
                 "Exec=\"/home/me/My Apps/Nuvio.AppImage\" %u\nTerminal=false\nNoDisplay=true\nMimeType=x-scheme-handler/nuvio;\n",
             LinuxAppImageLinks.desktopEntry("/home/me/My Apps/Nuvio.AppImage"),
         )

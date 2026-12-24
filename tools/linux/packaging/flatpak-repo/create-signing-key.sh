@@ -13,7 +13,7 @@ set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 PUBLIC_OUT="$HERE/nuvio-flatpak.pub.gpg"
-UID_TEXT="Nuvio Desktop Linux Flatpak Repository <iamslokker@users.noreply.github.com>"
+UID_TEXT="Nuvio HTPC Linux Flatpak Repository <iamslokker@users.noreply.github.com>"
 BACKUP=""
 PASS=()
 while [[ $# -gt 0 ]]; do

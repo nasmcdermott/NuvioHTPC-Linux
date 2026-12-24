@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Nuvio Desktop
+Name=Nuvio HTPC
 Comment=Desktop media player
 Exec=nuvio-desktop %u
 Icon=com.nuvio.media.desktop

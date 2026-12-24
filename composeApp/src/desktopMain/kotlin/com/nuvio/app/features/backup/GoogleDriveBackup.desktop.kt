@@ -488,7 +488,7 @@ internal class GoogleDriveBackupController(
         val envelope = LegacyIptvBackup.build(
             savedAt = System.currentTimeMillis(),
             deviceId = deviceId(),
-            device = "Nuvio Desktop (${System.getProperty("os.name") ?: "Linux"})",
+            device = "Nuvio HTPC (${System.getProperty("os.name") ?: "Linux"})",
             data = data,
         )
         val liveId = if (liveFile != null) {
@@ -499,7 +499,7 @@ internal class GoogleDriveBackupController(
         }
 
         val archive = buildSettingsBackupArchive(includeCredentials = false)
-        val companionFile = api.findFile(COMPANION_FILE_NAME)
+        val companionFile = api.findFile(COMPANION_FILE_NAME) ?: api.findFile(LEGACY_COMPANION_FILE_NAME)
         val companionId = if (companionFile != null) {
             api.update(companionFile.id, "application/zip", archive)
             companionFile.id
@@ -543,7 +543,7 @@ internal class GoogleDriveBackupController(
         }
 
         if (appSettings) {
-            val file = api.findFile(COMPANION_FILE_NAME)
+            val file = api.findFile(COMPANION_FILE_NAME) ?: api.findFile(LEGACY_COMPANION_FILE_NAME)
                 ?: error("No app settings backup found in Google Drive.")
             val bytes = api.download(file.id)
             require(bytes.size > 32) { "The app settings backup is empty." }
@@ -682,7 +682,8 @@ internal class GoogleDriveBackupController(
     }.getOrNull()
 
     companion object {
-        const val COMPANION_FILE_NAME = "Nuvio Desktop Settings backup v1.zip"
+        const val COMPANION_FILE_NAME = "Nuvio HTPC Settings backup v1.zip"
+        const val LEGACY_COMPANION_FILE_NAME = "Nuvio Desktop Settings backup v1.zip"
     }
 }
 

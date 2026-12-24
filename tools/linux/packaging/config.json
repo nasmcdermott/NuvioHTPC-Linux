@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "application_id": "com.nuvio.media.desktop",
-  "display_name": "Nuvio Desktop",
+  "display_name": "Nuvio HTPC",
   "package_name": "nuvio-desktop",
   "flatpak_runtime": "org.gnome.Platform",
   "flatpak_branch": "49",

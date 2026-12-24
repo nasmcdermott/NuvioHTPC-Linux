@@ -92,7 +92,7 @@ placeholder; missing/empty/malformed formats fail final verification.
 ## Identity and reproducibility boundary
 
 Application ID: `com.nuvio.media.desktop` (existing macOS bundle identity).
-Display name: **Nuvio Desktop**. DEB/RPM name and portable command:
+Display name: **Nuvio HTPC**. DEB/RPM name and portable command:
 `nuvio-desktop`.
 `composeApp/Configuration/DesktopVersion.properties` supplies version and code;
 there is no separate Linux release version. `release-info.json` and the existing

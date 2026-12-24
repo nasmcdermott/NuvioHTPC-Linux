@@ -89,7 +89,7 @@ internal class LinuxAppImageLinks(
             return """
                 [Desktop Entry]
                 Type=Application
-                Name=Nuvio Desktop
+                Name=Nuvio HTPC
                 Comment=Opens nuvio:// links in this AppImage
                 Exec=$exec %u
                 Terminal=false

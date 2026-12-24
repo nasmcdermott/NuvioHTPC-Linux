@@ -1,4 +1,4 @@
-Nuvio Desktop for Linux - third-party native component notices
+Nuvio HTPC for Linux - third-party native component notices
 
 The application JARs include native code that is not built by this project.
 The license texts for those components, taken from the exact upstream

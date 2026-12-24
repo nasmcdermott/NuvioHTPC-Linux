@@ -35,7 +35,7 @@
     ],
     "revision_source": "Skia DEPS at JetBrains/skia 22f58c9fd43d55bde818821c04b48fda5d7ec939; skiko gradle.properties dependencies.skia=m144-22f58c9fd4"
   },
-  "notice_sha256": "b8eaca5a623224e337cf6085f79286c9b753f3c0fa591ddd3e07d49ff7d13451",
+  "notice_sha256": "cc3759ab339c14e26b19f943205a25328f85691f950cfc54644a8ad2dffacac2",
   "components": {
     "skiko": {
       "license": "Apache-2.0",

@@ -54,10 +54,10 @@ PREBUILT = 'third_party/rapidyenc/librapidyenc_linux_amd64.a'
 # The C library alone: libstdc++ and libgcc are linked statically (manifest's -extldflags).
 ALLOWED_NEEDED = {'libc.so.6'}
 
-BUILD_TXT = """nuvio-usenet-engine {version} with Nuvio Desktop's changes, as built for Nuvio Desktop
+BUILD_TXT = """nuvio-usenet-engine {version} with Nuvio HTPC's changes, as built for Nuvio HTPC
 (Linux x86_64)
 
-{top}/   the engine source exactly as Nuvio Desktop carries it ({path}):
+{top}/   the engine source exactly as Nuvio HTPC carries it ({path}):
                       {homepage} at {version}
                       plus the changes its NOTICE.md lists under "NuvioDesktop fork changes"
                       (all files SHA-256 {tree_sha256}, see build.json)
