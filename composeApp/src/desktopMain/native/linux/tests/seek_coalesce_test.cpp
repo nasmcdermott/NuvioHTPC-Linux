@@ -183,6 +183,16 @@ bool eofReached(mpv_handle *mpv) {
     mpv_get_property(mpv, "eof-reached", MPV_FORMAT_FLAG, &eof);
     return eof != 0;
 }
+bool waitForEof(mpv_handle *mpv) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    do {
+        int eof = 0;
+        mpv_get_property(mpv, "eof-reached", MPV_FORMAT_FLAG, &eof);
+        if (eof != 0) return true;
+        std::this_thread::sleep_for(milliseconds(20));
+    } while (std::chrono::steady_clock::now() < deadline);
+    return false;
+}
 
 void realLibmpv() {
     Media media;
@@ -202,7 +212,10 @@ void realLibmpv() {
 
     auto unguarded = play(video);
     seekAndSettle(unguarded.get(), duration + 60.0, kLinuxTimelineSeekMode);
-    require(eofReached(unguarded.get()), "negative control: the same seek without the guard reaches EOF");
+    // The fixture starts paused, and a keyframe seek past the end lands on the last keyframe
+    // before EOF; unpause so the remaining frames play out and eof-reached can flip.
+    check(mpv_set_property_string(unguarded.get(), "pause", "no"), "unpause");
+    require(waitForEof(unguarded.get()), "negative control: the same seek without the guard reaches EOF");
 }
 }
 
