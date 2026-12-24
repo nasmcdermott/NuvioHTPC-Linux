@@ -53,6 +53,8 @@ internal object LinuxUpdaterIsolationProbe {
             ) { _, _ -> error("No bytes may be downloaded") }
         }
         assertTrue(download.isFailure)
-        assertTrue(AppUpdaterPlatform.installDownloadedApk("Nuvio-windows-x64.zip").isFailure)
+        assertTrue(
+            runBlocking { AppUpdaterPlatform.installDownloadedApk("Nuvio-windows-x64.zip") }.isFailure,
+        )
     }
 }

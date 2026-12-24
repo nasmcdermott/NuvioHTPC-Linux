@@ -8717,7 +8717,11 @@ window.nuvioSyncMute = muted => {
 // advance, or a source picked from the panel). Drop what a freshly loaded page would not have:
 // an open panel and the previous file's seek previews.
 window.nuvioSourceReplaced = () => {
-  if (activeModal) closePlayerModal();
+  // Keep the Sources sheet open on same-item stream swaps (sourcesPanelOpen = true); Kotlin
+  // still closes it via closeModalsToken on episode switches or clears sourcesPanelOpen.
+  if (activeModal && !(activeModal === "sources" && state.sourcesPanelOpen)) {
+    closePlayerModal();
+  }
   window.clearTimeout(seekThumbnailRequestTimer);
   seekThumbnailRequestTimer = 0;
   pendingSeekThumbnailPosition = -1;
@@ -10207,7 +10211,13 @@ segmentButtons.forEach(button => {
   });
 });
 
-const currentTimeText = () => formatTime(isScrubbing ? scrubPositionMs : state.positionMs);
+const currentTimeText = () => {
+  // The submission fields use MM:SS even when the playback clock shows hours.
+  const positionMs = isScrubbing ? scrubPositionMs : state.positionMs;
+  const total = Number.isFinite(positionMs) ? Math.max(0, Math.floor(positionMs / 1000)) : 0;
+  const minutes = Math.floor(total / 60);
+  return `${String(minutes).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+};
 
 captureStartButton.addEventListener("click", event => {
   event.stopPropagation();

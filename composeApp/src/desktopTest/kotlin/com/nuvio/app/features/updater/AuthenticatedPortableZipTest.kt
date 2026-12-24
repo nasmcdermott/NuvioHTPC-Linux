@@ -93,7 +93,9 @@ internal object AuthenticatedPortableZipProbe {
                 val error = assertFailsWith<IllegalStateException> { requireCompleteZipForInstall(file) }
                 assertTrue(error.message.orEmpty().contains(message), error.message)
                 // Exercise the public installer too: rejection must precede Windows helpers/fallback.
-                val failure = AppUpdaterPlatform.installDownloadedApk(file.absolutePath).exceptionOrNull()
+                val failure = runBlocking {
+                    AppUpdaterPlatform.installDownloadedApk(file.absolutePath)
+                }.exceptionOrNull()
                 assertTrue(failure is IllegalStateException, "$failure")
                 assertTrue(failure.message.orEmpty().contains(message), failure.message)
                 assertFalse(File(updates, "apply-update.bat").exists())

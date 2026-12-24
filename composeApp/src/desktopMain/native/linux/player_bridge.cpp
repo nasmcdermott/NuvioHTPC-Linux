@@ -1531,9 +1531,10 @@ private:
     }
 
     // The first pid found from [active] up to its top-level, on the window itself or on its client leader, decides.
-    // If no owner can be established, treat it as another application: keeping playback running in the background is
-    // worse than pausing briefly when the window manager exposes an ownerless active window (as KWin does on minimize).
-    // Normal AWT frames and the player/HUD windows publish _NET_WM_PID on the window or an ancestor/client leader.
+    // If no owner can be established, treat it as ours: KWin also reports a propertyless active window at times when
+    // no other application is in front (and the tree walk below found no pid at all, so nothing pointed away from us).
+    // Treating that as "another application" made pause-when-backgrounded kill playback (and with it the perceived
+    // media keys) while Nuvio was in front.
     bool ours(Window active, Window root) {
         const unsigned long self = static_cast<unsigned long>(getpid());
         Window window = active;
@@ -1551,7 +1552,7 @@ private:
             if (!valid) break;
             window = parent;
         }
-        return false;
+        return true;
     }
 };
 }

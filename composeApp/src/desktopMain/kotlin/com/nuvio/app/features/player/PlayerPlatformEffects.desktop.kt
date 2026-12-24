@@ -5,12 +5,15 @@ import com.nuvio.app.features.player.desktop.DesktopHostOs
 import com.nuvio.app.features.player.desktop.LinuxPlaybackInhibition
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.unit.IntSize
 import co.touchlab.kermit.Logger
+import kotlinx.coroutines.flow.collectLatest
 import com.nuvio.app.features.player.desktop.DesktopForegroundWatcher
 import com.nuvio.app.features.player.desktop.DesktopIdleHeapTrim
 import com.nuvio.app.features.player.desktop.NativePlayerBridge
@@ -31,8 +34,14 @@ actual fun EnterImmersivePlayerMode(keepScreenAwake: Boolean) {
     LaunchedEffect(Unit) {
         delay(5_000)
         val session = DesktopArtworkCaches.beginPlayback()
-        DesktopIdleHeapTrim.onPlaybackStarted()
         try {
+            // Defer the ~150 ms STW full GC until after the first frame renders (capped at 15 s)
+            // so opening/seeking a high-bitrate stream never eats a stop-the-world pause mid-open.
+            withTimeoutOrNull(15_000L) {
+                DesktopIdleHeapTrim.playbackFirstFrameRendered.first { it }
+            }
+            delay(1_500L)
+            DesktopIdleHeapTrim.onPlaybackStarted()
             awaitCancellation()
         } finally {
             DesktopArtworkCaches.endPlayback(session)
@@ -65,6 +74,9 @@ internal fun pausePlayerIfBackgrounded(
     if (enabled && !appForeground && (shouldPlay || isPlaying)) onPause()
 }
 
+/** How long the backgrounded observation must hold before it pauses playback. */
+internal const val BackgroundedPauseHoldMs = 2_500L
+
 @Composable
 actual fun PausePlayerWhenBackgrounded(
     enabled: Boolean,
@@ -74,10 +86,17 @@ actual fun PausePlayerWhenBackgrounded(
 ) {
     val latestOnPause = rememberUpdatedState(onPause)
     LaunchedEffect(enabled, shouldPlay, isPlaying) {
-        DesktopForegroundWatcher.isForeground.collect { appForeground ->
+        DesktopForegroundWatcher.inForeground.collectLatest { appForeground ->
+            var paused = false
             pausePlayerIfBackgrounded(enabled, appForeground, shouldPlay, isPlaying) {
-                latestOnPause.value()
+                paused = true
             }
+            if (!paused) return@collectLatest
+            // A brief flap — KWin sometimes exposes a propertyless active window — must not kill
+            // playback the moment it starts. Require the backgrounded state to hold; any
+            // foreground emission meanwhile cancels this wait and restarts the collection.
+            delay(BackgroundedPauseHoldMs)
+            latestOnPause.value()
         }
     }
 }

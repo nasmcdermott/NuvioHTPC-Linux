@@ -26,6 +26,9 @@ private const val PLAYBACK_REARM_MS = 1_000L
  */
 @Composable
 internal fun UiStallProbe() {
+    // Observe Compose snapshot state (FrameBenchMode.probesEnabled) so toggling Settings -> Advanced
+    // -> Performance logging ON/OFF live attaches or detaches the AWT listener and watchdog immediately.
+    if (!FrameBenchMode.probesEnabled && !PerfTelemetry.enabled) return
     if (!PerfTelemetry.enabled) return
     DisposableEffect(Unit) {
         UiFreezeWatchdog.start()

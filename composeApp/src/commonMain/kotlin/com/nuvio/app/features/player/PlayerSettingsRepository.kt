@@ -2242,6 +2242,11 @@ object PlayerSettingsRepository {
         if (desktopPerformanceLoggingEnabled == enabled) return
         desktopPerformanceLoggingEnabled = enabled
         frameBudgetSetProbesEnabled(enabled)
+        if (enabled) {
+            com.nuvio.app.core.perf.PerfTelemetry.start("settings")
+        } else {
+            com.nuvio.app.core.perf.PerfTelemetry.stop()
+        }
         publish()
         PlayerSettingsStorage.saveDesktopPerformanceLogging(enabled)
     }

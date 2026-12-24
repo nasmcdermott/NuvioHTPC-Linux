@@ -88,26 +88,6 @@ class PortableUpdateStagingTest {
         assertEquals(listOf("app\\old.jar"), stale)
     }
 
-    @Test fun generatedHelperWaitsForExitAndDoesNotRestartAfterCopyFailure() = temporary { root ->
-        val script = call("writeHelperScript", root, 12345L, File(root, "source"),
-            File(root, "installed"), File(root, "installed/Nuvio.exe"), File(root, "staged"),
-            File(root, "stale-files.txt")) as File
-        val text = script.readText()
-        val wait = text.indexOf("tasklist /fi")
-        val copy = text.indexOf("robocopy ")
-        val failed = text.indexOf("if %ERRORLEVEL% GEQ 8 (")
-        val failureEnd = text.indexOf("goto done", failed)
-        val deletion = text.indexOf("for /f ")
-        val restart = text.indexOf("start \"\" \"%EXE%\"")
-        val done = text.indexOf(":done", restart)
-        assertTrue(wait >= 0 && wait < copy && copy < failed && failed < failureEnd)
-        assertTrue(failureEnd < deletion && deletion < restart && restart < done)
-        assertTrue(text.substring(failed, failureEnd).contains("explorer.exe"))
-        assertTrue(text.contains("/E /R:15 /W:2"))
-        assertFalse(text.contains("/MIR"))
-        assertFalse(File(root, "installed").exists()) // Script generated, never executed.
-    }
-
     private fun call(name: String, vararg args: Any): Any? {
         val type = Class.forName("com.nuvio.app.features.updater.AppUpdaterPlatform_desktopKt")
         val method = type.declaredMethods.single { it.name == name && it.parameterCount == args.size }

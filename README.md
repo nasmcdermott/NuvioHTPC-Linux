@@ -48,13 +48,13 @@ sudo apt update && sudo apt install nuvio-desktop
 
 # Flatpak (signed bundle repo; requires Flathub for the runtime)
 flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak remote-add --if-not-exists nasmcdermott https://nasmcdermott.github.io/packages/flatpak/nasmcdermott.flatpakrepo
+flatpak remote-add --if-not-exists nasmcdermott https://nasmcdermott.github.io/NuvioHTPC-Linux/flatpak/repo/
 flatpak install nasmcdermott com.nuvio.media.desktop
 ```
 
-Built from the release artifacts of this repository by the
-[nasmcdermott/packages](https://github.com/nasmcdermott/packages) release
-pipeline.
+RPM and deb builds are published with each release on the
+[Releases page](https://github.com/nasmcdermott/NuvioHTPC-Linux/releases);
+the signed Flatpak repository lives on this project's GitHub Pages.
 
 # Home Theatre features
 

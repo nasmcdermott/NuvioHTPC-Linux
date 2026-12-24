@@ -23,11 +23,13 @@ import kotlin.concurrent.thread
 internal object DesktopForegroundWatcher {
     private const val PollMillis = 400L
     private val log = Logger.withTag("ForegroundWatcher")
-    private val _isForeground = MutableStateFlow(true)
-    val isForeground: StateFlow<Boolean> = _isForeground.asStateFlow()
 
     @Volatile
     private var started = false
+
+    private val _inForeground = MutableStateFlow(true)
+    /** True while any Nuvio window is Windows' foreground process (immune to stale AWT focus). */
+    val inForeground: StateFlow<Boolean> = _inForeground.asStateFlow()
 
     fun start() {
         if (started) return
@@ -48,9 +50,10 @@ internal object DesktopForegroundWatcher {
                 val next = inFront || awayPolls < 2
                 if (next != published) {
                     published = next
-                    _isForeground.value = next
+                    _inForeground.value = next
                     log.i { if (next) "Nuvio in front" else "another application in front" }
                     HomeHeroTrailerGate.setAppForeground(next)
+                    DesktopIdleHeapTrim.onAppForegroundChanged(next)
                 }
                 try {
                     Thread.sleep(PollMillis)

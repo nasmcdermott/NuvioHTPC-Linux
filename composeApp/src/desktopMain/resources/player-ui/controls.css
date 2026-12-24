@@ -2173,9 +2173,8 @@ button svg * {
 }
 
 /* These layers hide by fading to opacity 0 and stay in the page, so their endless animations kept
-   running behind the video. WebKitGTK draws the Linux controls in software, and the two spinners
-   alone kept it repainting every frame (2026-12-08: about half a core plus Xwayland, even paused).
-   Each animation runs only while its layer is shown; the fade-out freezes it in place. */
+   running unseen behind the video, the two loading spinners above all, and kept the page repainting.
+   Each animation now runs only while its layer is shown; the fade-out freezes it in place. */
 .center-status:not(.visible) .center-spinner,
 .opening-overlay:not(.visible) .opening-spinner,
 .opening-overlay:not(.visible) .opening-logo,

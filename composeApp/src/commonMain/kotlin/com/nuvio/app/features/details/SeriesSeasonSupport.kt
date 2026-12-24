@@ -14,6 +14,16 @@ internal val metaVideoSeasonEpisodeComparator: Comparator<MetaVideo> =
         { it.title },
     )
 
+/**
+ * The numbered episodes in viewing order (season, then episode; specials last), each paired with
+ * its position in the original list. Addons do not always send episodes in order, so anything that
+ * lists them must sort them, while keeping the original index for lookups such as episode selection.
+ */
+internal fun List<MetaVideo>.numberedEpisodesInViewingOrder(): List<IndexedValue<MetaVideo>> =
+    withIndex()
+        .filter { (_, video) -> video.effectiveSeasonNumber() != null || video.effectiveEpisodeNumber() != null }
+        .sortedWith(compareBy<IndexedValue<MetaVideo>, MetaVideo>(metaVideoSeasonEpisodeComparator) { it.value })
+
 internal fun MetaVideo.effectiveSeasonNumber(): Int? =
     season ?: inferredSeasonEpisode()?.first
 

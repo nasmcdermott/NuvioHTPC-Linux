@@ -85,9 +85,11 @@ class LinuxAppUpdaterTest {
         assertTrue(offered("v1.15.1", "1.15.0"))
         assertTrue(offered("v1.16.0", "1.15.0"))
         assertTrue(offered("v2.0.0", "1.15.0"))
-        // A stable-stamped or nightly-stamped Linux build of the same version is still level.
+        // Upstream (two-phase swap): a nightly-stamped running build is offered every stable as a
+        // channel switch back, even a level one; a stable-stamped one keeps the version rule.
         val stamped = com.nuvio.app.core.build.PackagedBuild(id = "x", channel = "nightly")
-        assertFalse(UpdateAvailability.isOffered(appUpdate("v1.15.0"), "1.15.0", null, stamped))
+        assertTrue(UpdateAvailability.isOffered(appUpdate("v1.15.0"), "1.15.0", null, stamped))
+        assertTrue(UpdateAvailability.isChannelSwitch(appUpdate("v1.15.0"), null, stamped))
     }
 
     // --- Format detection ---------------------------------------------------------------------
