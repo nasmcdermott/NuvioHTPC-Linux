@@ -148,6 +148,16 @@ struct LinuxControlsOverlay::State : std::enable_shared_from_this<State> {
     GCancellable *evaluation = nullptr;
     guint timer = 0;
     bool ready = false;
+    // fork:linux flicker fix - the window maps as soon as the page reports controlsReady, but
+    // stays fully transparent (opacity 0) until the page confirms its first real controls frame
+    // painted ("hudPainted") or the fallback timer expires. Mapping earlier lets WebKit run its
+    // frame loop so that confirmation can arrive; keeping it invisible prevents a bootstrap or
+    // half-painted frame from flashing on first open.
+    bool revealed = false;
+    int ticksSinceCreate = 0;
+    int readyTicks = 0;
+    bool mapFallback = false;
+    static constexpr int kMapFallbackTicks = 12; // x250ms timer ticks = 3s.
     PiPHudVisibility pipHudVisibility;
     std::atomic<bool> pipHudSuppressed{false};
     double controlsUiScaleFactor = 1.0; // Transient; the shared snapshot owns the preference.
@@ -275,8 +285,14 @@ struct LinuxControlsOverlay::State : std::enable_shared_from_this<State> {
         try {
             if (name == "controlsReady") {
                 self.ready = true;
+                self.readyTicks = 0;
                 self.deliver();
                 self.syncPlayback();
+                GtkThread::get().post([self = self.shared_from_this()] {
+                    if (!self->closing) self->layout(true);
+                });
+            } else if (name == "hudPainted") {
+                self.reveal();
             } else if (name == "filesDropped") {
                 // The drop the page just saw is the drag whose paths drag-data-received kept.
                 std::vector<std::string> paths;
@@ -345,6 +361,7 @@ struct LinuxControlsOverlay::State : std::enable_shared_from_this<State> {
             gtk_widget_hide(window);
             return true;
         }
+        if (!geometryOnly && !hudMayMap()) return true; // Wait for controlsReady (or fallback).
         int scale = std::max(1, gtk_widget_get_scale_factor(window));
         // X coordinates are physical pixels; GTK/GDK geometry uses logical pixels.
         const auto logical = logicalHudGeometry(desired, scale);
@@ -375,6 +392,14 @@ struct LinuxControlsOverlay::State : std::enable_shared_from_this<State> {
         return true;
     }
 
+    bool hudMayMap() const { return ready || mapFallback; }
+
+    void reveal() { // GTK thread only.
+        if (!window || revealed) return;
+        revealed = true;
+        gtk_widget_set_opacity(window, 1.0);
+    }
+
     void syncPlayback() {
         if (!ready || closing || !snapshot || !pipHudVisibility.normalWorkAllowed()) return;
         std::string state = snapshot();
@@ -394,6 +419,8 @@ struct LinuxControlsOverlay::State : std::enable_shared_from_this<State> {
         GdkVisual *visual = gdk_screen_get_rgba_visual(screen);
         if (!visual) throw std::runtime_error("GTK controls require an X11 RGBA visual.");
         std::fprintf(stderr, "Linux controls: creation (ARGB override-redirect toplevel)\n");
+        // fork:linux - override-redirect toplevel for the HUD; an ARGB visual lets GTK's
+        // default background be transparent until WebKit presents its first frame.
         window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
         g_object_ref_sink(window);
         gtk_window_set_screen(GTK_WINDOW(window), screen);
@@ -454,6 +481,9 @@ struct LinuxControlsOverlay::State : std::enable_shared_from_this<State> {
             if (event == WEBKIT_LOAD_STARTED) {
                 auto *self = static_cast<State *>(data);
                 self->ready = false;
+                self->readyTicks = 0;
+                self->revealed = false;
+                if (self->window) gtk_widget_set_opacity(self->window, 0.0);
                 // A fresh page has no labels yet; the kept map goes out again with the next delivery.
                 std::lock_guard<std::mutex> lock(self->inbox);
                 self->hudLabelsDelivered = false;
@@ -531,6 +561,7 @@ struct LinuxControlsOverlay::State : std::enable_shared_from_this<State> {
         gdk_x11_window_set_frame_sync_enabled(native, FALSE);
         int error = gdk_x11_display_error_trap_pop(display);
         if (error) throw std::runtime_error("Unable to configure GTK controls toplevel.");
+        gtk_widget_set_opacity(window, 0.0);
         if (!layout()) throw std::runtime_error("X11 Canvas disappeared during controls creation.");
         gdk_display_flush(display);
         timer = g_timeout_add(250, [](gpointer data) -> gboolean {
@@ -538,6 +569,11 @@ struct LinuxControlsOverlay::State : std::enable_shared_from_this<State> {
             // The callback owns removal when it returns REMOVE; do not retain
             // its expired ID for the synchronous shutdown queued behind it.
             if (self.closing) { self.timer = 0; return G_SOURCE_REMOVE; }
+            if (!self.mapFallback && ++self.ticksSinceCreate >= kMapFallbackTicks) {
+                self.mapFallback = true;
+                if (!self.ready) self.reveal();
+            }
+            if (self.ready && !self.revealed && ++self.readyTicks >= kMapFallbackTicks) self.reveal();
             if (!self.layout()) { self.timer = 0; self.destroy(); return G_SOURCE_REMOVE; }
             try { self.syncPlayback(); }
             catch (const std::exception &error) { std::fprintf(stderr, "Linux controls state: %s\n", error.what()); }
@@ -642,7 +678,8 @@ bool LinuxControlsOverlay::setPiPHudSuppressed(uint64_t session, bool suppressed
             state->syncPlayback();
             state->applyControlsZoom();
             // Geometry was aligned while hidden and verified again above. No second resize.
-            if (state->hostWindowFocused && canvas.map_state == IsViewable) {
+            if (state->ready && state->hostWindowFocused && canvas.map_state == IsViewable) {
+                state->reveal();
                 gtk_widget_show_all(state->window);
                 gdk_window_raise(gtk_widget_get_window(state->window));
             }

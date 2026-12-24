@@ -1531,10 +1531,14 @@ private:
     }
 
     // The first pid found from [active] up to its top-level, on the window itself or on its client leader, decides.
-    // If no owner can be established, treat it as ours: KWin also reports a propertyless active window at times when
-    // no other application is in front (and the tree walk below found no pid at all, so nothing pointed away from us).
-    // Treating that as "another application" made pause-when-backgrounded kill playback (and with it the perceived
-    // media keys) while Nuvio was in front.
+    // If no owner can be established, it is not ours: keeping playback running in the background is worse than
+    // pausing briefly when the window manager exposes an ownerless active window.
+    // fork:linux - measured on KWin Wayland (Dec 2026) this whole probe cannot answer: KWin reparents XWayland
+    // clients, so the walk below ends on KWin's frame and every window reads as another application's even with
+    // Nuvio in front (AWT publishes no _NET_WM_PID), while _NET_ACTIVE_WINDOW never moves to a Wayland window at
+    // all (it froze on a 1x1 override-redirect helper through an X11 app and a Wayland app taking focus in turn).
+    // DesktopForegroundWatcher therefore asks AWT's window focus on Linux instead, and nothing reads this probe
+    // there except as a defensive fallback. Kept for other window managers and for the JNI surface's shape.
     bool ours(Window active, Window root) {
         const unsigned long self = static_cast<unsigned long>(getpid());
         Window window = active;
@@ -1552,7 +1556,7 @@ private:
             if (!valid) break;
             window = parent;
         }
-        return true;
+        return false;
     }
 };
 }

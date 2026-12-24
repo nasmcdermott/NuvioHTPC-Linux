@@ -3,6 +3,7 @@ package com.nuvio.app.features.screensaver
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.input.GamepadInput
 import com.nuvio.app.features.player.desktop.DesktopHostOs
+import com.nuvio.app.features.player.desktop.DesktopForegroundWatcher
 import com.nuvio.app.features.player.desktop.NativePlayerBridge
 import com.nuvio.app.features.showcase.ShowcaseController
 import java.awt.AWTEvent
@@ -350,7 +351,10 @@ internal object DesktopScreensaver {
 
     private fun isForeground(window: Window): Boolean {
         if (nativeIdleUnavailable) return window.isActive
-        return runCatching { NativePlayerBridge.isForegroundProcess() }.getOrElse { window.isActive }
+        // fork:linux - AWT focus is the foreground authority on Linux (KWin Wayland breaks the
+        // bridge's X11 probe; see DesktopForegroundWatcher); Windows keeps the bridge's answer.
+        return runCatching { DesktopForegroundWatcher.awtForegroundOrNull()
+            ?: NativePlayerBridge.isForegroundProcess() }.getOrElse { window.isActive }
     }
 
     /**

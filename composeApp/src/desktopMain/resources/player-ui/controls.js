@@ -68,6 +68,14 @@ const root = document.getElementById("playerRoot");
 // which the DEB runs on there), so the vendor in between is allowed.
 const linuxHost = /\(X11;[^)]*\bLinux\b/.test(navigator.userAgent);
 root.classList.toggle("linux-host", linuxHost);
+// fork:linux - the native HUD maps this window as soon as the page reports controlsReady, then
+// keeps it at window opacity 0 until the first real controls state has painted and this page posts
+// "hudPainted". Hiding the page until that handshake also protects against the bootstrap opening
+// overlay flashing for a frame if the compositor ignores window opacity. The timeout in the startup
+// block releases it if controls never arrive (for example a hero/preview surface with no state).
+if (linuxHost) root.style.visibility = "hidden";
+let linuxDamageChromeHidden = null;
+let linuxDamageOpeningShown = null;
 // fork:linux - text writes that change nothing are skipped. renderChrome runs on every state push
 // (four times a second) and assigns every label's textContent again, mostly with the same string.
 // WebKitGTK, which paints the Linux HUD in software, then lays out and repaints each of them, and
@@ -2559,6 +2567,7 @@ const setImageVisualState = (element, stateName) => {
     target.classList.remove("image-loading", "image-loaded", "image-error");
     if (stateName) target.classList.add(`image-${stateName}`);
   });
+  if (linuxHost) window.pokeLinuxDamageDriver?.();
 };
 
 /**
@@ -8067,8 +8076,16 @@ const renderChrome = () => {
   const showOpening = renderOpeningOverlay(showError);
   // The pause overlay, loading and opening screens all fade full-bleed gradients over the
   // transparent window while the chrome is hidden; each needs the driver's full-window frames
-  // or the blend bug doubles their scrims (driver block near the resize workaround).
-  if (linuxHost) window.syncLinuxDamageDriver?.(!isChromeHidden || !state.isPlaying || showOpening);
+  // or the blend bug doubles their scrims (driver block near the resize workaround). A change
+  // between these layers (opening cover in/out, chrome in/out) gets a display-rate burst so the
+  // cross-fade never presents a partial frame.
+  if (linuxHost) {
+    const layerChanged = linuxDamageChromeHidden !== isChromeHidden || linuxDamageOpeningShown !== showOpening;
+    linuxDamageChromeHidden = isChromeHidden;
+    linuxDamageOpeningShown = showOpening;
+    if (layerChanged) window.pokeLinuxDamageDriver?.();
+    window.syncLinuxDamageDriver?.(!isChromeHidden || !state.isPlaying || showOpening);
+  }
   renderPauseMetadataOverlay(showOpening || showError);
   syncParentalGuide(showOpening || showError);
 
@@ -8173,6 +8190,9 @@ const renderChrome = () => {
   syncChromeAutoHideTimer(showOpening);
   updatePlayerClock();
   renderPlaybackInfoPanel();
+  // Any DOM change made above is in this same frame as a full-viewport repaint, so WebKitGTK
+  // presents the whole page instead of a partial damage tile that could flash for one frame.
+  if (linuxHost && (!isChromeHidden || !state.isPlaying || showOpening)) window.damageLinuxHudNow?.();
 };
 
 const playerClockFormatter = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
@@ -8193,6 +8213,7 @@ const updatePlayerClock = () => {
   playerEndTime.textContent = state.iptv
     ? (state.iptv.exitLabel || state.closeLabel || "Exit")
     : hudFormat("player_hud_ends_at", "%1$s ends at %2$s", contentLabel, playerClockFormatter.format(endTime));
+  if (linuxHost) window.damageLinuxHudNow?.();
 };
 window.setInterval(updatePlayerClock, 1000);
 
@@ -10644,6 +10665,37 @@ window.playerUpdate = update => {
   }
 };
 
+let hudFirstFrameSent = false;
+let hudFirstFramePending = false;
+const revealLinuxHudFirstFrame = () => {
+  if (hudFirstFrameSent || hudFirstFramePending) return;
+  hudFirstFramePending = true;
+  root.style.visibility = "";
+  // WebKitGTK's partial presents can leave a flash on the first visible frame. Keep the damage
+  // driver at display rate and let the newly visible page present a full-window frame (twice)
+  // before the native side raises window opacity.
+  window.pokeLinuxDamageDriver?.();
+  const finish = () => {
+    if (hudFirstFrameSent) return;
+    hudFirstFrameSent = true;
+    hudFirstFramePending = false;
+    send("hudPainted", 0);
+  };
+  if (typeof window.requestAnimationFrame === "function") {
+    window.requestAnimationFrame(() => window.requestAnimationFrame(finish));
+  } else {
+    window.setTimeout(finish, 0);
+  }
+};
+const scheduleLinuxHudFirstFrame = () => {
+  if (!linuxHost || hudFirstFrameSent || hudFirstFramePending) return;
+  if (typeof window.requestAnimationFrame === "function") {
+    window.requestAnimationFrame(() => window.requestAnimationFrame(revealLinuxHudFirstFrame));
+  } else {
+    window.setTimeout(revealLinuxHudFirstFrame, 0);
+  }
+};
+
 window.playerControls = nextState => {
   const previousCloseToken = Number(state.closeModalsToken) || 0;
   const previousPartyPanelToken = Number(currentParty().openPanelToken) || 0;
@@ -10705,6 +10757,7 @@ window.playerControls = nextState => {
     openSourcesPanelForHud();
   }
   render();
+  if (isFirstPlayerControls) scheduleLinuxHudFirstFrame();
 };
 
 let activePipPointerId = null;
@@ -11448,9 +11501,6 @@ const watchDisplayScaleChanges = () => {
 };
 watchDisplayScaleChanges();
 updateViewportUiScale();
-focusShortcutRoot();
-render();
-send("controlsReady", 0);
 
 // fork:linux - WebKitGTK presents a partial update by replacing the whole transparent window's
 // content with only the damaged region, and a partial present blends the current page over stale
@@ -11459,7 +11509,8 @@ send("controlsReady", 0);
 // display-rate for 500ms after arming and for 1.5s after any focus change, ~18fps otherwise, so
 // the WebProcess is not starved the way an always-on 60fps driver starved it (a 5s-old frame
 // blended back into the clock). Paused while the chrome hides, so idle playback keeps the
-// upstream idle-CPU behaviour.
+// upstream idle-CPU behaviour. Defined before render(): renderChrome arms it on the page's very
+// first frame, so that frame is already a full-window present.
 if (linuxHost) {
   const damageDriver = document.createElement("div");
   damageDriver.setAttribute("aria-hidden", "true");
@@ -11481,6 +11532,13 @@ if (linuxHost) {
       document.documentElement.style.backgroundColor = damageDriverPhase ? "rgba(0, 0, 0, .004)" : "rgba(0, 0, 0, 0)";
     }
   };
+  window.damageLinuxHudNow = () => {
+    const now = window.performance.now();
+    damageDriverPhase ^= 1;
+    damageDriverLast = now;
+    damageDriverBurstUntil = Math.max(damageDriverBurstUntil, now + 150);
+    document.documentElement.style.backgroundColor = damageDriverPhase ? "rgba(0, 0, 0, .004)" : "rgba(0, 0, 0, 0)";
+  };
   let damageDriverLinger = 0;
   window.syncLinuxDamageDriver = active => {
     window.clearTimeout(damageDriverLinger);
@@ -11497,6 +11555,13 @@ if (linuxHost) {
     }
   };
 }
+
+focusShortcutRoot();
+render();
+send("controlsReady", 0);
+if (linuxHost) window.setTimeout(() => {
+  if (!hasReceivedPlayerControls) revealLinuxHudFirstFrame();
+}, 1500);
 
 // fork:linux - the HUD window changing size (the YouTube corner player's drags) leaves WebKitGTK's CPU
 // painting with stale or empty regions: buttons cut off, a seek bar left at its old length while

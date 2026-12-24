@@ -2,6 +2,7 @@ package com.nuvio.app.core.diagnostics
 
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.perf.PerfTelemetry
+import com.nuvio.app.features.player.desktop.DesktopForegroundWatcher
 import com.nuvio.app.features.player.desktop.NativePlayerBridge
 import kotlin.concurrent.thread
 
@@ -44,7 +45,11 @@ internal object DesktopIoLog {
                 }
                 if (now != null) {
                     previous?.let { before ->
-                        val front = runCatching { NativePlayerBridge.isForegroundProcess() }.getOrDefault(true)
+                        // fork:linux - AWT focus is the foreground authority (KWin Wayland breaks the
+                        // bridge's X11 probe; see DesktopForegroundWatcher). Falls back to the bridge
+                        // where AWT does not answer.
+                        val front = runCatching { DesktopForegroundWatcher.awtForegroundOrNull()
+                            ?: NativePlayerBridge.isForegroundProcess() }.getOrDefault(true)
                         log.i {
                             describeIoMinute(
                                 before = before,
