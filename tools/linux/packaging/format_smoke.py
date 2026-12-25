@@ -101,7 +101,7 @@ def check_clean():
 def inside(fmt, package, out):
     if fmt == 'deb':
         apt_install(str(package))
-        command = ['/usr/bin/nuvio-desktop']
+        command = ['/usr/bin/nuvio-htpc']
         extra = {}
     else:
         apt_install(*APPIMAGE_HOST_PACKAGES)

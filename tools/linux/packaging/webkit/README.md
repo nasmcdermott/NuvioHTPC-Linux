@@ -329,7 +329,7 @@ env -u DISPLAY -u WAYLAND_DISPLAY -u NUVIO_RUN_LIVE_DISPLAY_TESTS \
 
 env -u DISPLAY -u WAYLAND_DISPLAY -u NUVIO_RUN_LIVE_DISPLAY_TESTS \
   python3 tools/linux/packaging/webkit/probe-isolated.py \
-  --image build/linux-packaging/Nuvio.AppDir/usr/lib/nuvio-desktop \
+  --image build/linux-packaging/Nuvio.AppDir/usr/lib/nuvio-htpc \
   --tools build/linux-webkit/probe-tools \
   --controls composeApp/src/desktopMain/resources/player-ui \
   --output build/linux-webkit/isolated-acceptance

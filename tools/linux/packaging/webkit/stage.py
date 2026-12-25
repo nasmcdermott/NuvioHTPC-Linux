@@ -107,7 +107,7 @@ def archive_source(work, generation):
     if inventory(source) != record['corresponding_source']:
         raise ValueError('Corresponding-source changed during assembly')
     resources = work / 'webkit-resource-sources'
-    runtime = json.loads((work / 'Nuvio.AppDir/usr/lib/nuvio-desktop/share/nuvio-webkit/runtime.json').read_text())
+    runtime = json.loads((work / 'Nuvio.AppDir/usr/lib/nuvio-htpc/share/nuvio-webkit/runtime.json').read_text())
     if runtime['recipe_identity'] != record['recipe_identity'] or runtime['build_policy'] != packaged_build_policy(record['build_policy']):
         raise ValueError('Runtime policy does not match its corresponding-source build record')
     if inventory(resources) != runtime['resource_source_files']:
@@ -257,9 +257,9 @@ def stage(image, generation, resource_sources):
     if record['corresponding_source'] != inventory(generation / 'corresponding-source'):
         raise ValueError('Engine source/notices inventory mismatch')
     shutil.copytree(generation / 'corresponding-source/notices', image / 'share/licenses', dirs_exist_ok=True)
-    shutil.copy2(HERE / 'nuvio-appimage', image / 'bin/nuvio-desktop')
-    (image / 'bin/nuvio-desktop').chmod(0o755)
-    copied.add('bin/nuvio-desktop')
+    shutil.copy2(HERE / 'nuvio-appimage', image / 'bin/nuvio-htpc')
+    (image / 'bin/nuvio-htpc').chmod(0o755)
+    copied.add('bin/nuvio-htpc')
     metadata = image / 'share/nuvio-webkit'
     metadata.mkdir(parents=True)
     require_files(image, packaged=True)

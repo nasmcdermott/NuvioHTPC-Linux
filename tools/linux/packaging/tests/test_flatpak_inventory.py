@@ -18,7 +18,7 @@ import native_fixture
 import notice_contract
 import verify
 
-IMAGE = '/files/lib/nuvio-desktop'
+IMAGE = '/files/lib/nuvio-htpc'
 
 
 class FlatpakNativeInventoryTest(unittest.TestCase):
@@ -60,7 +60,7 @@ class FlatpakNativeInventoryTest(unittest.TestCase):
         (self.work / 'artifacts/Nuvio.flatpak').write_bytes(flatpak_bundle.fixture_bundle(
             'app/com.example.NuvioFixture/x86_64/nightly', runtime_repo=('s', runtime_repo),
             **{'deltas/fixture/0': ('ay', bytes(8192))}))
-        staging = self.work / 'flatpak-build/files/lib/nuvio-desktop'
+        staging = self.work / 'flatpak-build/files/lib/nuvio-htpc'
         shutil.copytree(canonical, staging, symlinks=True)
         (self.work / 'flatpak-build/metadata').write_bytes(b'fixture metadata')
         # What the bundle exported; tests change it to model a different export.
@@ -69,8 +69,8 @@ class FlatpakNativeInventoryTest(unittest.TestCase):
         self.cat_paths = []
         # What build-export makes of the packaged desktop entry (Exec rewritten, MimeType kept).
         self.exported_desktop = (pathlib.Path(verify.__file__).parent / 'com.nuvio.media.desktop.desktop').read_text().replace(
-            'Exec=nuvio-desktop %u', 'Exec=/usr/bin/flatpak run --branch=nightly --arch=x86_64 '
-            '--command=nuvio-desktop --file-forwarding com.example.NuvioFixture @@u %u @@').encode()
+            'Exec=nuvio-htpc %u', 'Exec=/usr/bin/flatpak run --branch=nightly --arch=x86_64 '
+            '--command=nuvio-htpc --file-forwarding com.example.NuvioFixture @@u %u @@').encode()
 
     def listing(self):
         lines = ['d00755 0 0 0 ' + IMAGE]
@@ -147,7 +147,7 @@ class FlatpakNativeInventoryTest(unittest.TestCase):
                                 (jar_notice, 'JAR notice index')]:
             with self.subTest(message=message):
                 shutil.rmtree(self.exported)
-                shutil.copytree(self.work / 'flatpak-build/files/lib/nuvio-desktop', self.exported, symlinks=True)
+                shutil.copytree(self.work / 'flatpak-build/files/lib/nuvio-htpc', self.exported, symlinks=True)
                 change(self.exported)
                 with self.assertRaisesRegex(ValueError, message):
                     self.audit()

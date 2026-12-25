@@ -37,7 +37,7 @@ lib/native/            -Pnuvio.linux.nativeRuntimeDir: libplayer_bridge.so, libm
 ```
 
 `NativeImageSupport` sets `java.home` to `lib/runtime`, so `NativePlayerBridge` finds `lib/native`
-exactly as in the JVM package, and `LinuxDesktopRelaunch` finds the packages' `bin/nuvio-desktop`
+exactly as in the JVM package, and `LinuxDesktopRelaunch` finds the packages' `bin/nuvio-htpc`
 one level up from `lib/nuvio`. libjawt.so resolves `libawt.so` by soname to the copy already loaded
 from `lib/`; the "linux jdk libraries" probe fails if any of them is mapped twice.
 

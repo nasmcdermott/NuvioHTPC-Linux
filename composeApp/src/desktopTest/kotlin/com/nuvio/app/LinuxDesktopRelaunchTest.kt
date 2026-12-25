@@ -27,7 +27,7 @@ class LinuxDesktopRelaunchTest {
 
     @Test
     fun appImageRestartsTheStableExecutableNotTheTemporaryMount() {
-        val packaged = "/tmp/.mount_nuvio/usr/lib/nuvio-desktop/bin/nuvio"
+        val packaged = "/tmp/.mount_nuvio/usr/lib/nuvio-htpc/bin/nuvio"
         val image = "/tmp/downloads/Nuvio 'test' \$(no-shell).AppImage"
         val launcher = LinuxDesktopRelaunch.resolveLauncher(
             packaged, mapOf("APPIMAGE" to image, "APPDIR" to "/tmp/.mount_nuvio"),
@@ -41,35 +41,35 @@ class LinuxDesktopRelaunchTest {
 
     @Test
     fun debUsesRuntimeWrapperAndFlatpakStaysInsideItsSandbox() {
-        val packaged = "/opt/nuvio-desktop/bin/nuvio"
+        val packaged = "/opt/nuvio-htpc/bin/nuvio"
         assertEquals(
-            Path.of("/opt/nuvio-desktop/bin/nuvio-desktop"),
+            Path.of("/opt/nuvio-htpc/bin/nuvio-htpc"),
             LinuxDesktopRelaunch.resolveLauncher(packaged, emptyMap()) { true }?.path,
         )
         assertEquals(
-            LinuxDesktopRelaunch.Launcher(Path.of("/app/bin/nuvio-desktop"), flatpak = true),
-            LinuxDesktopRelaunch.resolveLauncher("/app/lib/nuvio-desktop/bin/nuvio", mapOf("FLATPAK_ID" to "test")) { true },
+            LinuxDesktopRelaunch.Launcher(Path.of("/app/bin/nuvio-htpc"), flatpak = true),
+            LinuxDesktopRelaunch.resolveLauncher("/app/lib/nuvio-htpc/bin/nuvio", mapOf("FLATPAK_ID" to "test")) { true },
         )
         assertNull(LinuxDesktopRelaunch.resolveLauncher(packaged, emptyMap()) { it.toString() == packaged })
         // Native image: jpackage.app-path is the executable in lib/, the wrapper stays in bin/.
         assertEquals(
-            Path.of("/opt/nuvio-desktop/bin/nuvio-desktop"),
-            LinuxDesktopRelaunch.resolveLauncher("/opt/nuvio-desktop/lib/nuvio", emptyMap()) { true }?.path,
+            Path.of("/opt/nuvio-htpc/bin/nuvio-htpc"),
+            LinuxDesktopRelaunch.resolveLauncher("/opt/nuvio-htpc/lib/nuvio", emptyMap()) { true }?.path,
         )
         assertNull(LinuxDesktopRelaunch.resolveLauncher("/nuvio", emptyMap()) { true })
     }
 
     @Test
     fun flatpakUpdateRestartStartsTheLatestDeploymentInANewSandbox() {
-        val flatpak = LinuxDesktopRelaunch.Launcher(Path.of("/app/bin/nuvio-desktop"), flatpak = true)
+        val flatpak = LinuxDesktopRelaunch.Launcher(Path.of("/app/bin/nuvio-htpc"), flatpak = true)
         val latest = LinuxDesktopRelaunch.latestFlatpakLauncher(flatpak) { it == Path.of("/usr/bin/flatpak-spawn") }
         assertEquals(
-            listOf("/usr/bin/flatpak-spawn", "--latest-version", "/app/bin/nuvio-desktop"),
+            listOf("/usr/bin/flatpak-spawn", "--latest-version", "/app/bin/nuvio-htpc"),
             LinuxDesktopRelaunch.command(assertNotNull(latest)),
         )
-        assertEquals(listOf("/app/bin/nuvio-desktop"), LinuxDesktopRelaunch.command(flatpak))
+        assertEquals(listOf("/app/bin/nuvio-htpc"), LinuxDesktopRelaunch.command(flatpak))
         assertNull(LinuxDesktopRelaunch.latestFlatpakLauncher(flatpak) { false }, "No flatpak-spawn, no restart")
-        val deb = LinuxDesktopRelaunch.Launcher(Path.of("/opt/nuvio-desktop/bin/nuvio-desktop"))
+        val deb = LinuxDesktopRelaunch.Launcher(Path.of("/opt/nuvio-htpc/bin/nuvio-htpc"))
         assertNull(LinuxDesktopRelaunch.latestFlatpakLauncher(deb) { true }, "Only a Flatpak launcher is respawned")
     }
 
@@ -172,7 +172,7 @@ class LinuxDesktopRelaunchTest {
     @Test
     fun flatpakDriverPathsAreRestoredAtExecRatherThanInjectedIntoTheHelper() {
         val result = assertNotNull(LinuxDesktopRelaunch.childEnvironment(
-            LinuxDesktopRelaunch.Launcher(Path.of("/app/bin/nuvio-desktop"), flatpak = true),
+            LinuxDesktopRelaunch.Launcher(Path.of("/app/bin/nuvio-htpc"), flatpak = true),
             mapOf("LD_LIBRARY_PATH" to "/app/lib/native:/usr/lib/GL/default/lib", "FLATPAK_ID" to "test"), emptyMap(),
         ))
         assertFalse("LD_LIBRARY_PATH" in result)

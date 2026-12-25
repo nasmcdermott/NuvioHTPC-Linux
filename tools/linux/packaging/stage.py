@@ -72,8 +72,8 @@ def stage(work, source=pathlib.Path('/source'), media=pathlib.Path('/media'),
     shutil.copy2(work / 'torrserver/TorrServer', torrserver)
     torrserver.chmod(0o755)
     here = source / 'tools/linux/packaging'
-    shutil.copy2(here / 'nuvio-desktop', destination / 'bin/nuvio-desktop')
-    (destination / 'bin/nuvio-desktop').chmod(0o755)
+    shutil.copy2(here / 'nuvio-htpc', destination / 'bin/nuvio-htpc')
+    (destination / 'bin/nuvio-htpc').chmod(0o755)
     share = destination / 'share'
     shutil.copytree(media / 'share', share, dirs_exist_ok=True)
     remove_build_data(destination, contract)

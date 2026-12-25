@@ -23,7 +23,7 @@ Usage:
   python3 tools/linux/packaging/dev_flatpak.py \
       --app-image composeApp/build/compose/binaries/main-release/app/nuvio \
       --version 1.42.0 --work-dir composeApp/build/flatpak-linux \
-      --output composeApp/build/flatpak-linux/Nuvio-Desktop-1.42.0-dev-x86_64.flatpak
+      --output composeApp/build/flatpak-linux/Nuvio-HTPC-1.42.0-dev-x86_64.flatpak
 """
 import argparse
 import datetime
@@ -77,7 +77,7 @@ set -eu
 unset LD_PRELOAD
 # Development bundles share the installed app's profile instead of a sandbox-only one.
 export XDG_CONFIG_HOME="$HOME/.config"
-exec /app/lib/nuvio-desktop/bin/nuvio "$@"
+exec /app/lib/nuvio-htpc/bin/nuvio "$@"
 '''
 
 
@@ -105,7 +105,7 @@ def build(app_image: pathlib.Path, version: str, work: pathlib.Path, output: pat
     subprocess.run(
         ['flatpak', 'build-init', str(root), app_id, runtime, runtime, branch], check=True)
 
-    image = root / 'files' / 'lib' / 'nuvio-desktop'
+    image = root / 'files' / 'lib' / 'nuvio-htpc'
     shutil.copytree(app_image, image, symlinks=True)
     # Use the runtime's loader and driver, never a second Vulkan loader.
     for path in (image / 'lib' / 'native').glob('libvulkan.so*'):
@@ -113,7 +113,7 @@ def build(app_image: pathlib.Path, version: str, work: pathlib.Path, output: pat
 
     bin_dir = root / 'files' / 'bin'
     bin_dir.mkdir(parents=True)
-    entrypoint = bin_dir / 'nuvio-desktop'
+    entrypoint = bin_dir / 'nuvio-htpc'
     entrypoint.write_text(launcher_text())
     entrypoint.chmod(0o755)
 
@@ -128,7 +128,7 @@ def build(app_image: pathlib.Path, version: str, work: pathlib.Path, output: pat
     permissions = json.loads((HERE / 'flatpak-permissions.json').read_text())
     permissions.append('--filesystem=xdg-config/nuviohtpc:create')
     subprocess.run(
-        ['flatpak', 'build-finish', '--command=nuvio-desktop', *permissions, str(root)], check=True)
+        ['flatpak', 'build-finish', '--command=nuvio-htpc', *permissions, str(root)], check=True)
     grant_input_device(root / 'metadata')
 
     repository = work / 'flatpak-repo'

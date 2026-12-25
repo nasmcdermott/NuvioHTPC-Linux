@@ -156,13 +156,13 @@ cmake --build build/hdr-native --target player_bridge nuvio-hdr-probe linux_hdr_
 build/hdr-native/linux_hdr_session_test --expect-wayland=yes
 # Package static gate (any extracted DEB / AppImage payload; never runs the app):
 python3 -c 'import sys; sys.path.insert(0, "tools/linux/packaging"); import verify, pathlib; \
-  print(verify.check_hdr_probe(pathlib.Path(sys.argv[1])))' /path/to/opt/nuvio-desktop
+  print(verify.check_hdr_probe(pathlib.Path(sys.argv[1])))' /path/to/opt/nuvio-htpc
 # Flatpak: the installed app's permissions must list both sockets.
 flatpak info --show-permissions com.nuvio.media.desktop | grep -E '^sockets='
 
 # 1. Read-only capability snapshot in the real session (unmapped surface only).
-#    Use the packaged helper: /opt/nuvio-desktop/lib/native/nuvio-hdr-probe (DEB),
-#    `flatpak run --command=/app/lib/nuvio-desktop/lib/native/nuvio-hdr-probe
+#    Use the packaged helper: /opt/nuvio-htpc/lib/native/nuvio-hdr-probe (DEB),
+#    `flatpak run --command=/app/lib/nuvio-htpc/lib/native/nuvio-hdr-probe
 #    com.nuvio.media.desktop --probe-json` (Flatpak), or build/hdr-native/ (source).
 timeout --signal=TERM --kill-after=2s 20s \
   build/hdr-native/nuvio-hdr-probe --probe-json | python3 -m json.tool

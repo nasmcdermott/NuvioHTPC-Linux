@@ -83,7 +83,7 @@ jobs:
           # digest/snapshot/hash-pinned disposable builder in the repository.
           # Wait for the runner's own apt-daily/unattended-upgrades instead of failing on its dpkg lock.
           sudo apt-get -o DPkg::Lock::Timeout=300 -o Acquire::Retries=3 update
-          sudo apt-get -o DPkg::Lock::Timeout=300 install -y podman gh jq flatpak ostree desktop-file-utils rpm cpio libwebkit2gtk-4.1-0 libva2 libva-drm2 libva-x11-2 libxss1 libasound2 libpulse0 liblcms2-2
+          sudo apt-get -o DPkg::Lock::Timeout=300 install -y podman gh jq flatpak ostree desktop-file-utils rpm cpio gnupg libwebkit2gtk-4.1-0 libva2 libva-drm2 libva-x11-2 libxss1 libasound2 libpulse0 liblcms2-2
           dpkg-query -W > "$RUNNER_TEMP/runner-packages.tsv"
       - name: Download trusted engine and its canonical builder seed
         if: ${{ env.ENGINE_RUN != '' }}
@@ -251,14 +251,14 @@ jobs:
             registry.fedoraproject.org/fedora:41 bash -c '
               set -euo pipefail
               dnf -y --setopt=install_weak_deps=False install /rpms/*.rpm
-              rpm --verify nuvio-desktop
-              test -x /usr/bin/nuvio-desktop
-              test -x /opt/nuvio-desktop/lib/nuvio
-              test -s /opt/nuvio-desktop/share/nuvio-native-image/inputs.json
-              test ! -e /opt/nuvio-desktop/lib/runtime/lib/server
-              [[ -z "$(find /opt/nuvio-desktop -name "*.jar" -type f -print -quit)" ]]
-              test -s /opt/nuvio-desktop/lib/native/libplayer_bridge.so
-              test -s /opt/nuvio-desktop/lib/native/libmpv.so.2
+              rpm --verify nuvio-htpc
+              test -x /usr/bin/nuvio-htpc
+              test -x /opt/nuvio-htpc/lib/nuvio
+              test -s /opt/nuvio-htpc/share/nuvio-native-image/inputs.json
+              test ! -e /opt/nuvio-htpc/lib/runtime/lib/server
+              [[ -z "$(find /opt/nuvio-htpc -name "*.jar" -type f -print -quit)" ]]
+              test -s /opt/nuvio-htpc/lib/native/libplayer_bridge.so
+              test -s /opt/nuvio-htpc/lib/native/libmpv.so.2
             '
           echo "RPM Fedora 41 install smoke test PASSED"
           # Current Fedora too: its library sonames drift ahead of the pinned 41,
@@ -268,9 +268,9 @@ jobs:
             registry.fedoraproject.org/fedora:latest bash -c '
               set -euo pipefail
               dnf -y --setopt=install_weak_deps=False install /rpms/*.rpm
-              rpm --verify nuvio-desktop
-              test -x /usr/bin/nuvio-desktop
-              test -x /opt/nuvio-desktop/lib/nuvio
+              rpm --verify nuvio-htpc
+              test -x /usr/bin/nuvio-htpc
+              test -x /opt/nuvio-htpc/lib/nuvio
             '
           echo "RPM current-Fedora install smoke test PASSED"
       - name: Smoke-install DEB on Ubuntu 22.04
@@ -286,21 +286,21 @@ jobs:
           [[ ${#debs[@]} -eq 1 && -s "${debs[0]}" ]]
           sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 \
             install -y --no-install-recommends "$PWD/${debs[0]}"
-          [[ "$(dpkg-query -W -f='${Status}' nuvio-desktop)" == "install ok installed" ]]
+          [[ "$(dpkg-query -W -f='${Status}' nuvio-htpc)" == "install ok installed" ]]
           sudo dpkg --audit
-          sudo dpkg -V nuvio-desktop
-          test -x /usr/bin/nuvio-desktop
+          sudo dpkg -V nuvio-htpc
+          test -x /usr/bin/nuvio-htpc
           # GraalVM native image only: no JVM and no application JAR.
-          test -x /opt/nuvio-desktop/lib/nuvio
-          test -s /opt/nuvio-desktop/share/nuvio-native-image/inputs.json
-          test ! -e /opt/nuvio-desktop/lib/runtime/lib/server
-          [[ -z "$(find /opt/nuvio-desktop -name '*.jar' -type f -print -quit)" ]]
-          test -s /opt/nuvio-desktop/lib/native/libplayer_bridge.so
-          test -s /opt/nuvio-desktop/lib/native/libmpv.so.2
+          test -x /opt/nuvio-htpc/lib/nuvio
+          test -s /opt/nuvio-htpc/share/nuvio-native-image/inputs.json
+          test ! -e /opt/nuvio-htpc/lib/runtime/lib/server
+          [[ -z "$(find /opt/nuvio-htpc -name '*.jar' -type f -print -quit)" ]]
+          test -s /opt/nuvio-htpc/lib/native/libplayer_bridge.so
+          test -s /opt/nuvio-htpc/lib/native/libmpv.so.2
           # The DEB's Depends must cover the executable and the JDK libraries it emitted
           # (lib/ last only so libjawt.so finds libawt.so, as the running executable provides).
-          for f in /opt/nuvio-desktop/lib/nuvio /opt/nuvio-desktop/lib/*.so /opt/nuvio-desktop/lib/runtime/lib/libjawt.so; do
-            out=$(LD_LIBRARY_PATH=/opt/nuvio-desktop/lib/native:/opt/nuvio-desktop/lib/runtime/lib:/opt/nuvio-desktop/lib ldd "$f")
+          for f in /opt/nuvio-htpc/lib/nuvio /opt/nuvio-htpc/lib/*.so /opt/nuvio-htpc/lib/runtime/lib/libjawt.so; do
+            out=$(LD_LIBRARY_PATH=/opt/nuvio-htpc/lib/native:/opt/nuvio-htpc/lib/runtime/lib:/opt/nuvio-htpc/lib ldd "$f")
             if grep -q 'not found' <<<"$out"; then echo "$f"; echo "$out"; exit 1; fi
           done
           echo "DEB Ubuntu 22.04 smoke test PASSED"
@@ -362,6 +362,34 @@ jobs:
           # Media/JDK/AppImage-Ubuntu source bundles plus SOURCE-MAP.json, all
           # hash-verified against pinned inputs; they join the normal artifact.
           python3 tools/linux/packaging/compliance/release_sources.py
+      - name: Sign release RPM
+        id: sign_rpm
+        if: ${{ !cancelled() && env.BOOTSTRAP_ONLY != 'true' && steps.native.outcome == 'success' }}
+        shell: bash
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          [[ -n "$GPG_PRIVATE_KEY" ]] || { echo 'GPG_PRIVATE_KEY repository secret is required to sign the release RPM'; exit 1; }
+          export GNUPGHOME="$RUNNER_TEMP/rpm-signing-gnupg"
+          install -d -m 700 "$GNUPGHOME"
+          printf '%s\n' "$GPG_PRIVATE_KEY" > "$RUNNER_TEMP/rpm-signing-key.asc"
+          chmod 600 "$RUNNER_TEMP/rpm-signing-key.asc"
+          gpg --batch --import "$RUNNER_TEMP/rpm-signing-key.asc"
+          rm -f "$RUNNER_TEMP/rpm-signing-key.asc"
+          KEYID=$(gpg --list-secret-keys --with-colons | awk -F: '/^sec/{print $5; exit}')
+          [[ -n "$KEYID" ]]
+          rpms=(build/linux-packaging/artifacts/*.rpm)
+          [[ ${#rpms[@]} -eq 1 && -s "${rpms[0]}" ]]
+          rpmsign --define "__gpg $(type -P gpg)" --define "_gpg_name $KEYID" --addsign "${rpms[0]}"
+          rpmdb="$RUNNER_TEMP/rpm-signing-rpmdb"
+          rm -rf "$rpmdb"
+          mkdir -p "$rpmdb"
+          rpm --dbpath "$rpmdb" --initdb
+          gpg --batch --armor --export "$KEYID" > build/linux-packaging/artifacts/KEY.gpg
+          rpm --dbpath "$rpmdb" --import build/linux-packaging/artifacts/KEY.gpg
+          rpm --dbpath "$rpmdb" -Kv "${rpms[0]}"
+          echo "Signed RPM: $KEYID"
       - name: Stop WebKit compiler before caching
         id: webkit_quiescent
         timeout-minutes: 10
@@ -407,6 +435,7 @@ jobs:
           [[ '${{ steps.flatpak.outcome }}' == success ]]
           [[ '${{ steps.evidence.outcome }}' == success ]]
           [[ '${{ steps.sources.outcome }}' == success ]]
+          [[ '${{ steps.sign_rpm.outcome }}' == success ]]
           test -s build/linux-packaging/artifacts/SOURCE-MAP.json
       - name: Require bootstrap seed export and upload
         if: ${{ always() && env.BOOTSTRAP_ONLY == 'true' }}
@@ -435,6 +464,7 @@ jobs:
           DEB_RESULT: ${{ steps.deb.outcome }}
           RPM_RESULT: ${{ steps.rpm.outcome }}
           RPM_SMOKE_RESULT: ${{ steps.rpm_smoke.outcome }}
+          SIGN_RPM_RESULT: ${{ steps.sign_rpm.outcome }}
           DEB_SMOKE_RESULT: ${{ steps.deb_smoke.outcome }}
           FLATPAK_RESULT: ${{ steps.flatpak.outcome }}
           FLATPAK_RUNTIME_RESULT: ${{ steps.flatpak_runtime.outcome }}
@@ -448,6 +478,7 @@ jobs:
             echo "| DEB static verification | $DEB_RESULT |"
             echo "| RPM static verification | $RPM_RESULT |"
             echo "| RPM Fedora install | $RPM_SMOKE_RESULT |"
+            echo "| RPM signing | $SIGN_RPM_RESULT |"
             echo "| DEB Ubuntu install | $DEB_SMOKE_RESULT |"
             echo "| Canonical native image, smoke gate, DEB and RPM build | $NATIVE_RESULT |"
             echo "| Private WebKit and AppImage | $APPIMAGE_RESULT |"

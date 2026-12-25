@@ -316,12 +316,12 @@ def build_inventory(repo, inputs, cache, package_rows, owner_rows, runtime=None,
     wm = json.loads((repo / 'tools/linux/packaging/webkit/manifest.json').read_text())
     source_evidence = verify_sources(repo, inputs, info, wm)
     provenance = json.loads((artifacts / 'flatpak-provenance.json').read_text())
-    flatpak_meta = inputs / 'flatpak/files/lib/nuvio-desktop/flatpak-provenance.json'
+    flatpak_meta = inputs / 'flatpak/files/lib/nuvio-htpc/flatpak-provenance.json'
     if json.loads(flatpak_meta.read_text()) != provenance or provenance['runtime_commit'] != config['flatpak_runtime_commit']:
         raise ValueError('Flatpak provenance differs')
-    images = {'deb': inputs / 'deb/opt/nuvio-desktop',
-              'appimage': inputs / 'appimage/squashfs-root/usr/lib/nuvio-desktop',
-              'flatpak': inputs / 'flatpak/files/lib/nuvio-desktop'}
+    images = {'deb': inputs / 'deb/opt/nuvio-htpc',
+              'appimage': inputs / 'appimage/squashfs-root/usr/lib/nuvio-htpc',
+              'flatpak': inputs / 'flatpak/files/lib/nuvio-htpc'}
     versions = dict(line.split('\t') for line in (inputs / 'webkit-source/engine/webkit-builder-packages.tsv').read_text().splitlines())
     # GraalVM native-image packages (no JARs, no JVM) record graalvm_release; JVM ones jdk_release.
     native = 'graalvm_release' in info

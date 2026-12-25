@@ -58,11 +58,11 @@ internal object LinuxDesktopRelaunch {
             return path.takeIf { it.isAbsolute && executable(it) }?.let(::Launcher)
         }
         if (!environment["FLATPAK_ID"].isNullOrBlank()) {
-            return Path.of("/app/bin/nuvio-desktop").takeIf(executable)?.let { Launcher(it, flatpak = true) }
+            return Path.of("/app/bin/nuvio-htpc").takeIf(executable)?.let { Launcher(it, flatpak = true) }
         }
-        // The runtime wrapper is bin/nuvio-desktop: beside jpackage's bin/nuvio, or one level up from
+        // The runtime wrapper is bin/nuvio-htpc: beside jpackage's bin/nuvio, or one level up from
         // a native image's lib/nuvio (NativeImageSupport points jpackage.app-path at the executable).
-        return packaged.parent?.resolveSibling("bin")?.resolve("nuvio-desktop")
+        return packaged.parent?.resolveSibling("bin")?.resolve("nuvio-htpc")
             ?.takeIf { it.isAbsolute && executable(it) }?.let(::Launcher)
     }
 

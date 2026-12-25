@@ -32,7 +32,7 @@ class DevRpmTest(unittest.TestCase):
             spec = dev_rpm.write_spec(top, '1.41.0', {'libmpv.so.2', 'libplayer_bridge.so'}, 'nuvio')
             text = spec.read_text()
         self.assertIn('__requires_exclude ^(libmpv[.]so[.]2|libplayer_bridge[.]so)([(]|$)', text)
-        self.assertIn('__provides_exclude_from ^/opt/nuvio-desktop/lib/(native|app)/.*$', text)
+        self.assertIn('__provides_exclude_from ^/opt/nuvio-htpc/lib/(native|app)/.*$', text)
         # rpmbuild strips backslashes in a spec, so the pattern must not rely on them.
         self.assertNotIn('\\\\', text)
 
@@ -40,7 +40,7 @@ class DevRpmTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             spec = dev_rpm.write_spec(spec_tree(Path(directory)), '1.41.0', set(), 'nuvio')
             text = spec.read_text()
-        self.assertIn('ln -s /opt/nuvio-desktop/bin/nuvio %{buildroot}/usr/bin/nuvio-desktop', text)
+        self.assertIn('ln -s /opt/nuvio-htpc/bin/nuvio %{buildroot}/usr/bin/nuvio-htpc', text)
         self.assertIn('%defattr(-,root,root,-)', text)
         self.assertIn('/usr/share/applications/com.nuvio.media.desktop.desktop', text)
         self.assertIn('/usr/share/icons/hicolor/512x512/apps/com.nuvio.media.desktop.png', text)

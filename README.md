@@ -39,12 +39,12 @@ new versions. You never need to re-download installers or revisit this page.
 ```bash
 # Fedora / RHEL (RPM)
 sudo dnf5 config-manager addrepo --from-repofile=https://nasmcdermott.github.io/packages/rpm/nasmcdermott.repo
-sudo dnf install nuvio-desktop
+sudo dnf install nuvio-htpc
 
 # Debian / Ubuntu (deb)
 curl -fsSL https://nasmcdermott.github.io/packages/apt/KEY.gpg | sudo tee /usr/share/keyrings/nasmcdermott.gpg > /dev/null
 echo "deb [signed-by=/usr/share/keyrings/nasmcdermott.gpg] https://nasmcdermott.github.io/packages/apt stable main" | sudo tee /etc/apt/sources.list.d/nasmcdermott.list
-sudo apt update && sudo apt install nuvio-desktop
+sudo apt update && sudo apt install nuvio-htpc
 
 # Flatpak (signed bundle repo; requires Flathub for the runtime)
 flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo

@@ -159,7 +159,7 @@ class Launch:
             'HOME': profile['home'], 'XDG_CONFIG_HOME': profile['config'], 'XDG_DATA_HOME': profile['data'],
             'XDG_CACHE_HOME': profile['cache'], 'TMPDIR': profile['tmp'], 'XDG_RUNTIME_DIR': profile['run'],
             'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8', 'TZ': 'UTC', 'DISPLAY': self.display,
-            # What the packages' runtime wrapper sets (tools/linux/packaging/nuvio-desktop).
+            # What the packages' runtime wrapper sets (tools/linux/packaging/nuvio-htpc).
             'GDK_BACKEND': 'x11',
         }
         if self.image_root:

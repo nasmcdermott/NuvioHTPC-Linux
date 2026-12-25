@@ -33,7 +33,7 @@ REPO = PACKAGING.parents[2]
 EVIDENCE = REPO / 'docs/compliance/evidence'
 APPIMAGE_LOCK = EVIDENCE / 'ubuntu-source-lock.json'
 RETENTION = EVIDENCE / 'dependency-source-retention.json'
-APPIMAGE_ROOT = 'Nuvio.AppDir/usr/lib/nuvio-desktop'
+APPIMAGE_ROOT = 'Nuvio.AppDir/usr/lib/nuvio-htpc'
 
 
 def sha(path):

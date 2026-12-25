@@ -106,7 +106,7 @@ def check_hdr_probe(root):
 
 def flatpak_executable(repository, ref, relative, label):
     """The exported bundle, not only staging, carries `relative` as an executable file."""
-    target = '/files/lib/nuvio-desktop/' + relative
+    target = '/files/lib/nuvio-htpc/' + relative
     listing = subprocess.check_output(['ostree', '--repo=' + str(repository), 'ls', ref, target], text=True)
     fields = listing.strip().split(maxsplit=4)
     # ostree ls: type+octal-mode, uid, gid, size, path (see flatpak_jar_names).
@@ -139,7 +139,7 @@ def check_abi(path, label):
             raise ValueError('ABI above Ubuntu 22.04 floor: ' + label + ': ' + tag)
 
 
-FLATPAK_IMAGE = '/files/lib/nuvio-desktop'
+FLATPAK_IMAGE = '/files/lib/nuvio-htpc'
 
 
 def flatpak_tree(repository, ref):
@@ -206,7 +206,7 @@ def check_native_payloads(root, native, embedded, onnx, artwork):
                 scope='Exact bytes in lib/nuvio; rights and source gates unchanged')
 
 
-REQUIRED = ['bin/nuvio', 'bin/nuvio-desktop', 'lib/nuvio', 'lib/runtime/lib/libjawt.so',
+REQUIRED = ['bin/nuvio', 'bin/nuvio-htpc', 'lib/nuvio', 'lib/runtime/lib/libjawt.so',
             'lib/native/libplayer_bridge.so', 'lib/native/libquickjs.so', 'lib/native/libmpv.so.2', 'lib/app/build-info.properties',
             'release-info.json', str(native_evidence.PACKAGED_MANIFEST),
             'share/applications/com.nuvio.media.desktop.desktop',
@@ -279,7 +279,7 @@ def check_image(root, evidence, require_smoke=False, smoke_identity=False):
     for rel in REQUIRED:
         if not (root / rel).is_file() or (root / rel).stat().st_size == 0:
             raise ValueError('Missing/empty required artifact: ' + rel)
-    for rel in ['bin/nuvio', 'bin/nuvio-desktop', 'lib/nuvio', TORRSERVER, USENET_ENGINE]:
+    for rel in ['bin/nuvio', 'bin/nuvio-htpc', 'lib/nuvio', TORRSERVER, USENET_ENGINE]:
         if not os.access(root / rel, os.X_OK):
             raise ValueError('Non-executable launcher: ' + rel)
     native = native_evidence.verify(root, evidence)
@@ -391,7 +391,7 @@ def flatpak_native_image(repository, ref, tree, work, evidence):
     """Rebuild, from the exported bundle's bytes, what native_evidence.verify reads, and verify it."""
     audit = pathlib.Path(repository) / 'native-audit'  # Inside the disposable repository directory.
     shutil.rmtree(audit, ignore_errors=True)
-    staging = work / 'flatpak-build/files/lib/nuvio-desktop'
+    staging = work / 'flatpak-build/files/lib/nuvio-htpc'
 
     def cat(relative):
         if tree.get(relative, ' ')[0] != '-':
@@ -468,7 +468,7 @@ def artifacts(work, formats):
             with tempfile.TemporaryDirectory(dir=work) as tmp:
                 subprocess.run(['dpkg-deb', '--extract', str(path), tmp], check=True)
                 # The DEB payload must be byte-identical to the image the smoke gate launched.
-                report = check_image(pathlib.Path(tmp) / 'opt/nuvio-desktop', evidence,
+                report = check_image(pathlib.Path(tmp) / 'opt/nuvio-htpc', evidence,
                                      require_smoke=True, smoke_identity=True)
                 report['native_image_evidence'] = evidence_archive
                 (dest / 'deb-audit.json').write_text(json.dumps(report, indent=2) + '\n')
@@ -477,7 +477,7 @@ def artifacts(work, formats):
             metadata = subprocess.check_output(
                 ['rpm', '-qp', '--qf', '%{NAME}\t%{VERSION}\t%{RELEASE}\t%{ARCH}', str(path)], text=True)
             name, version, release, arch = metadata.split('\t')
-            if (name, arch) != ('nuvio-desktop', 'x86_64'):
+            if (name, arch) != ('nuvio-htpc', 'x86_64'):
                 raise ValueError('Unexpected RPM identity: ' + metadata)
             info = json.loads((work / 'canonical/release-info.json').read_text())
             if info['version'] not in version:
@@ -486,11 +486,11 @@ def artifacts(work, formats):
                 root = pathlib.Path(tmp)
                 subprocess.run(['sh', '-c', 'rpm2cpio "$1" | cpio -idm --quiet', 'sh', str(path)],
                                cwd=root, check=True)
-                launcher = root / 'usr/bin/nuvio-desktop'
-                if not launcher.is_symlink() or os.readlink(launcher) != '/opt/nuvio-desktop/bin/nuvio-desktop':
-                    raise ValueError('Missing/different RPM launcher: usr/bin/nuvio-desktop')
+                launcher = root / 'usr/bin/nuvio-htpc'
+                if not launcher.is_symlink() or os.readlink(launcher) != '/opt/nuvio-htpc/bin/nuvio-htpc':
+                    raise ValueError('Missing/different RPM launcher: usr/bin/nuvio-htpc')
                 # The RPM payload must be byte-identical to the image the smoke gate launched.
-                report = check_image(root / 'opt/nuvio-desktop', evidence,
+                report = check_image(root / 'opt/nuvio-htpc', evidence,
                                      require_smoke=True, smoke_identity=True)
                 report['rpm'] = dict(name=name, version=version, release=release, arch=arch)
                 report['native_image_evidence'] = evidence_archive
@@ -502,7 +502,7 @@ def artifacts(work, formats):
                 root = pathlib.Path(tmp) / 'squashfs-root'
                 if not os.access(root / 'AppRun', os.X_OK):
                     raise ValueError('Missing AppRun')
-                payload = root / 'usr/lib/nuvio-desktop'
+                payload = root / 'usr/lib/nuvio-htpc'
                 check_webkit_relocation(payload, required=True)
                 entries(root)  # Include outer AppRun/desktop/icon links in the path audit.
                 report = check_image(payload, evidence, require_smoke=True)
@@ -525,7 +525,7 @@ def artifacts(work, formats):
                 subprocess.run(['ostree', '--repo=' + tmp, 'init', '--mode=archive-z2'], check=True)
                 subprocess.run(['flatpak', 'build-import-bundle', tmp, str(path)], check=True)
                 actual_info = subprocess.check_output(['ostree', '--repo=' + tmp, 'cat', ref,
-                                                       '/files/lib/nuvio-desktop/release-info.json'])
+                                                       '/files/lib/nuvio-htpc/release-info.json'])
                 if json.loads(actual_info) != info:
                     raise ValueError('Flatpak source/version differs from canonical image')
                 metadata = subprocess.check_output(['ostree', '--repo=' + tmp, 'cat', ref, '/metadata'])

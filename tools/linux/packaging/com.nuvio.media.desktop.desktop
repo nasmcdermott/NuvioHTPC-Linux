@@ -2,7 +2,7 @@
 Type=Application
 Name=Nuvio HTPC
 Comment=Desktop media player
-Exec=nuvio-desktop %u
+Exec=nuvio-htpc %u
 Icon=com.nuvio.media.desktop
 Terminal=false
 Categories=AudioVideo;Video;Player;

@@ -13,7 +13,7 @@ class LinuxUsenetEngineTest {
     fun theLinuxPackagesKeepTheEngineInLibNative() {
         if (linux) {
             assertEquals("nuvio-usenet", linuxUsenetEngineName)
-            assertEquals(File("/opt/nuvio-desktop/lib/native"), linuxUsenetEngineDir(File("/opt/nuvio-desktop/lib")))
+            assertEquals(File("/opt/nuvio-htpc/lib/native"), linuxUsenetEngineDir(File("/opt/nuvio-htpc/lib")))
         } else {
             assertNull(linuxUsenetEngineName)
             assertNull(linuxUsenetEngineDir(File("C:/Nuvio")))

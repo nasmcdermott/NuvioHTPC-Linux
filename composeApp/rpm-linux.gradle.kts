@@ -43,7 +43,7 @@ tasks.register<Exec>("packageDevRpm") {
     doFirst {
         val version = rpmVersion()
         val work = rpmWorkDir.get().asFile.apply { mkdirs() }
-        val output = work.resolve("nuvio-desktop-$version-dev-x86_64.rpm")
+        val output = work.resolve("nuvio-htpc-$version-dev-x86_64.rpm")
         logger.lifecycle("Packing the release app image into ${output.name} (development RPM, not a release artifact)")
         commandLine(
             rpmPython,

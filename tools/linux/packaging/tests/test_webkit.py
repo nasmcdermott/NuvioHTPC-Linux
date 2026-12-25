@@ -276,7 +276,7 @@ class WebKitBuildTest(unittest.TestCase):
                 'printf "%s\\n" "$NUVIO_HOST_XDG_DATA_DIRS" "$GIO_MODULE_DIR" "$GST_PLUGIN_SCANNER" "$LD_LIBRARY_PATH" "$GDK_BACKEND" "$@"\n'
                 'IFS= read -r input\nprintf "%s\\n" "$input"\n')
             (root / 'lib/nuvio').chmod(0o755)
-            launcher = root / 'bin/nuvio-desktop'
+            launcher = root / 'bin/nuvio-htpc'
             shutil.copy2(RECIPE / 'nuvio-appimage', launcher)
             # A host with no libasound of its own keeps the private one.
             tools = pathlib.Path(tmp) / 'tools'
@@ -285,7 +285,7 @@ class WebKitBuildTest(unittest.TestCase):
             (tools / 'ldconfig').chmod(0o755)
             alias = pathlib.Path(tmp) / 'symlinked image'
             alias.symlink_to(root, target_is_directory=True)
-            for entry in [launcher, alias / 'bin/nuvio-desktop']:
+            for entry in [launcher, alias / 'bin/nuvio-htpc']:
                 with self.subTest(entry=entry):
                     result = subprocess.check_output(['/bin/sh', str(entry), 'one two', '--fixture'], text=True,
                                                      input='fixture stdin\n',
@@ -312,7 +312,7 @@ class WebKitBuildTest(unittest.TestCase):
             (root / 'lib/nuvio').write_text('#!/bin/sh\nset -eu\nprintf "%s\\n" "$LD_LIBRARY_PATH"\n'
                                             'readlink "${LD_LIBRARY_PATH%%:*}/libasound.so.2"\n')
             (root / 'lib/nuvio').chmod(0o755)
-            launcher = root / 'bin/nuvio-desktop'
+            launcher = root / 'bin/nuvio-htpc'
             shutil.copy2(RECIPE / 'nuvio-appimage', launcher)
             tools = pathlib.Path(tmp) / 'tools'
             tools.mkdir()
@@ -343,7 +343,7 @@ class WebKitBuildTest(unittest.TestCase):
         (root / 'lib/nuvio').write_text('#!/bin/sh\nset -eu\nprintf "%s\\n" "$LD_LIBRARY_PATH"\n'
                                         'readlink "${LD_LIBRARY_PATH%%:*}/libfontconfig.so.1" || echo private\n')
         (root / 'lib/nuvio').chmod(0o755)
-        launcher = root / 'bin/nuvio-desktop'
+        launcher = root / 'bin/nuvio-htpc'
         shutil.copy2(RECIPE / 'nuvio-appimage', launcher)
         tools = pathlib.Path(tmp) / 'tools'
         tools.mkdir()

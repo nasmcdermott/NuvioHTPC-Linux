@@ -52,7 +52,7 @@ fun registerDevAppImage(
         doFirst {
             val version = appImageVersion()
             val work = taskWorkDir.get().asFile.apply { mkdirs() }
-            val output = work.resolve("Nuvio-Desktop-$version-dev-$variant-x86_64.AppImage")
+            val output = work.resolve("Nuvio-HTPC-$version-dev-$variant-x86_64.AppImage")
             logger.lifecycle("Packing $label into ${output.name} (development AppImage, not a release artifact)")
             commandLine(
                 appImagePython,

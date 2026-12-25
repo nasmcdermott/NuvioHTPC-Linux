@@ -2,7 +2,7 @@
   "schema_version": 1,
   "application_id": "com.nuvio.media.desktop",
   "display_name": "Nuvio HTPC",
-  "package_name": "nuvio-desktop",
+  "package_name": "nuvio-htpc",
   "flatpak_runtime": "org.gnome.Platform",
   "flatpak_branch": "49",
   "tools": {

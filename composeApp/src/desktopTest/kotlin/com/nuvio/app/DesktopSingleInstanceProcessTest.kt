@@ -66,7 +66,7 @@ class DesktopSingleInstanceProcessTest {
         }
     }
 
-    // Linux packages register x-scheme-handler/nuvio with `Exec=nuvio-desktop %u`, so clicking a
+    // Linux packages register x-scheme-handler/nuvio with `Exec=nuvio-htpc %u`, so clicking a
     // Watch Party invite while Nuvio is open starts a second copy with the link as its argument.
     @Test fun watchPartyInviteFromASecondLaunchJoinsInTheRunningCopy() = withHeadlessFixture { root ->
         Child(root, "primary:a").use { primary ->

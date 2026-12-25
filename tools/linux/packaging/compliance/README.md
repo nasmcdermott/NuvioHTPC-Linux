@@ -27,9 +27,9 @@ Prepare an ignored input directory with this layout:
 artifacts/                         exact existing Actions bundle files + SHA256SUMS
 source/                            extracted Nuvio-source-*.tar.gz
 webkit-source/                     extracted Nuvio-WebKit-source-*.tar.gz
-deb/opt/nuvio-desktop/              ar/zstd/tar readback of DEB data
-appimage/squashfs-root/usr/lib/nuvio-desktop/  AppImage --appimage-extract only
-flatpak/files/lib/nuvio-desktop/    isolated OSTree checkout of Flatpak app ref
+deb/opt/nuvio-htpc/              ar/zstd/tar readback of DEB data
+appimage/squashfs-root/usr/lib/nuvio-htpc/  AppImage --appimage-extract only
+flatpak/files/lib/nuvio-htpc/    isolated OSTree checkout of Flatpak app ref
 flatpak/metadata                   actual exported Flatpak metadata
 deb-control.txt                    actual control.tar.zst control text
 native-image/                      native-image packages only: Nuvio-native-image-inputs-*.tar

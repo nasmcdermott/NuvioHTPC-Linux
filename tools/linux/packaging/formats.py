@@ -63,11 +63,11 @@ def build_deb(work, image, info, artifacts):
     version = package_version(info)
     deb = work / 'deb-root'
     shutil.rmtree(deb, ignore_errors=True)
-    shutil.copytree(image, deb / 'opt/nuvio-desktop', symlinks=True)
+    shutil.copytree(image, deb / 'opt/nuvio-htpc', symlinks=True)
     for directory in ['DEBIAN', 'usr/bin', 'usr/share/applications', 'usr/share/icons/hicolor/512x512/apps']:
         (deb / directory).mkdir(parents=True, exist_ok=True)
-    (deb / 'usr/bin/nuvio-desktop').write_text('#!/bin/sh\nexec /opt/nuvio-desktop/bin/nuvio-desktop "$@"\n')
-    (deb / 'usr/bin/nuvio-desktop').chmod(0o755)
+    (deb / 'usr/bin/nuvio-htpc').write_text('#!/bin/sh\nexec /opt/nuvio-htpc/bin/nuvio-htpc "$@"\n')
+    (deb / 'usr/bin/nuvio-htpc').chmod(0o755)
     for category in ['applications', 'icons']:
         shutil.copytree(image / 'share' / category, deb / 'usr/share' / category, dirs_exist_ok=True)
     (deb / 'DEBIAN/control').write_text(f'''Package: {CONFIG['package_name']}
@@ -78,11 +78,14 @@ Depends: {DEB_DEPENDS}
 Recommends: ffmpeg
 Section: video
 Priority: optional
+Conflicts: nuvio-desktop
+Replaces: nuvio-desktop
+Provides: nuvio-desktop
 Description: {CONFIG['display_name']}
  Integrated desktop media player with a private libmpv. Native executable;
  no Java runtime is installed or required.
 ''')
-    run('dpkg-deb', '--root-owner-group', '--build', deb, artifacts / f'nuvio-desktop_{version}_amd64.deb')
+    run('dpkg-deb', '--root-owner-group', '--build', deb, artifacts / f'nuvio-htpc_{version}_amd64.deb')
 
 
 def image_sonames(image):
@@ -176,8 +179,8 @@ def build_rpm(work, image, info, artifacts):
     # RUNPATH (the private media in lib/native) or carries itself (the bundled JDK).
     # The curated list above names exactly what the image needs from the host, in
     # soname form, mirroring the DEB control file's curated Depends.
-    private_exclude = '%global __provides_exclude_from ^/opt/nuvio-desktop/lib/(native|runtime)/.*$\n'
-    spec = top / 'SPECS/nuvio-desktop.spec'
+    private_exclude = '%global __provides_exclude_from ^/opt/nuvio-htpc/lib/(native|runtime)/.*$\n'
+    spec = top / 'SPECS/nuvio-htpc.spec'
     spec.write_text(f'''%global debug_package %{{nil}}
 %global __os_install_post %{{nil}}
 %global _build_id_links none
@@ -190,6 +193,8 @@ Summary: {CONFIG['display_name']}
 License: Proprietary
 URL: https://nuvio.tv
 BuildArch: x86_64
+Provides: nuvio-desktop = %{{version}}-%{{release}}
+Obsoletes: nuvio-desktop < %{{version}}-%{{release}}
 {requires}
 Recommends: ffmpeg
 Recommends: mesa-vulkan-drivers
@@ -206,17 +211,17 @@ no Java runtime is installed or required.
 
 %install
 mkdir -p %{{buildroot}}/opt
-cp -a %{{_sourcedir}}/canonical %{{buildroot}}/opt/nuvio-desktop
+cp -a %{{_sourcedir}}/canonical %{{buildroot}}/opt/nuvio-htpc
 mkdir -p %{{buildroot}}/usr/bin %{{buildroot}}/usr/share/applications \\
   %{{buildroot}}/usr/share/icons/hicolor/512x512/apps
-ln -s /opt/nuvio-desktop/bin/nuvio-desktop %{{buildroot}}/usr/bin/nuvio-desktop
+ln -s /opt/nuvio-htpc/bin/nuvio-htpc %{{buildroot}}/usr/bin/nuvio-htpc
 cp %{{_sourcedir}}/com.nuvio.media.desktop.desktop %{{buildroot}}/usr/share/applications/
 cp %{{_sourcedir}}/com.nuvio.media.desktop.png \\
   %{{buildroot}}/usr/share/icons/hicolor/512x512/apps/
 
 %files
-/opt/nuvio-desktop
-/usr/bin/nuvio-desktop
+/opt/nuvio-htpc
+/usr/bin/nuvio-htpc
 /usr/share/applications/com.nuvio.media.desktop.desktop
 /usr/share/icons/hicolor/512x512/apps/com.nuvio.media.desktop.png
 
@@ -354,13 +359,13 @@ def build_appimage(work, engine=None):
     artifacts.mkdir(exist_ok=True)
     appdir = work / 'Nuvio.AppDir'
     shutil.rmtree(appdir, ignore_errors=True)
-    portable = appdir / 'usr/lib/nuvio-desktop'
+    portable = appdir / 'usr/lib/nuvio-htpc'
     shutil.copytree(image, portable, symlinks=True)
     portable_support(portable, engine, work / 'webkit-resource-sources')
     shutil.copy2(image / 'share/applications/com.nuvio.media.desktop.desktop', appdir / 'com.nuvio.media.desktop.desktop')
     shutil.copy2(image / 'share/icons/hicolor/512x512/apps/com.nuvio.media.desktop.png', appdir / 'com.nuvio.media.desktop.png')
     (appdir / '.DirIcon').symlink_to('com.nuvio.media.desktop.png')
-    (appdir / 'AppRun').write_text('#!/bin/sh\nset -eu\nroot=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\nexec "$root/usr/lib/nuvio-desktop/bin/nuvio-desktop" "$@"\n')
+    (appdir / 'AppRun').write_text('#!/bin/sh\nset -eu\nroot=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\nexec "$root/usr/lib/nuvio-htpc/bin/nuvio-htpc" "$@"\n')
     (appdir / 'AppRun').chmod(0o755)
     shutil.copytree(runtime['licenses'], appdir / NOTICE_DIR)
     for stale in artifacts.glob(ARCHIVE_PREFIX + '*.tar.gz'):
@@ -375,7 +380,7 @@ def build_appimage(work, engine=None):
     run(executable, '--appimage-extract', cwd=tool, stdout=subprocess.DEVNULL)
     run(tool / 'squashfs-root/AppRun', '--runtime-file', runtime['runtime'],
         '--mksquashfs-opt', '-processors', '--mksquashfs-opt', '2', appdir,
-        artifacts / f'Nuvio-Desktop-{version}-x86_64.AppImage',
+        artifacts / f'Nuvio-HTPC-{version}-x86_64.AppImage',
         env=dict(os.environ, ARCH='x86_64', VERSION=version))
 
 

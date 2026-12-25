@@ -14,7 +14,7 @@ Three differences follow, and they are why nothing here is named or checked like
   * it is built by the host's rpmbuild (a Fedora host already has it) instead of the
     digest-pinned builder, so the package is host-versioned in its file listing;
   * the layout, the entry point, the desktop entry and the icon deliberately match the release
-    package: /opt/nuvio-desktop, /usr/bin/nuvio-desktop, share/applications and
+    package: /opt/nuvio-htpc, /usr/bin/nuvio-htpc, share/applications and
     hicolor/512x512/apps, the canonical .desktop file and a 512px icon resized offscreen.
 
 The app image carries its player: createReleaseDistributable stages lib/native (libplayer_bridge.so,
@@ -33,7 +33,7 @@ Usage (the packageDevRpm Gradle task runs exactly this):
   python3 tools/linux/packaging/dev_rpm.py \
       --app-image composeApp/build/compose/binaries/main-release/app/nuvio \
       --version 1.41.0 --work-dir composeApp/build/rpm-linux \
-      --output composeApp/build/rpm-linux/nuvio-desktop-1.41.0-dev-x86_64.rpm
+      --output composeApp/build/rpm-linux/nuvio-htpc-1.41.0-dev-x86_64.rpm
 """
 import argparse
 import hashlib
@@ -130,9 +130,9 @@ def write_spec(top: pathlib.Path, version: str, private: set, launcher: str) -> 
         # another, so the spec file needs no backslash escapes (rpmbuild strips them).
         names = '|'.join(name.replace('.', '[.]') for name in sorted(private))
         pattern = f'^({names})([(]|$)'
-        exclusion = ('%global __provides_exclude_from ^/opt/nuvio-desktop/lib/(native|app)/.*$\n'
+        exclusion = ('%global __provides_exclude_from ^/opt/nuvio-htpc/lib/(native|app)/.*$\n'
                      '%global __requires_exclude ' + pattern + '\n')
-    spec = top / 'SPECS/nuvio-desktop.spec'
+    spec = top / 'SPECS/nuvio-htpc.spec'
     spec.write_text(f'''%global debug_package %{{nil}}
 %global __os_install_post %{{nil}}
 %global _build_id_links none
@@ -144,6 +144,8 @@ Summary: {CONFIG['display_name']} (development package)
 License: Proprietary
 URL: https://nuvio.tv
 BuildArch: x86_64
+Provides: nuvio-desktop = %{{version}}-%{{release}}
+Obsoletes: nuvio-desktop < %{{version}}-%{{release}}
 {requires}
 {recommends}
 AutoReqProv: yes
@@ -159,18 +161,18 @@ runs like the release package but is not a release artifact.
 
 %install
 mkdir -p %{{buildroot}}/opt
-cp -a %{{_sourcedir}}/image %{{buildroot}}/opt/nuvio-desktop
+cp -a %{{_sourcedir}}/image %{{buildroot}}/opt/nuvio-htpc
 mkdir -p %{{buildroot}}/usr/bin %{{buildroot}}/usr/share/applications \\
   %{{buildroot}}/usr/share/icons/hicolor/512x512/apps
-ln -s /opt/nuvio-desktop/bin/{launcher} %{{buildroot}}/usr/bin/nuvio-desktop
+ln -s /opt/nuvio-htpc/bin/{launcher} %{{buildroot}}/usr/bin/nuvio-htpc
 cp %{{_sourcedir}}/{DESKTOP_ENTRY.name} %{{buildroot}}/usr/share/applications/
 cp %{{_sourcedir}}/{CONFIG['application_id']}.png \\
   %{{buildroot}}/usr/share/icons/hicolor/512x512/apps/
 
 %files
 %defattr(-,root,root,-)
-/opt/nuvio-desktop
-/usr/bin/nuvio-desktop
+/opt/nuvio-htpc
+/usr/bin/nuvio-htpc
 /usr/share/applications/{DESKTOP_ENTRY.name}
 /usr/share/icons/hicolor/512x512/apps/{CONFIG['application_id']}.png
 
@@ -188,12 +190,12 @@ def verify(rpm_path: pathlib.Path, private: set, launcher: str) -> None:
     requires = query('-qp', '--requires').splitlines()
     problems = []
 
-    expected = ['/usr/bin/nuvio-desktop',
+    expected = ['/usr/bin/nuvio-htpc',
                 '/usr/share/applications/' + DESKTOP_ENTRY.name,
                 f'/usr/share/icons/hicolor/512x512/apps/{CONFIG["application_id"]}.png',
-                '/opt/nuvio-desktop/lib/native/libplayer_bridge.so',
-                '/opt/nuvio-desktop/lib/native/libmpv.so.2',
-                f'/opt/nuvio-desktop/bin/{launcher}']
+                '/opt/nuvio-htpc/lib/native/libplayer_bridge.so',
+                '/opt/nuvio-htpc/lib/native/libmpv.so.2',
+                f'/opt/nuvio-htpc/bin/{launcher}']
     problems += [f'missing {path}' for path in expected if path not in files]
 
     for line in query('-qlvp').splitlines():

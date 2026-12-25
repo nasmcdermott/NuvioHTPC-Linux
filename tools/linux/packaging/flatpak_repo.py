@@ -34,7 +34,7 @@ from fetch import CONFIG  # noqa: E402
 
 REPO_DIR = HERE / 'flatpak-repo'
 DEFAULT_CONFIG = REPO_DIR / 'repo.json'
-RELEASE_INFO = '/files/lib/nuvio-desktop/release-info.json'
+RELEASE_INFO = '/files/lib/nuvio-htpc/release-info.json'
 # GitHub Pages limits a site to 1 GB. The site is deployed as an Actions artifact
 # (flatpak-pages.yml), not pushed with git, so git's 100 MiB per-file limit does not apply.
 MAX_SITE_BYTES = 1000 * 1000 * 1000

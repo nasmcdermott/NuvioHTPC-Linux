@@ -53,7 +53,7 @@ class NativeBuildWiringTest(unittest.TestCase):
 
     def test_flatpak_sandbox_checks_probe_closure(self):
         text = (HERE / 'flatpak.py').read_text()
-        self.assertIn('test -x /app/lib/nuvio-desktop/lib/native/nuvio-hdr-probe', text)
+        self.assertIn('test -x /app/lib/nuvio-htpc/lib/native/nuvio-hdr-probe', text)
         self.assertIn("-o -name nuvio-hdr-probe", text)
 
 
@@ -155,7 +155,7 @@ class ImageProbeGateTest(unittest.TestCase):
 
 
 class FlatpakBundleProbeTest(unittest.TestCase):
-    TARGET = '/files/lib/nuvio-desktop/lib/native/nuvio-hdr-probe'
+    TARGET = '/files/lib/nuvio-htpc/lib/native/nuvio-hdr-probe'
 
     def check(self, listing):
         with patch.object(verify.subprocess, 'check_output', return_value=listing) as output:

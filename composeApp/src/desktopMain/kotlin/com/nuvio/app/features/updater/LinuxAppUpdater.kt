@@ -59,7 +59,7 @@ internal enum class LinuxInstallFormat(val assetExtension: String?) {
 
     companion object {
         /** Where the DEB package installs the application image. */
-        val DebInstallRoot: Path = Path.of("/opt/nuvio-desktop")
+        val DebInstallRoot: Path = Path.of("/opt/nuvio-htpc")
 
         fun detect(
             environment: Map<String, String>,

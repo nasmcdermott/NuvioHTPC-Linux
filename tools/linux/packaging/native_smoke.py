@@ -2,7 +2,7 @@
 """Native smoke gate on the staged package image, inside the pinned builder only.
 
 Runs composeApp/scripts/linux-native-smoke.py (stage 1's gate) against
-<work>/canonical/bin/nuvio-desktop, the packages' own launcher: every launch gets
+<work>/canonical/bin/nuvio-htpc, the packages' own launcher: every launch gets
 a private Xvfb, a private D-Bus daemon and an empty profile, in a container run
 without network (build.build_in_builder). It fails on a missing first frame, any
 failed self-test probe, an early exit or a missing-registration/fatal error in
@@ -122,7 +122,7 @@ def smoke(work, source=Path('/source'), runs=3):
     script = source / 'composeApp/scripts/linux-native-smoke.py'
     try:
         result = subprocess.run([sys.executable, '-I', str(script), 'smoke', '--runs', str(runs), '--out', str(out),
-                                 '--', str(canonical / 'bin/nuvio-desktop')],
+                                 '--', str(canonical / 'bin/nuvio-htpc')],
                                 env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                 timeout=smoke_deadline_seconds(runs))
     except subprocess.TimeoutExpired as hung:

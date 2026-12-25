@@ -21,7 +21,7 @@ class DesktopEntryTest(unittest.TestCase):
     def test_packaged_entry_registers_the_scheme_and_passes_the_link(self):
         report = verify.check_desktop_entry(ENTRY.read_text(), ENTRY.name)
         self.assertEqual('x-scheme-handler/nuvio;', report['mime_type'])
-        self.assertEqual('nuvio-desktop %u', report['exec'])
+        self.assertEqual('nuvio-htpc %u', report['exec'])
         if shutil.which('desktop-file-validate'):
             subprocess.run(['desktop-file-validate', str(ENTRY)], check=True)
 
@@ -29,16 +29,16 @@ class DesktopEntryTest(unittest.TestCase):
         text = ENTRY.read_text()
         for broken, message in [(text.replace('MimeType=x-scheme-handler/nuvio;\n', ''), 'does not register'),
                                 (text.replace('MimeType=x-scheme-handler/nuvio;', 'MimeType=video/mp4;'), 'does not register'),
-                                (text.replace('Exec=nuvio-desktop %u', 'Exec=nuvio-desktop'), 'does not pass the link'),
-                                (text.replace('Exec=nuvio-desktop %u', 'Exec=nuvio-desktop %f'), 'does not pass the link'),
+                                (text.replace('Exec=nuvio-htpc %u', 'Exec=nuvio-htpc'), 'does not pass the link'),
+                                (text.replace('Exec=nuvio-htpc %u', 'Exec=nuvio-htpc %f'), 'does not pass the link'),
                                 # Only the [Desktop Entry] group counts.
                                 (text.replace('MimeType=x-scheme-handler/nuvio;\n', '')
                                  + '[Desktop Action other]\nMimeType=x-scheme-handler/nuvio;\n', 'does not register')]:
             with self.subTest(message=message):
                 with self.assertRaisesRegex(ValueError, message):
                     verify.check_desktop_entry(broken, 'fixture')
-        flatpak_exec = text.replace('Exec=nuvio-desktop %u', 'Exec=/usr/bin/flatpak run --branch=stable --arch=x86_64 '
-                                    '--command=nuvio-desktop --file-forwarding com.nuvio.media.desktop @@u %u @@')
+        flatpak_exec = text.replace('Exec=nuvio-htpc %u', 'Exec=/usr/bin/flatpak run --branch=stable --arch=x86_64 '
+                                    '--command=nuvio-htpc --file-forwarding com.nuvio.media.desktop @@u %u @@')
         self.assertIn('@@u %u @@', verify.check_desktop_entry(flatpak_exec, 'fixture')['exec'])
 
     def run_launcher(self, launcher, image):
@@ -55,29 +55,29 @@ class DesktopEntryTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             image = Path(temporary) / 'image'
             (image / 'bin').mkdir(parents=True)
-            shutil.copy2(HERE / 'nuvio-desktop', image / 'bin/nuvio-desktop')
-            self.assertEqual([LINK], self.run_launcher(image / 'bin/nuvio-desktop', image))
+            shutil.copy2(HERE / 'nuvio-htpc', image / 'bin/nuvio-htpc')
+            self.assertEqual([LINK], self.run_launcher(image / 'bin/nuvio-htpc', image))
             launcher = Path(temporary) / 'flatpak-launcher'
             launcher.write_text(flatpak.launcher_text(image))
             launcher.chmod(0o755)
             self.assertEqual([LINK], self.run_launcher(launcher, image))
 
     def test_launcher_resolves_a_packaging_symlink_before_locating_the_image(self):
-        """RPM ships /usr/bin/nuvio-desktop as a symlink; dirname($0) would then be /usr/bin."""
+        """RPM ships /usr/bin/nuvio-htpc as a symlink; dirname($0) would then be /usr/bin."""
         with tempfile.TemporaryDirectory() as temporary:
             image = Path(temporary) / "image"
             (image / "bin").mkdir(parents=True)
-            shutil.copy2(HERE / "nuvio-desktop", image / "bin/nuvio-desktop")
+            shutil.copy2(HERE / "nuvio-htpc", image / "bin/nuvio-htpc")
             links = Path(temporary) / "usr/bin"
             links.mkdir(parents=True)
-            link = links / "nuvio-desktop"
-            link.symlink_to(image / "bin/nuvio-desktop")
+            link = links / "nuvio-htpc"
+            link.symlink_to(image / "bin/nuvio-htpc")
             self.assertEqual([LINK], self.run_launcher(link, image))
 
     def test_deb_and_appimage_wrappers_forward_their_arguments(self):
         source = (HERE / 'formats.py').read_text()
-        self.assertIn('exec /opt/nuvio-desktop/bin/nuvio-desktop "$@"', source)
-        self.assertIn('exec "$root/usr/lib/nuvio-desktop/bin/nuvio-desktop" "$@"', source)
+        self.assertIn('exec /opt/nuvio-htpc/bin/nuvio-htpc "$@"', source)
+        self.assertIn('exec "$root/usr/lib/nuvio-htpc/bin/nuvio-htpc" "$@"', source)
 
     def test_deb_asks_for_a_vulkan_driver_and_suggests_the_cast_remuxer(self):
         source = (HERE / 'formats.py').read_text()

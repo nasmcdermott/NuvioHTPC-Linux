@@ -132,12 +132,12 @@ def main():
             base = pathlib.Path(tmp).resolve()
             root = base / label
             shutil.copytree(image, root, symlinks=True)
-            launcher = root / 'bin/nuvio-desktop'
+            launcher = root / 'bin/nuvio-htpc'
             if label.startswith('unrelated'):
                 alias = base / 'symlinked entry'
                 alias.symlink_to(root.name, target_is_directory=True)
-                launcher = alias / 'bin/nuvio-desktop'
-            shutil.copy2(tools / 'probe-overlay', root / 'lib/nuvio')  # what bin/nuvio-desktop execs
+                launcher = alias / 'bin/nuvio-htpc'
+            shutil.copy2(tools / 'probe-overlay', root / 'lib/nuvio')  # what bin/nuvio-htpc execs
             shutil.copytree(controls, root / 'share/probe-controls')
             (base / 'outside-sentinel').write_text('not an allowed WebProcess mount')
             profile = base / 'profile'

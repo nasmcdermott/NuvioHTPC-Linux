@@ -73,21 +73,21 @@ def build(work):
     shutil.rmtree(root, ignore_errors=True)
     # No compilation occurs in this sandbox: Platform is sufficient as build SDK.
     subprocess.run(['flatpak', 'build-init', str(root), app_id, runtime, runtime, branch], check=True)
-    image = root / 'files/lib/nuvio-desktop'
+    image = root / 'files/lib/nuvio-htpc'
     shutil.copytree(canonical, image, symlinks=True)
     # Use the SDK/runtime Vulkan loader and driver extensions, never a second loader.
     for p in (image / 'lib/native').glob('libvulkan.so*'):
         p.unlink()
     bin_dir = root / 'files/bin'
     bin_dir.mkdir()
-    launcher = bin_dir / 'nuvio-desktop'
-    launcher.write_text(launcher_text('/app/lib/nuvio-desktop'))
+    launcher = bin_dir / 'nuvio-htpc'
+    launcher.write_text(launcher_text('/app/lib/nuvio-htpc'))
     launcher.chmod(0o755)
     for directory in ['applications', 'icons']:
         shutil.copytree(image / 'share' / directory, root / 'files/share' / directory, dirs_exist_ok=True)
     permissions = json.loads((HERE / 'flatpak-permissions.json').read_text())
     provenance = dict(app_id=app_id, runtime=runtime, runtime_version=branch,
-                    runtime_commit=runtime_commit, sdk=runtime, command='nuvio-desktop',
+                    runtime_commit=runtime_commit, sdk=runtime, command='nuvio-htpc',
                     finish_args=permissions + ['--device=input'], source_commit=info['git_commit'], source_sha256=info['source_sha256'])
     (image / 'flatpak-provenance.json').write_text(json.dumps(provenance, indent=2) + '\n')
     # Static ELF/loader checks inside an isolated build sandbox; no application,
@@ -96,19 +96,19 @@ def build(work):
                     '/usr/bin/sh', '-eu', '-c', '''
 unset DISPLAY WAYLAND_DISPLAY NUVIO_RUN_LIVE_DISPLAY_TESTS LD_PRELOAD
 # lib/ last: libjawt.so finds libawt.so there only because the executable already loaded it.
-export LD_LIBRARY_PATH=/app/lib/nuvio-desktop/lib/native:/app/lib/nuvio-desktop/lib/runtime/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}:/app/lib/nuvio-desktop/lib
-test -x /app/lib/nuvio-desktop/lib/native/nuvio-hdr-probe
-test -x /app/lib/nuvio-desktop/lib/native/nuvio-usenet
-test -x /app/lib/nuvio-desktop/lib/nuvio
-{ find /app/lib/nuvio-desktop/lib/native /app/lib/nuvio-desktop/lib/runtime -type f \\( -name '*.so*' -o -name nuvio-hdr-probe -o -name nuvio-usenet \\)
-  find /app/lib/nuvio-desktop/lib -maxdepth 1 -type f \\( -name '*.so' -o -name nuvio \\); } | xargs sh -c '
+export LD_LIBRARY_PATH=/app/lib/nuvio-htpc/lib/native:/app/lib/nuvio-htpc/lib/runtime/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}:/app/lib/nuvio-htpc/lib
+test -x /app/lib/nuvio-htpc/lib/native/nuvio-hdr-probe
+test -x /app/lib/nuvio-htpc/lib/native/nuvio-usenet
+test -x /app/lib/nuvio-htpc/lib/nuvio
+{ find /app/lib/nuvio-htpc/lib/native /app/lib/nuvio-htpc/lib/runtime -type f \\( -name '*.so*' -o -name nuvio-hdr-probe -o -name nuvio-usenet \\)
+  find /app/lib/nuvio-htpc/lib -maxdepth 1 -type f \\( -name '*.so' -o -name nuvio \\); } | xargs sh -c '
  for f do
    result=$(ldd "$f") || exit 1
    case "$result" in *"not found"*) printf "%s\\n%s\\n" "$f" "$result"; exit 1;; esac
  done
 ' sh
 '''], check=True)
-    subprocess.run(['flatpak', 'build-finish', '--command=nuvio-desktop', *permissions, str(root)], check=True)
+    subprocess.run(['flatpak', 'build-finish', '--command=nuvio-htpc', *permissions, str(root)], check=True)
     grant_input_device(root / 'metadata')
     repository = work / 'flatpak-repo'
     # Branch contains channel and revision; stable and development are explicit.
@@ -116,7 +116,7 @@ test -x /app/lib/nuvio-desktop/lib/nuvio
     timestamp = datetime.datetime.fromtimestamp(info['source_date_epoch'], datetime.timezone.utc).isoformat()
     subprocess.run(['flatpak', 'build-export', '--timestamp=' + timestamp,
                     str(repository), str(root), export_branch], check=True)
-    output = work / 'artifacts' / f'Nuvio-Desktop-{info["version"]}-{info["git_commit"][:12]}-x86_64.flatpak'
+    output = work / 'artifacts' / f'Nuvio-HTPC-{info["version"]}-{info["git_commit"][:12]}-x86_64.flatpak'
     # The CI commit is unsigned, so no --repo-url/--gpg-keys here: an embedded
     # key makes Flatpak refuse an unsigned install. The owner-side signed
     # rebundle (flatpak_repo.py) adds both; the runtime source is shared.

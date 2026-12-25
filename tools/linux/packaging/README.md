@@ -65,11 +65,11 @@ accidentally packaging the developer checkout, personal data or native caches.
 For a Fedora workstation that only needs an installable RPM to test, neither the release
 pipeline nor Podman is required: `./gradlew :composeApp:packageDevRpm` packs the jpackage app image
 `createReleaseDistributable` already built into
-`composeApp/build/rpm-linux/nuvio-desktop-<version>-dev-x86_64.rpm` with the host's own rpmbuild, in
+`composeApp/build/rpm-linux/nuvio-htpc-<version>-dev-x86_64.rpm` with the host's own rpmbuild, in
 about a minute. [dev_rpm.py](dev_rpm.py) states the trade: the image carries a JDK and the
 application JARs and uses the host's WebKitGTK, and no release check reads the result (`verify.py`
 has no dev format). It still refuses an app image without `lib/native` (the package would start and
-play nothing), writes the release layout (`/opt/nuvio-desktop`, `/usr/bin/nuvio-desktop`, the
+play nothing), writes the release layout (`/opt/nuvio-htpc`, `/usr/bin/nuvio-htpc`, the
 canonical .desktop entry and a 512px icon), owns every file `root:root`, and requires the Fedora
 names for what it does not bundle, WebKitGTK 4.1 and the GStreamer/GLib networking pieces
 included. Install it with `sudo dnf install <path>`.
@@ -93,7 +93,7 @@ placeholder; missing/empty/malformed formats fail final verification.
 
 Application ID: `com.nuvio.media.desktop` (existing macOS bundle identity).
 Display name: **Nuvio HTPC**. DEB/RPM name and portable command:
-`nuvio-desktop`.
+`nuvio-htpc`.
 `composeApp/Configuration/DesktopVersion.properties` supplies version and code;
 there is no separate Linux release version. `release-info.json` and the existing
 `lib/app/build-info.properties` carry the full Git commit, channel, source epoch,
@@ -148,7 +148,7 @@ recorded separately; application/native build inputs live in the pinned builder.
    GraalVM notice hashes; also shipped as `share/nuvio-native-image/inputs.json`) and
    native-image's own `build-artifacts.json`/`embedded-resources.json`.
 2. **package** (`--network=none`): `native_smoke.py` launches the staged image's
-   `bin/nuvio-desktop` three times through stage 1's
+   `bin/nuvio-htpc` three times through stage 1's
    `composeApp/scripts/linux-native-smoke.py` (private Xvfb, private D-Bus, empty
    profile, Mesa lavapipe named through the image's own Vulkan loader). Any missing
    first frame, failed self-test probe, early exit or missing-registration/fatal
@@ -236,7 +236,7 @@ Canonical layout:
 
 ```text
 bin/nuvio                  script: exec ../lib/nuvio
-bin/nuvio-desktop          portable environment wrapper (execs lib/nuvio)
+bin/nuvio-htpc          portable environment wrapper (execs lib/nuvio)
 lib/nuvio                  GraalVM native executable (application, Maven JARs, JDK class library)
 lib/lib*.so                JDK libraries native-image emitted (libawt, libfontmanager, ...; libjvm.so is its stub)
 lib/app/                   nuvio.cfg (-D options applied at run time), skiko, build stamp; no JAR
@@ -260,8 +260,8 @@ extension LD_LIBRARY_PATH after the private directories; clearing those paths
 would hide GNOME's host-driver extensions. It still clears LD_PRELOAD.
 
 `nuvio://` links (Watch Party invites, "Open in Nuvio") open the app on Linux through
-the desktop entry: `MimeType=x-scheme-handler/nuvio;` with `Exec=nuvio-desktop %u`.
-Every launcher (`bin/nuvio-desktop`, the DEB `/usr/bin` wrapper, AppRun, the Flatpak
+the desktop entry: `MimeType=x-scheme-handler/nuvio;` with `Exec=nuvio-htpc %u`.
+Every launcher (`bin/nuvio-htpc`, the DEB `/usr/bin` wrapper, AppRun, the Flatpak
 launcher, whose Exec `flatpak build-export` rewrites to `... @@u %u @@`) forwards the
 link to `lib/nuvio`; a running copy receives it through `DesktopSingleInstance`.
 `verify.py` checks the shipped and the exported Flatpak entries. Windows keeps its
@@ -279,8 +279,8 @@ no mandatory NVIDIA DT_NEEDED is permitted. Software decoding remains available
 as before; displaying the existing Vulkan/x11vk renderer still requires a usable
 host graphics stack. Intel/AMD/NVIDIA/hybrid hardware acceptance is separate.
 
-DEB installs privately under `/opt/nuvio-desktop`, with desktop/icon entries
-and a `/usr/bin/nuvio-desktop` wrapper. It declares GTK/WebKit, X11, audio/font,
+DEB installs privately under `/opt/nuvio-htpc`, with desktop/icon entries
+and a `/usr/bin/nuvio-htpc` wrapper. It declares GTK/WebKit, X11, audio/font,
 VAAPI/DRM and platform ABI dependencies; no system JDK or libmpv is required.
 There are no maintainer scripts or global library registrations. Uninstall
 removes package files and intentionally retains user XDG data.

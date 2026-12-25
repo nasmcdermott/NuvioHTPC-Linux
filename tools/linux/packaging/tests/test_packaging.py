@@ -142,14 +142,14 @@ class PackagingContractTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='nuvio image ') as tmp:
             image = pathlib.Path(tmp)
             (image / 'bin').mkdir()
-            launcher = pathlib.Path(__file__).resolve().parents[1] / 'nuvio-desktop'
-            shutil.copy2(launcher, image / 'bin/nuvio-desktop')
+            launcher = pathlib.Path(__file__).resolve().parents[1] / 'nuvio-htpc'
+            shutil.copy2(launcher, image / 'bin/nuvio-htpc')
             (image / 'lib').mkdir()
             fake = image / 'lib/nuvio'  # The native executable the wrapper runs directly.
             fake.write_text('#!/bin/sh\nprintf "%s\\n" "$LD_LIBRARY_PATH" "$GDK_BACKEND" "$@"\n')
             fake.chmod(0o755)
             env = dict(os.environ, LD_LIBRARY_PATH='/untrusted/lib', GDK_BACKEND='wayland')
-            result = subprocess.check_output([str(image / 'bin/nuvio-desktop'), 'a b', '--fixture'],
+            result = subprocess.check_output([str(image / 'bin/nuvio-htpc'), 'a b', '--fixture'],
                                              text=True, env=env).splitlines()
             self.assertEqual([f'{image}/lib/native:{image}/lib/runtime/lib',
                               'x11', 'a b', '--fixture'], result)
@@ -175,7 +175,7 @@ class PackagingContractTest(unittest.TestCase):
             (image / 'bin').mkdir()
             (image / 'share/applications/com.nuvio.media.desktop.desktop').write_text('[Desktop Entry]\n')
             (image / 'share/icons/hicolor/512x512/apps/com.nuvio.media.desktop.png').write_bytes(b'png')
-            (image / 'bin/nuvio-desktop').write_text('#!/bin/sh\n')
+            (image / 'bin/nuvio-htpc').write_text('#!/bin/sh\n')
             info = dict(version='1.41.0', channel='stable', git_commit='a' * 40, dirty=False,
                         source_sha256='b' * 64, source_date_epoch=1700000000)
             (image / 'release-info.json').write_text(json.dumps(info))
@@ -188,18 +188,20 @@ class PackagingContractTest(unittest.TestCase):
                 top = pathlib.Path(str(args[args.index('--define') + 1]).split(' ', 1)[1])
                 built = top / 'RPMS/x86_64'
                 built.mkdir(parents=True)
-                (built / 'nuvio-desktop-1.41.0-1.x86_64.rpm').write_bytes(b'rpm fixture')
+                (built / 'nuvio-htpc-1.41.0-1.x86_64.rpm').write_bytes(b'rpm fixture')
 
             with patch.object(formats, 'run', side_effect=fake_run), \
                     patch.object(formats, 'host_soname_requires', return_value=['libgtk-3.so.0', 'libasound.so.2']):
                 formats.build_rpm(work, image, info, artifacts)
-            spec = (work / 'rpmbuild/SPECS/nuvio-desktop.spec').read_text()
-            self.assertIn('Name: nuvio-desktop', spec)
+            spec = (work / 'rpmbuild/SPECS/nuvio-htpc.spec').read_text()
+            self.assertIn('Name: nuvio-htpc', spec)
+            self.assertIn('Provides: nuvio-desktop = %{version}-%{release}', spec)
+            self.assertIn('Obsoletes: nuvio-desktop < %{version}-%{release}', spec)
             self.assertIn('Version: 1.41.0+git.aaaaaaaaaaaa', spec)
             self.assertIn('AutoReq: no', spec)
-            self.assertIn('ln -s /opt/nuvio-desktop/bin/nuvio-desktop', spec)
+            self.assertIn('ln -s /opt/nuvio-htpc/bin/nuvio-htpc', spec)
             self.assertIn('Recommends: mesa-vulkan-drivers', spec)
-            self.assertIn('%global __provides_exclude_from ^/opt/nuvio-desktop/lib/(native|runtime)/.*$', spec)
+            self.assertIn('%global __provides_exclude_from ^/opt/nuvio-htpc/lib/(native|runtime)/.*$', spec)
             # The pinned builder's rpm 4.17 ignores __requires_exclude for ELF deps, so the
             # automatic scan is off and the host sonames are curated onto the Requires list.
             self.assertIn('AutoReq: no', spec)
@@ -210,8 +212,8 @@ class PackagingContractTest(unittest.TestCase):
             self.assertNotIn('__requires_exclude', spec)
             self.assertEqual(['rpmbuild'], [c[0][0] for c in calls])
             self.assertEqual('1700000000', calls[0][1]['env']['SOURCE_DATE_EPOCH'])
-            self.assertTrue((image / 'bin/nuvio-desktop').is_file())
-            self.assertEqual(b'rpm fixture', (artifacts / 'nuvio-desktop-1.41.0-1.x86_64.rpm').read_bytes())
+            self.assertTrue((image / 'bin/nuvio-htpc').is_file())
+            self.assertEqual(b'rpm fixture', (artifacts / 'nuvio-htpc-1.41.0-1.x86_64.rpm').read_bytes())
 
     def test_rpm_belongs_to_native_and_all_artifact_sets(self):
         from verify import wanted_formats

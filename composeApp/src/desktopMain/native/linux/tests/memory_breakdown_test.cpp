@@ -16,7 +16,7 @@ constexpr int64_t KiB = 1024;
 
 void testSmaps() {
     const std::string smaps =
-        "55d0a0000000-55d0a0100000 r-xp 00000000 fd:01 100 /opt/nuvio-desktop/lib/nuvio\n"
+        "55d0a0000000-55d0a0100000 r-xp 00000000 fd:01 100 /opt/nuvio-htpc/lib/nuvio\n"
         "Rss:                 400 kB\n"
         "Private_Clean:       100 kB\n"
         "Private_Dirty:         0 kB\n"
@@ -30,7 +30,7 @@ void testSmaps() {
         "Private_Dirty:      1000 kB\n"
         "Anonymous:          1000 kB\n"
         "Swap:                 50 kB\n"
-        "7f0000300000-7f0000400000 r-xp 00000000 fd:01 200 /opt/nuvio-desktop/lib/native/libmpv.so.2.5.0\n"
+        "7f0000300000-7f0000400000 r-xp 00000000 fd:01 200 /opt/nuvio-htpc/lib/native/libmpv.so.2.5.0\n"
         "Rss:                 300 kB\n"
         "Private_Clean:         0 kB\n"
         "Private_Dirty:        20 kB\n"
@@ -54,7 +54,7 @@ void testSmaps() {
         "Private_Dirty:        12 kB\n"
         "Anonymous:            12 kB\n"
         "Swap:                  0 kB\n";
-    const auto memory = linux_memory::fromSmaps(smaps, "/opt/nuvio-desktop/lib/nuvio");
+    const auto memory = linux_memory::fromSmaps(smaps, "/opt/nuvio-htpc/lib/nuvio");
     require(memory.workingSet == (400 + 1000 + 300 + 256 + 80 + 12) * KiB, "working set");
     require(memory.privateWorkingSet == (100 + 1000 + 20 + 12) * KiB, "private working set");
     require(memory.privateCommit == (100 + 1000 + 20 + 12 + 50) * KiB, "private commit includes swap");

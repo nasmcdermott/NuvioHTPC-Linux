@@ -23,7 +23,7 @@ libquickjs.so) into it from the local bridge build -- composeApp/linux-native-ru
 Wrapping an image without it produces an app that starts and never plays.
 
 Everything else is deliberately the release recipe, so the two stay in step: the same pinned
-appimagetool, the same AppDir layout (usr/lib/nuvio-desktop), the same AppRun shape, the same
+appimagetool, the same AppDir layout (usr/lib/nuvio-htpc), the same AppRun shape, the same
 canonical .desktop and the same icon resizing. verify.py has no -dev format and never sees this
 artifact; nothing here may be published as a package.
 
@@ -32,7 +32,7 @@ Usage (the packageReleaseAppImage Gradle task runs exactly this):
   python3 tools/linux/packaging/dev_appimage.py \
       --app-image composeApp/build/compose/binaries/main-release/app/nuvio \
       --version 1.27.0 --work-dir composeApp/build/appimage-linux \
-      --output composeApp/build/appimage-linux/Nuvio-Desktop-1.27.0-dev-x86_64.AppImage
+      --output composeApp/build/appimage-linux/Nuvio-HTPC-1.27.0-dev-x86_64.AppImage
 """
 import argparse
 import hashlib
@@ -49,7 +49,7 @@ sys.path.insert(0, str(HERE))
 from fetch import CONFIG, fetch  # noqa: E402
 
 # The application image, laid out where the release packages put it too.
-PORTABLE_DIR = pathlib.Path('usr/lib/nuvio-desktop')
+PORTABLE_DIR = pathlib.Path('usr/lib/nuvio-htpc')
 APP_DIR_NAME = 'Nuvio.AppDir'
 APP_RUN = '''#!/bin/sh
 set -eu
@@ -80,9 +80,9 @@ def assemble_app_dir(app_image: pathlib.Path, app_dir: pathlib.Path, launcher: s
     app_run.write_text(APP_RUN.format(portable=PORTABLE_DIR.as_posix(), launcher=launcher))
     app_run.chmod(0o755)
     # The canonical entry is copied verbatim because verify.py and test_desktop_entry.py both pin
-    # its Exec=nuvio-desktop; the AppDir therefore carries that name too, pointing at the image's
+    # its Exec=nuvio-htpc; the AppDir therefore carries that name too, pointing at the image's
     # own launcher, so the menu entry resolves when the AppDir root is on PATH.
-    (app_dir / 'nuvio-desktop').symlink_to((PORTABLE_DIR / 'bin' / launcher).as_posix())
+    (app_dir / 'nuvio-htpc').symlink_to((PORTABLE_DIR / 'bin' / launcher).as_posix())
     desktop = app_dir / (CONFIG['application_id'] + '.desktop')
     shutil.copy2(HERE / desktop.name, desktop)
     if shutil.which('desktop-file-validate'):
