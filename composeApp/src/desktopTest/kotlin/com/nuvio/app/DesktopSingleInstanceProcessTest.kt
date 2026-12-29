@@ -2,6 +2,7 @@ package com.nuvio.app
 
 import com.nuvio.app.core.deeplink.AppDeepLink
 import com.nuvio.app.core.deeplink.AppDeepLinkRepository
+import com.nuvio.app.core.storage.ReadOnlyFiles
 import com.nuvio.app.testing.*
 import java.io.Closeable
 import java.net.InetAddress
@@ -29,6 +30,18 @@ class DesktopSingleInstanceProcessTest {
                 assertEquals("COUNT:0", next.command("count"))
                 next.exit()
             }
+        }
+    }
+
+    @Test fun storePrewarmSweepDoesNotReleaseThePrimaryLock() = withHeadlessFixture { root ->
+        Child(root, "primary:a").use { primary ->
+            primary.primaryPort()
+            assertEquals("SWEEP:0", primary.command("sweep"))
+            // The data-dir sweep runs at startup while the primary holds instance.lock. On POSIX,
+            // reading emulated DOS attributes opens and closes the file and would drop that lock.
+            secondary(root, "a", true)
+            assertEquals("COUNT:1", primary.command("count"))
+            primary.exit()
         }
     }
 
@@ -222,6 +235,10 @@ internal object DesktopSingleInstanceProcessProbe {
                     "count" -> println("fixture:COUNT:${count.get()}")
                     "link" -> println("fixture:LINK:${describe(AppDeepLinkRepository.pendingDeepLink.value)}")
                     "activated-link" -> println("fixture:ACTIVATED-LINK:${describe(activatedLink.get())}")
+                    "sweep" -> {
+                        val cleared = ReadOnlyFiles.sweep(dirs = listOf(data), trees = emptyList())
+                        println("fixture:SWEEP:$cleared")
+                    }
                     "exit", null -> { println("fixture:EXIT"); return }
                     else -> error("Unexpected test command")
                 }

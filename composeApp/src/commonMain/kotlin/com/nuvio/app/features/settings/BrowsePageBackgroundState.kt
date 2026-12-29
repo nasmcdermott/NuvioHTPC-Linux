@@ -77,7 +77,9 @@ internal fun Modifier.panelBackground(): Modifier {
     // and these upstream browse-background panels — must agree, or one page stays decorative in
     // a mode that exists to remove decoration.
     if (com.nuvio.app.core.ui.LocalPureBlackBackground.current) {
-        return Modifier.background(Color.Black)
+        // Keep the caller's chain: returning a fresh Modifier here dropped everything before this
+        // call, including a page's focus root and key handlers (Music tab lost its keyboard root).
+        return background(Color.Black)
     }
     val mode by remember { ThemeSettingsRepository.browsePageBackgroundMode }.collectAsState()
     return browsePageBackground(mode, MaterialTheme.nuvio.colors)

@@ -1,5 +1,6 @@
 package com.nuvio.app.core.storage
 
+import com.nuvio.app.features.player.desktop.DesktopHostOs
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Properties
@@ -77,5 +78,26 @@ class ReadOnlyFilesTest {
         assertTrue(isReadOnly(image))
         assertEquals(0, ReadOnlyFiles.sweep(dirs = listOf(dir), trees = listOf(dir.resolve("accounts"))))
         Files.setAttribute(image, "dos:readonly", false)
+    }
+
+    @Test
+    fun `sweep leaves the single-instance files untouched on POSIX`() {
+        val lock = Files.writeString(dir.resolve("instance.lock"), "")
+        val port = Files.writeString(dir.resolve("instance.port"), "1234\n")
+        val store = Files.writeString(dir.resolve("s.properties"), "a=1")
+        listOf(lock, port, store).forEach(::setReadOnly)
+
+        val cleared = ReadOnlyFiles.sweep(dirs = listOf(dir), trees = emptyList())
+
+        assertFalse(isReadOnly(store))
+        if (DesktopHostOs.current == DesktopHostOs.WINDOWS) {
+            assertEquals(3, cleared)
+            assertFalse(isReadOnly(lock))
+            assertFalse(isReadOnly(port))
+        } else {
+            assertEquals(1, cleared)
+            assertTrue(isReadOnly(lock))
+            assertTrue(isReadOnly(port))
+        }
     }
 }

@@ -1,6 +1,7 @@
 package com.nuvio.app.core.storage
 
 import co.touchlab.kermit.Logger
+import com.nuvio.app.features.player.desktop.DesktopHostOs
 import java.io.IOException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
@@ -23,6 +24,15 @@ import java.nio.file.attribute.DosFileAttributes
  */
 internal object ReadOnlyFiles {
     private val log = Logger.withTag("ReadOnlyFiles")
+
+    // DesktopSingleInstance holds a POSIX lock on instance.lock for the whole process. On POSIX
+    // hosts, reading the emulated DOS attributes opens and closes the file, which makes the kernel
+    // drop every fcntl lock the process holds on it, so the sweep must leave these files alone.
+    private val singleInstanceFiles = setOf("instance.lock", "instance.port")
+    private val protectsPosixLocks = DesktopHostOs.current != DesktopHostOs.WINDOWS
+
+    private fun isProtectedSingleInstanceFile(file: Path): Boolean =
+        protectsPosixLocks && file.fileName.toString() in singleInstanceFiles
 
     /** Clears read-only on [path]; true when it was set and is now cleared. */
     fun clear(path: Path): Boolean {
@@ -60,7 +70,7 @@ internal object ReadOnlyFiles {
     fun sweep(dirs: List<Path>, trees: List<Path>): Int {
         var cleared = 0
         fun visit(file: Path, attrs: BasicFileAttributes) {
-            if (!attrs.isRegularFile) return
+            if (isProtectedSingleInstanceFile(file) || !attrs.isRegularFile) return
             // On Windows the walker's attributes are already DOS attributes: no extra call per file.
             val readOnly = (attrs as? DosFileAttributes)?.isReadOnly
             if (readOnly == false) return
@@ -70,6 +80,7 @@ internal object ReadOnlyFiles {
             runCatching {
                 Files.newDirectoryStream(dir).use { entries ->
                     entries.forEach { entry ->
+                        if (isProtectedSingleInstanceFile(entry)) return@forEach
                         val attrs = runCatching {
                             Files.readAttributes(entry, DosFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
                         }.getOrNull()
