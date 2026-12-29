@@ -39,6 +39,7 @@ import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.debrid.DirectDebridPlaybackResolver
 import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.details.MetaPerson
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.details.numberedEpisodesInViewingOrder
 import com.nuvio.app.features.details.playbackEpisodeNumber
@@ -501,17 +502,54 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi() {
             pauseOverlayDescription = activePauseDescription.orEmpty(),
             pauseOverlaySourceEnabled = playerSettingsUiState.desktopPauseOverlaySourceEnabled,
             pauseOverlayEnabled = playerSettingsUiState.desktopPauseOverlayEnabled,
-            pauseOverlayCast = remember(playerMetaCast) {
-                playerMetaCast
-                    .filter { it.name.isNotBlank() }
-                    .take(PauseOverlayCastLimit)
-                    .map { person ->
-                        PlayerControlCastItem(
-                            name = person.name,
-                            role = person.role.orEmpty(),
-                            photo = person.photo.orEmpty(),
+            pauseOverlayXRayEnabled = playerSettingsUiState.desktopPauseOverlayXRayEnabled,
+            pauseOverlayXRayScanning = xrayScanInProgress,
+            pauseOverlayXRayManualOnly = resolveEffectiveXRayMode(
+                playerSettingsUiState.desktopPauseOverlayXRayMode,
+            ) == DesktopPauseOverlayXRayMode.Online &&
+                PlayerXRayRecognizer.isSupported &&
+                playerSettingsUiState.desktopPauseOverlayEnabled &&
+                !isIptvPlayback &&
+                !isYouTubeVideoPlayback &&
+                !isProviderDiagnosticVideoPlayback &&
+                errorMessage == null &&
+                xrayApiCast?.voices != true,
+            pauseOverlayXRayScanned = xrayLastScannedPositionBucket >= 0L &&
+                !playbackSnapshot.isPlaying &&
+                xrayLastScannedPositionBucket == (playbackSnapshot.positionMs / 500L).coerceAtLeast(0L),
+            pauseOverlayCast = remember(
+                playerMetaCast,
+                playerEpisodeCast,
+                playerEpisodeGuestStars,
+                xrayOnlineExtraCast,
+                xrayApiCast,
+                xraySceneMatches,
+            ) {
+                val fallbackApiCast = if (playerMetaCast.isEmpty() && xrayApiCast != null) {
+                    xrayApiCast!!.people.mapNotNull { person ->
+                        val cleanName = person.name.trim()
+                        if (cleanName.isEmpty()) null else MetaPerson(
+                            name = cleanName,
+                            role = person.role.trim().takeIf { it.isNotEmpty() },
+                            photo = person.photo.trim().takeIf { it.isNotEmpty() },
                         )
                     }
+                } else {
+                    emptyList()
+                }
+                val baseTitleCast = if (playerMetaCast.isNotEmpty()) playerMetaCast else fallbackApiCast
+                val candidates = mergeXRayCastCandidates(
+                    titleCast = baseTitleCast,
+                    episodeCast = xrayOnlineExtraCast + playerEpisodeCast,
+                    episodeGuestStars = playerEpisodeGuestStars,
+                    maxCandidates = maxOf(28, 28 + xrayOnlineExtraCast.size),
+                )
+                buildPauseOverlayCastItems(
+                    titleCast = baseTitleCast,
+                    candidatePool = candidates,
+                    sceneMatches = xraySceneMatches,
+                    limit = PauseOverlayCastLimit,
+                )
             },
         ),
         resizeModeLabel = stringResource(resizeMode.labelRes),
@@ -578,6 +616,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi() {
             rtxVsrEnabled = playerSettingsUiState.effectiveRtxVsrEnabled,
             rtxTrueHdrEnabled = playerSettingsUiState.effectiveRtxTrueHdrEnabled,
             loopEnabled = playerSettingsUiState.playerLoopSessionEnabled,
+            streamSubtitle = activeStreamSubtitle.orEmpty(),
         ),
         hud = PlayerHudSettings(
             playbackInfoPanelEnabled = playerSettingsUiState.desktopPlaybackInfoPanelEnabled,
@@ -749,7 +788,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi() {
                     playerSettingsUiState.introDbApiKey.isNotBlank()
                 ) &&
             !activeSubmitIntroImdbId().isNullOrBlank(),
-        showVideoSettings = isIos,
+        showVideoSettings = isIos || isDesktop,
         showSources = activeVideoId != null && (!isIptvPlayback || iptvStreamItems.isNotEmpty()),
         showEpisodes = (isSeries && !isIptvPlayback) || (youTubeVideo && youTubeRelated.isNotEmpty()),
         // A YouTube tab video's picture and sound are two streams another player would not be handed together.
@@ -1848,6 +1887,26 @@ private fun PlayerScreenRuntime.handlePlayerControlsEvent(type: String, value: D
             .takeIf { it.isNotBlank() }?.let(::copyPlainTextToClipboard)
         "toggleMpvDiagnostics" -> playerController?.setDiagnosticsOverlayEnabled(value != 0.0)
         "togglePauseOverlay" -> PlayerSettingsRepository.setDesktopPauseOverlayEnabled(value != 0.0)
+        "togglePauseOverlayXRay" -> PlayerSettingsRepository.setDesktopPauseOverlayXRayEnabled(value != 0.0)
+        "scanPauseOverlayXRay" -> {
+            val onlineEligible = PlayerXRayRecognizer.isSupported &&
+                playerSettingsUiState.desktopPauseOverlayEnabled &&
+                resolveEffectiveXRayMode(playerSettingsUiState.desktopPauseOverlayXRayMode) ==
+                DesktopPauseOverlayXRayMode.Online &&
+                !isIptvPlayback &&
+                !isYouTubeVideoPlayback &&
+                !isProviderDiagnosticVideoPlayback &&
+                errorMessage == null
+            if (onlineEligible &&
+                !playbackSnapshot.isPlaying &&
+                !playbackSnapshot.isLoading &&
+                !playbackSnapshot.isEnded &&
+                playbackSnapshot.durationMs > 0L
+            ) {
+                controlsVisible = false
+                xrayManualScanRequestToken += 1L
+            }
+        }
         "toggleStreamFailover" -> {
             val enabled = value != 0.0
             PlayerSettingsRepository.setStreamFailoverEnabled(enabled)

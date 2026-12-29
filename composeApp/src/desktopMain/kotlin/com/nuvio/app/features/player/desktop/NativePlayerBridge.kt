@@ -138,6 +138,11 @@ internal object NativePlayerBridge {
     external fun updateControls(handle: Long, controlsJson: String)
     external fun runJavaScript(handle: Long, script: String)
     external fun requestSeekThumbnail(handle: Long, positionMs: Long)
+    /**
+     * Grabs the current rendered video frame (without OSD/subtitles), downscaled to `<= maxSide` px,
+     * packed as `[width:int32le][height:int32le][RGBA_8888 bytes]`. Blocking; null if unavailable.
+     */
+    external fun captureVideoFrameRgba(handle: Long, maxSide: Int): ByteArray?
 
     /**
      * fork:usenet - while [forSourceUrl] plays, seek thumbnails and the other side decoders open
@@ -435,6 +440,33 @@ internal object NativePlayerBridge {
      * [hz] 0 puts back the user's own mode on whichever monitor was switched.
      */
     external fun setDisplayRefreshRate(windowHwnd: Long, hz: Int): Boolean
+
+    /** Whether the monitor [windowHwnd] sits on is an NVIDIA HDMI TV-led Dolby Vision display. */
+    external fun isDolbyVisionOutputSupported(windowHwnd: Long): Boolean
+
+    /** Whether NVIDIA TV-led Dolby Vision tunnel output is currently active on screen. */
+    external fun isDolbyVisionOutputActive(): Boolean
+
+    /** JSON diagnostics snapshot from nuvio_dv_tunnel.dll. */
+    external fun dolbyVisionOutputStatusJson(): String
+
+    /** Cleans up leftover DV state and applies/removes the NVIDIA Fixed Refresh profile. */
+    external fun configureDolbyVisionOutput(windowHwnd: Long, enabled: Boolean)
+
+    /** Live runtime gate for TV-led DV (e.g. bypassed when HDR Mode is Always Tone Map to SDR). */
+    external fun setDolbyVisionRuntimeEnabled(enabled: Boolean)
+
+    /** Live toggle for Prefer 60 Hz Dolby Vision output. */
+    external fun setDolbyVisionPrefer60Hz(prefer60Hz: Boolean)
+
+    /**
+     * Marks an imminent player teardown -> create replacement for another DV stream so teardown
+     * hands Windows HDR / Fixed Refresh / 8 bpc state to the next session instead of blinking HDR on.
+     */
+    external fun setDolbyVisionHandoffPending(pending: Boolean)
+
+    /** Restores any pre-enter / handed-off DV display state if the replacement player never starts. */
+    external fun restorePendingDolbyVisionDisplayState()
 
     val controlsPageUrl: String
         get() = currentControlsPageAssets().url

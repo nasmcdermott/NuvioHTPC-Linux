@@ -643,37 +643,50 @@ internal object OnnxRuntimeNatives {
     private const val NativePathProperty = "onnxruntime.native.path"
     private val libraries = listOf("onnxruntime.dll", "onnxruntime4j_jni.dll", "onnxruntime_providers_shared.dll")
 
+    private val installLock = Any()
+
     fun install() {
         // Only Windows needs the persistent DLL workaround. On Linux/macOS, ORT's own
         // loader selects the matching natives from the jar and cleans its temporary files.
         // Setting native.path to a Windows-only directory disables that resource fallback.
         if (!System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) return
-        // An explicit location (a developer's, or a test's) wins.
-        if (System.getProperty(NativePathProperty) != null) return
-        // Packaged native builds unpack onnxruntime's win-x64 DLLs to <install>/app/onnxruntime
-        // so the 16.5 MB native library doesn't sit uncompressed inside Nuvio.exe's image heap.
-        val packagedDir = System.getProperty("java.home")
-            ?.takeIf { it.isNotBlank() }
-            ?.let { Path.of(it).parent?.resolve("app")?.resolve("onnxruntime") }
-            ?.takeIf { dir -> libraries.all { lib -> dir.resolve(lib).exists() } }
-        if (packagedDir != null) {
-            System.setProperty(NativePathProperty, packagedDir.toAbsolutePath().toString())
+        synchronized(installLock) {
+            // An explicit location (a developer's, or a test's) wins.
+            if (System.getProperty(NativePathProperty) != null) return
+            // Packaged native builds unpack onnxruntime's win-x64 DLLs to <install>/app/onnxruntime
+            // so the 16.5 MB native library doesn't sit uncompressed inside Nuvio.exe's image heap.
+            val packagedDir = System.getProperty("java.home")
+                ?.takeIf { it.isNotBlank() }
+                ?.let { Path.of(it).parent?.resolve("app")?.resolve("onnxruntime") }
+                ?.takeIf { dir -> libraries.all { lib -> dir.resolve(lib).exists() } }
+            if (packagedDir != null) {
+                System.setProperty(NativePathProperty, packagedDir.toAbsolutePath().toString())
+                preloadBundledCppRuntime()
+                return
+            }
+            val directory = DesktopStorage.rootDir.resolve("native").resolve("onnxruntime-$Version")
+            Files.createDirectories(directory)
+            for (library in libraries) {
+                val target = directory.resolve(library)
+                val resource = "/ai/onnxruntime/native/win-x64/$library"
+                if (target.exists() && target.fileSize() > 0) continue
+                val stream = OnnxRuntimeNatives::class.java.getResourceAsStream(resource) ?: continue
+                val partial = directory.resolve("$library.${ProcessHandle.current().pid()}.part")
+                try {
+                    stream.use { input -> partial.outputStream().use { input.copyTo(it) } }
+                    try {
+                        Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                    } catch (_: Exception) {
+                        Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING)
+                    }
+                } catch (e: Exception) {
+                    runCatching { Files.deleteIfExists(partial) }
+                    throw e
+                }
+            }
+            System.setProperty(NativePathProperty, directory.toAbsolutePath().toString())
             preloadBundledCppRuntime()
-            return
         }
-        val directory = DesktopStorage.rootDir.resolve("native").resolve("onnxruntime-$Version")
-        Files.createDirectories(directory)
-        for (library in libraries) {
-            val target = directory.resolve(library)
-            val resource = "/ai/onnxruntime/native/win-x64/$library"
-            if (target.exists() && target.fileSize() > 0) continue
-            val stream = OnnxRuntimeNatives::class.java.getResourceAsStream(resource) ?: continue
-            val partial = directory.resolve("$library.part")
-            stream.use { input -> partial.outputStream().use { input.copyTo(it) } }
-            Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        }
-        System.setProperty(NativePathProperty, directory.toAbsolutePath().toString())
-        preloadBundledCppRuntime()
     }
 
     /**

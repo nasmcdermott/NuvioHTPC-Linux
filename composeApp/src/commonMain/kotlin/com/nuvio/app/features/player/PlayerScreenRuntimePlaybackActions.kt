@@ -504,6 +504,7 @@ internal fun flushScrobbleStopKind(
 }
 
 internal fun PlayerScreenRuntime.tryShowParentalGuide() {
+    if (!playerSettingsUiState.showParentalGuideWarnings) return
     if (!parentalGuideHasShown && parentalWarnings.isNotEmpty() && !playbackStartedForParentalGuide) {
         playbackStartedForParentalGuide = true
         controlsVisible = true

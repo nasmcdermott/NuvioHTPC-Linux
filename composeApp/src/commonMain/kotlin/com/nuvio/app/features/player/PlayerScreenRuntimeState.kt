@@ -294,6 +294,15 @@ internal class PlayerScreenRuntime(
     var playerMetaVideos by mutableStateOf<List<MetaVideo>>(emptyList())
     /** The title's cast from the same meta load, for the pause overlay. */
     var playerMetaCast by mutableStateOf<List<MetaPerson>>(emptyList())
+    /** Episode-specific cast and guest stars fetched lazily on pause for X-Ray cast recognition. */
+    var playerEpisodeCast by mutableStateOf<List<MetaPerson>>(emptyList())
+    var playerEpisodeGuestStars by mutableStateOf<List<MetaPerson>>(emptyList())
+    var xraySceneMatches by mutableStateOf<List<XRayCastMatch>>(emptyList())
+    var xrayOnlineExtraCast by mutableStateOf<List<MetaPerson>>(emptyList())
+    var xrayApiCast by mutableStateOf<XRayApiCast?>(null)
+    var xrayScanInProgress by mutableStateOf(false)
+    var xrayLastScannedPositionBucket by mutableStateOf(-1L)
+    var xrayManualScanRequestToken by mutableStateOf(0L)
     var playerChapters by mutableStateOf<List<PlayerChapter>>(emptyList())
     var skipIntervals by mutableStateOf<List<SkipInterval>>(emptyList())
     var seekrTrack by mutableStateOf<SeekrTrack?>(null)

@@ -1826,6 +1826,18 @@ private fun settingsSearchEntries(
                 resolve(Res.string.settings_playback_desktop_hdr_mode),
                 anchor = SettingsScrollAnchor.HdrMode,
             ) else null,
+            if (isDesktop) PlaybackSearchRow(
+                "desktop-dolby-vision-output",
+                resolve(Res.string.settings_playback_desktop_dolby_vision_output),
+                resolve(Res.string.settings_playback_desktop_dolby_vision_output_desc),
+                anchor = SettingsScrollAnchor.DolbyVisionOutput,
+            ) else null,
+            if (isDesktop) PlaybackSearchRow(
+                "desktop-dolby-vision-prefer-60hz",
+                resolve(Res.string.settings_playback_desktop_dolby_vision_prefer_60hz),
+                resolve(Res.string.settings_playback_desktop_dolby_vision_prefer_60hz_desc),
+                anchor = SettingsScrollAnchor.DolbyVisionOutput,
+            ) else null,
             if (isDesktop && platformOffersInverseToneMapping) PlaybackSearchRow(
                 "desktop-inverse-tone-mapping",
                 resolve(Res.string.settings_playback_desktop_inverse_tone_mapping),
@@ -2125,6 +2137,13 @@ private fun settingsSearchEntries(
                 "pause-overlay-source",
                 resolve(Res.string.settings_playback_pause_overlay_source),
                 resolve(Res.string.settings_playback_pause_overlay_source_description),
+            ),
+            PlaybackSearchRow(
+                "pause-overlay-xray",
+                resolve(Res.string.settings_playback_pause_overlay_xray),
+                "${resolve(Res.string.settings_playback_pause_overlay_xray_description)} " +
+                    "(${resolve(Res.string.settings_playback_pause_overlay_xray_mode_local)} / " +
+                    "${resolve(Res.string.settings_playback_pause_overlay_xray_mode_online)})",
             ),
         ),
     )

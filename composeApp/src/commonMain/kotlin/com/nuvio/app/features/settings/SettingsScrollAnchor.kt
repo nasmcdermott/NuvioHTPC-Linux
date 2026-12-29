@@ -56,6 +56,7 @@ internal object SettingsScrollAnchor {
     const val TrailerFullscreen = "trailer_fullscreen"
     const val TrailerSearch = "trailer_search"
     const val HdrMode = "hdr_mode"
+    const val DolbyVisionOutput = "dolby_vision_output"
     const val InverseToneMapping = "inverse_tone_mapping"
     const val MatchRefreshRate = "match_refresh_rate"
     const val ColorProfile = "color_profile"

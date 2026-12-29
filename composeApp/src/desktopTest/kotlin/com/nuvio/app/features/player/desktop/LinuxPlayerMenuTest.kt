@@ -26,7 +26,7 @@ class LinuxPlayerMenuTest {
         // The grid is built once at load (the toggle key in [3]); the script must remove the built tiles.
         assertTrue("buildQuickTiles(contextMenu);" in controlsJs)
         assertTrue("if (toggleKey) tile.dataset.quickToggle = toggleKey;" in controlsJs)
-        assertTrue("QUICK_TILES.forEach(([label, run, valueField, toggleKey, youTubeHidden])" in controlsJs)
+        assertTrue("QUICK_TILES.forEach(([label, run, valueField, toggleKey, youTubeHidden, actionFlag])" in controlsJs)
     }
 
     @Test fun theHudButtonTheLinuxHostRemovesStillExists() {

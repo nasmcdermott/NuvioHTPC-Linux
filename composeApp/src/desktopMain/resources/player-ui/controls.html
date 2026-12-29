@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="controls.css?v=20261106-dock-panels-8">
+  <link rel="stylesheet" href="controls.css?v=20261228-hud-buttons-1">
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">
@@ -218,8 +218,7 @@
           </div>
         </section>
         <nav class="header-actions" aria-label="Player actions" data-i18n-aria-label="player_hud_player_actions">
-          <button class="header-button" id="lockButton" data-command="lock" aria-label="Lock controls" data-i18n-aria-label="player_hud_lock_controls"><svg><use id="lockIcon" href="#icon-lock"></use></svg></button>
-          <button class="header-button" id="videoSettingsButton" data-command="videoSettings" aria-label="Video settings" data-i18n-aria-label="player_hud_video_settings"><svg><use href="#icon-build"></use></svg></button>
+          <button class="header-button" id="lockButton" data-command="lock" aria-label="Lock controls" title="Lock controls" data-i18n-aria-label="player_hud_lock_controls" data-i18n-title="player_hud_lock_controls"><svg><use id="lockIcon" href="#icon-lock"></use></svg></button>
           <button class="header-button" id="backButton" data-command="back" aria-label="Close player" data-i18n-aria-label="player_hud_close_player"><svg><use href="#icon-close"></use></svg></button>
         </nav>
         <div class="player-clock" id="playerClock">
@@ -300,6 +299,11 @@
         <span class="center-spinner" aria-hidden="true"></span>
       </section>
 
+      <section class="dv-mode-switch-banner" id="dvModeSwitchBanner" role="status" aria-live="polite" aria-hidden="true">
+        <span class="dv-mode-switch-spinner" aria-hidden="true"></span>
+        <span class="dv-mode-switch-text" id="dvModeSwitchText" data-i18n="player_hud_dv_mode_switch">Adjusting TV mode, please wait…</span>
+      </section>
+
       <section class="playback-error" id="playbackError" aria-label="Playback error" aria-hidden="true" data-i18n-aria-label="player_hud_playback_error">
         <div class="playback-error-content">
           <h1 class="playback-error-title" id="playbackErrorTitle" data-i18n="player_hud_playback_error">Playback error</h1>
@@ -320,12 +324,17 @@
             <span class="pause-episode-info" id="pauseEpisodeInfo"></span>
           </div>
           <div class="pause-description" id="pauseDescription"></div>
-          <div class="pause-status-pill" id="pauseStatusPill" hidden>
-            <span class="pause-status-icon" aria-hidden="true"><span></span><span></span></span>
-            <span class="pause-status-label">Paused</span>
-            <span class="pause-status-divider" aria-hidden="true"></span>
-            <span class="pause-status-time" id="pauseStatusTime"></span>
-            <span class="pause-status-duration" id="pauseStatusDuration"></span>
+          <div class="pause-status-row" id="pauseStatusRow">
+            <div class="pause-status-pill" id="pauseStatusPill" hidden>
+              <span class="pause-status-icon" aria-hidden="true"><span></span><span></span></span>
+              <span class="pause-status-label">Paused</span>
+              <span class="pause-status-divider" aria-hidden="true"></span>
+              <span class="pause-status-time" id="pauseStatusTime"></span>
+              <span class="pause-status-duration" id="pauseStatusDuration"></span>
+            </div>
+            <button class="pause-xray-button" id="pauseXRayButton" type="button" hidden>
+              <span class="pause-xray-label" id="pauseXRayButtonLabel" data-i18n="player_hud_xray_identify_cast">Identify Cast (X)</span>
+            </button>
           </div>
           <div class="pause-source" id="pauseSource">
             <span class="pause-source-title" id="pauseSourceTitle"></span>
@@ -337,7 +346,7 @@
             <div class="pause-progress-fill" id="pauseProgressFill"></div>
           </div>
           <div class="pause-cast-spine">
-            <span class="pause-cast-label">Cast</span>
+            <span class="pause-cast-label" id="pauseCastLabel">Cast</span>
           </div>
           <ul class="pause-cast-list" id="pauseCastList"></ul>
         </div>
@@ -448,14 +457,15 @@
             <button class="action desktop-preset-action" data-action-priority="80" id="animeShaderButton" data-command="keyboardCycleAnimeMode" aria-label="Cycle anime shader" title="Anime shaders" data-i18n-aria-label="player_hud_cycle_anime_shader" data-i18n-title="player_hud_anime_shaders"><svg><use href="#icon-anime-shader"></use></svg><span data-i18n="player_hud_anime">Anime</span></button>
             <button class="action desktop-preset-action" data-action-priority="85" data-command="keyboardCycleAnimeSvp" aria-label="Toggle SVP" title="SVP interpolation" data-i18n-aria-label="player_hud_toggle_svp" data-i18n-title="player_hud_svp_interpolation"><svg><use href="#icon-svp"></use></svg><span data-i18n="player_hud_svp">SVP</span></button>
             <button class="action" data-action-priority="3" id="iptvChannelsButton" data-command="iptvChannels" aria-label="Channels" title="Channels" hidden data-i18n-aria-label="player_hud_channels" data-i18n-title="player_hud_channels"><svg><use href="#icon-video"></use></svg><span id="iptvChannelsLabel" data-i18n="player_hud_channels">Channels</span></button>
-            <button class="action optional" data-action-priority="2" id="sourcesButton" data-command="sources" hidden aria-label="Sources" title="Sources" data-i18n-aria-label="player_hud_sources" data-i18n-title="player_hud_sources"><svg><use href="#icon-cloud"></use></svg><span id="sourcesLabel" data-i18n="player_hud_sources">Sources</span></button>
-            <button class="action optional" data-action-priority="25" id="episodesButton" data-command="episodes" hidden><svg><use href="#icon-video"></use></svg><span id="episodesLabel" data-i18n="player_hud_episodes">Episodes</span></button>
+            <button class="action optional" data-action-priority="20" id="sourcesButton" data-command="sources" aria-label="Sources" title="Sources" data-i18n-aria-label="player_hud_sources" data-i18n-title="player_hud_sources"><svg><use href="#icon-swap"></use></svg><span id="sourcesLabel" data-i18n="player_hud_sources">Sources</span></button>
+            <button class="action optional" data-action-priority="25" id="episodesButton" data-command="episodes" aria-label="Episodes" title="Episodes" hidden data-i18n-aria-label="player_hud_episodes" data-i18n-title="player_hud_episodes"><svg><use href="#icon-video"></use></svg><span id="episodesLabel" data-i18n="player_hud_episodes">Episodes</span></button>
             <button class="action" data-action-priority="65" id="submitIntroButton" data-command="submitIntro" aria-label="Submit intro" title="Submit intro" data-i18n-aria-label="player_hud_submit_intro" data-i18n-title="player_hud_submit_intro"><svg><use href="#icon-flag"></use></svg><span data-i18n="player_hud_submit">Submit</span></button>
             <button class="action" data-action-priority="35" id="partyButton" data-command="party" aria-label="Watch party" title="Watch party" hidden data-i18n-aria-label="player_hud_watch_party" data-i18n-title="player_hud_watch_party"><svg><use href="#icon-party"></use></svg><span id="partyButtonLabel" data-i18n="player_hud_party">Party</span></button>
             <button class="action pip-action" data-action-priority="30" id="pictureInPictureButton" data-command="pictureInPicture" aria-label="Picture in picture" title="Picture in picture" data-i18n-aria-label="player_hud_picture_in_picture" data-i18n-title="player_hud_picture_in_picture"><svg><use href="#icon-pip"></use></svg><span data-i18n="player_hud_pip">PiP</span></button>
+            <button class="action" data-action-priority="28" id="videoSettingsButton" data-command="videoSettings" aria-label="Video settings" title="Video settings" data-i18n-aria-label="player_hud_video_settings" data-i18n-title="player_hud_video_settings"><svg><use href="#icon-build"></use></svg><span data-i18n="player_hud_video">Video</span></button>
             <button class="action action-overflow-toggle" id="actionOverflowButton" type="button" aria-label="More controls" title="More controls" aria-haspopup="true" aria-expanded="false" hidden data-i18n-aria-label="player_hud_more_controls" data-i18n-title="player_hud_more_controls"><svg><use href="#icon-action-overflow"></use></svg><svg class="ultra-gear-glyph" aria-hidden="true"><use href="#icon-settings"></use></svg><span data-i18n="player_hud_more">More</span></button>
-            <!-- Ultra layout only (see .player.ultra-hud in controls.css). Not overflow-capable on
-                 purpose: it must stay in the row beside the gear, never fold into the popover. -->
+            <!-- Pinned at the right end of the action row (not overflow-capable on purpose, so it
+                 stays directly reachable in every layout rather than folding into the popover). -->
             <button class="action ultra-fullscreen-action" id="fullscreenButton" type="button" data-command="toggleFullscreen" aria-label="Fullscreen" title="Fullscreen" data-i18n-aria-label="player_hud_fullscreen" data-i18n-title="player_hud_fullscreen"><svg><use href="#icon-fullscreen"></use></svg><span data-i18n="player_hud_fullscreen">Fullscreen</span></button>
             <!-- YouTube watch page only (see .youtube-video in controls.css). Theater toggles the
                  page's theater mode; the label flips between the two views in controls.js. -->
@@ -897,6 +907,6 @@
       });
     })();
   </script>
-  <script src="controls.js?v=20261106-dock-panels-8"></script>
+  <script src="controls.js?v=20261228-hud-buttons-1"></script>
 </body>
 </html>

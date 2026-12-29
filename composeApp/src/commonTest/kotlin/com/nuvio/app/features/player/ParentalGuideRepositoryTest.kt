@@ -2,7 +2,9 @@ package com.nuvio.app.features.player
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ParentalGuideRepositoryTest {
 
@@ -64,5 +66,31 @@ class ParentalGuideRepositoryTest {
         assertEquals("tt15398776", extractParentalGuideImdbId("series:tt15398776:1:2"))
         assertEquals(12345, extractParentalGuideTmdbId("tmdb:12345"))
         assertEquals(12345, extractParentalGuideTmdbId("series:tmdb:12345"))
+    }
+
+    @Test
+    fun `showParentalGuideWarnings persists and round-trips through sync payload`() {
+        try {
+            PlayerSettingsRepository.setShowParentalGuideWarnings(true)
+            assertTrue(PlayerSettingsRepository.uiState.value.showParentalGuideWarnings)
+
+            PlayerSettingsRepository.setShowParentalGuideWarnings(false)
+            assertFalse(PlayerSettingsRepository.uiState.value.showParentalGuideWarnings)
+
+            PlayerSettingsRepository.clearLocalState()
+            PlayerSettingsRepository.ensureLoaded()
+            assertFalse(PlayerSettingsRepository.uiState.value.showParentalGuideWarnings)
+
+            val payload = PlayerSettingsStorage.exportToSyncPayload()
+            PlayerSettingsRepository.setShowParentalGuideWarnings(true)
+            assertTrue(PlayerSettingsRepository.uiState.value.showParentalGuideWarnings)
+
+            PlayerSettingsStorage.replaceFromSyncPayload(payload)
+            PlayerSettingsRepository.clearLocalState()
+            PlayerSettingsRepository.ensureLoaded()
+            assertFalse(PlayerSettingsRepository.uiState.value.showParentalGuideWarnings)
+        } finally {
+            PlayerSettingsRepository.setShowParentalGuideWarnings(true)
+        }
     }
 }

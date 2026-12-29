@@ -56,6 +56,7 @@ import com.nuvio.app.features.player.desktop.DesktopCustomShaders
 import com.nuvio.app.features.player.desktop.DesktopWindowGeometryDiagnostics
 import com.nuvio.app.features.player.desktop.DesktopHostOs
 import com.nuvio.app.features.player.desktop.DesktopPlayerLaunchShield
+import com.nuvio.app.features.player.desktop.NativePlayerBridge
 import com.nuvio.app.features.player.desktop.NativePlayerController
 import com.nuvio.app.features.player.desktop.applyLinuxAnimeScaling
 import com.nuvio.app.features.player.desktop.applyLinuxBaseVideoProfile
@@ -197,6 +198,8 @@ private fun NativePlayerSurface(
     // Whether Windows itself has HDR on for this display — reported by the native bridge per
     // file load. Null until the first report.
     val displayHdrEnabled = remember { mutableStateOf<Boolean?>(null) }
+    val dvTunnelOutputLabel = remember { mutableStateOf<String?>(null) }
+    val lastPlaybackInfoSnapshot = remember { mutableStateOf<DesktopPlaybackInfoSnapshot?>(null) }
     val videoProfileRefreshToken = remember { mutableIntStateOf(0) }
     // The attempt whose source was last handed to the controller, and the attempt whose file has
     // rendered its first frame. The snapshot loop below publishes nothing real until the second
@@ -705,6 +708,14 @@ private fun NativePlayerSurface(
             }
             // Enter no longer starts walking the on-screen controls (2026-11-15): the player menu (P, a pad's View)
             // reaches everything they did.
+            // Online X-Ray: X while paused triggers an explicit scene scan without colliding with custom bindings.
+            if (event.keyCode == KeyEvent.VK_X &&
+                PlayerShortcutsRepository.actionForKeyCode(event.keyCode) == null &&
+                controller.triggerPauseOverlayXRayScanIfAvailable()
+            ) {
+                event.consume()
+                return@KeyEventDispatcher true
+            }
             // Rebindable actions, resolved against the user's current bindings.
             val action = PlayerShortcutsRepository.actionForKeyCode(event.keyCode)
                 ?: return@KeyEventDispatcher false
@@ -911,6 +922,19 @@ private fun NativePlayerSurface(
             PlaybackRedirectResolver.noteOpened(sourceUrl, playbackUrl)
             val sentHeaders = headers ?: PlaybackUserAgentFallback.headersFor(playbackUrl, playbackHeaders)
             lastOpened = playbackUrl to sentHeaders
+            val dolbyVisionHint = streamMetadataSuggestsDolbyVision(
+                streamTitle = playerControlsState.streamTitle,
+                streamFilename = playerControlsState.streamFilename,
+                streamSubtitle = playerControlsState.video.streamSubtitle,
+                isYouTubeVideo = playerControlsState.isYouTubeVideo || isYouTubeStreamUrl(sourceUrl),
+                sourceUrl = playbackUrl,
+            )
+            // TV-led DV bypasses d3d11vpp (RTX VSR / True HDR). Suppressing the init-time RTX
+            // flags on DV-hinted streams also prevents a first-launch race before
+            // NvidiaRtxDriverState finishes probing from blocking live-player reuse on failover.
+            val suppressRtxForDvTunnel = dolbyVisionHint &&
+                playerSettings.desktopDolbyVisionOutputEnabled &&
+                playerSettings.desktopHdrMode != DesktopHdrMode.AlwaysTonemap
             controller.attach(
                 tracePlaybackStart = tracePlaybackStart,
                 sourceUrl = playbackUrl,
@@ -922,6 +946,7 @@ private fun NativePlayerSurface(
                     title = playerControlsState.title,
                     episodeText = playerControlsState.episodeText,
                 ),
+                dolbyVisionHint = dolbyVisionHint,
                 playWhenReady = playWhenReady,
                 initialPositionMs = positionMs,
                 initialProgressFraction = progressFraction,
@@ -938,12 +963,12 @@ private fun NativePlayerSurface(
                 // The menu's session toggles carry into the next episode's attach. They are not
                 // keys of this effect, so flipping one mid-file never re-attaches; the profile
                 // pass applies it live instead.
-                nvidiaRtxSuperResolutionEnabled = (
+                nvidiaRtxSuperResolutionEnabled = !suppressRtxForDvTunnel && (
                     PlayerSettingsRepository.uiState.value.desktopRtxVsrSessionOverride
                         ?: nvidiaRtxSuperResolutionEnabled
                     ) && playerSettings.desktopMpvConfigMode != DesktopMpvConfigMode.Full &&
                     NvidiaRtxDriverState.settings.value.superResolutionEnabled != false,
-                nvidiaRtxHdrEnabled = (
+                nvidiaRtxHdrEnabled = !suppressRtxForDvTunnel && (
                     PlayerSettingsRepository.uiState.value.desktopRtxTrueHdrSessionOverride
                         ?: nvidiaRtxHdrEnabled
                     ) && playerSettings.desktopMpvConfigMode != DesktopMpvConfigMode.Full &&
@@ -1428,6 +1453,8 @@ private fun NativePlayerSurface(
         videoSourceSize.value = null
         linuxShaderMedia.value = null
         displayHdrEnabled.value = null
+        dvTunnelOutputLabel.value = null
+        lastPlaybackInfoSnapshot.value = null
         // Note: the anime session override deliberately survives source changes — a forced preset
         // should carry across binged episodes and only reset when the player closes.
     }
@@ -1529,13 +1556,26 @@ private fun NativePlayerSurface(
                     // The user's own mpv.conf owns the picture here, so there is nothing truthful to
                     // say about HDR/SVP/shaders — but the panel still has a subtitle row to show,
                     // and it only ever appears once a session has been announced.
-                    controller.setPlaybackInfo(
+                    val fullSnapshot = DesktopPlaybackInfoSnapshot(
                         session = "$playbackAttemptId:${sourceUrl.hashCode()}",
-                        hdrLabel = null,
+                        fallbackHdrLabel = null,
                         svpActive = false,
-                        videoLabel = "",
+                        svpInChain = false,
+                        colorProfile = settings.desktopColorProfile,
+                        isHdr = videoState.isHdr,
+                        hdrMode = settings.desktopHdrMode,
+                        fallbackVideoLabel = "",
                         shaderLabel = null,
                         qualityLabel = desktopVideoQualityLabel(videoState.sourceSize, videoState.isHdr),
+                    )
+                    lastPlaybackInfoSnapshot.value = fullSnapshot
+                    controller.setPlaybackInfo(
+                        session = fullSnapshot.session,
+                        hdrLabel = dvTunnelOutputLabel.value ?: fullSnapshot.fallbackHdrLabel,
+                        svpActive = fullSnapshot.svpActive,
+                        videoLabel = fullSnapshot.fallbackVideoLabel,
+                        shaderLabel = fullSnapshot.shaderLabel,
+                        qualityLabel = fullSnapshot.qualityLabel,
                     )
                     if (svpStartupProfileAcknowledgementPending.value) {
                         svpStartupProfileAcknowledgementPending.value = false
@@ -1634,28 +1674,63 @@ private fun NativePlayerSurface(
                 // Same pass, same inputs: the info panel reports what was just applied rather than
                 // re-deriving it from the settings, which would disagree with the picture whenever a
                 // preset didn't actually take (SDR file + HDR mode, live action + anime preset).
-                controller.setPlaybackInfo(
-                    session = "$playbackAttemptId:${sourceUrl.hashCode()}",
-                    hdrLabel = if (inverseToneMappingActive) {
-                        "SDR Expanded to HDR (mpv)"
-                    } else {
-                        desktopHdrInfoLabel(
-                            isHdr = isHdr,
-                            hdrMode = settings.desktopHdrMode,
-                            displayHdr = videoState.displayHdr,
-                        )
-                    },
-                    svpActive = videoState.svpActive,
-                    svpInChain = animeProfile.svpActive,
-                    // Both, not one or the other: a shader chain runs on top of the colour preset,
-                    // it does not replace it.
-                    videoLabel = desktopColorProfileInfoLabel(
-                        colorProfile = settings.desktopColorProfile,
+                val dvLabel = if (
+                    settings.desktopDolbyVisionOutputEnabled &&
+                    DesktopHostOs.current == DesktopHostOs.WINDOWS
+                ) {
+                    runCatching { parseDvTunnelPlaybackInfoLabel(NativePlayerBridge.dolbyVisionOutputStatusJson()) }
+                        .getOrNull()
+                        ?.also { dvTunnelOutputLabel.value = it }
+                        ?: dvTunnelOutputLabel.value
+                } else {
+                    null
+                }
+                val fallbackHdr = if (inverseToneMappingActive) {
+                    "SDR Expanded to HDR (mpv)"
+                } else {
+                    desktopHdrInfoLabel(
                         isHdr = isHdr,
                         hdrMode = settings.desktopHdrMode,
-                    ),
+                        displayHdr = videoState.displayHdr,
+                    )
+                }
+                val fallbackVideo = desktopColorProfileInfoLabel(
+                    colorProfile = settings.desktopColorProfile,
+                    isHdr = isHdr,
+                    hdrMode = settings.desktopHdrMode,
+                )
+                val infoSnapshot = DesktopPlaybackInfoSnapshot(
+                    session = "$playbackAttemptId:${sourceUrl.hashCode()}",
+                    fallbackHdrLabel = fallbackHdr,
+                    svpActive = videoState.svpActive,
+                    svpInChain = animeProfile.svpActive,
+                    colorProfile = settings.desktopColorProfile,
+                    isHdr = isHdr,
+                    hdrMode = settings.desktopHdrMode,
+                    fallbackVideoLabel = fallbackVideo,
                     shaderLabel = animeProfile.shaderLabel,
                     qualityLabel = desktopVideoQualityLabel(videoState.sourceSize, isHdr),
+                )
+                lastPlaybackInfoSnapshot.value = infoSnapshot
+                controller.setPlaybackInfo(
+                    session = infoSnapshot.session,
+                    hdrLabel = dvLabel ?: infoSnapshot.fallbackHdrLabel,
+                    svpActive = infoSnapshot.svpActive,
+                    svpInChain = infoSnapshot.svpInChain,
+                    // Both, not one or the other: a shader chain runs on top of the colour preset,
+                    // it does not replace it.
+                    videoLabel = if (dvLabel != null) {
+                        desktopColorProfileInfoLabel(
+                            colorProfile = infoSnapshot.colorProfile,
+                            isHdr = infoSnapshot.isHdr,
+                            hdrMode = infoSnapshot.hdrMode,
+                            dvTunnelActive = true,
+                        )
+                    } else {
+                        infoSnapshot.fallbackVideoLabel
+                    },
+                    shaderLabel = infoSnapshot.shaderLabel,
+                    qualityLabel = infoSnapshot.qualityLabel,
                 )
                 if (svpStartupProfileAcknowledgementPending.value) {
                     svpStartupProfileAcknowledgementPending.value = false
@@ -1695,6 +1770,38 @@ private fun NativePlayerSurface(
             if (badges != lastSent) {
                 lastSent = badges
                 controller.setPlayerBadges(badges)
+            }
+            val dvLabel = if (
+                PlayerSettingsRepository.uiState.value.desktopDolbyVisionOutputEnabled &&
+                DesktopHostOs.current == DesktopHostOs.WINDOWS
+            ) {
+                runCatching { parseDvTunnelPlaybackInfoLabel(NativePlayerBridge.dolbyVisionOutputStatusJson()) }
+                    .getOrNull()
+            } else {
+                null
+            }
+            if (dvLabel != dvTunnelOutputLabel.value) {
+                dvTunnelOutputLabel.value = dvLabel
+                lastPlaybackInfoSnapshot.value?.let { snap ->
+                    controller.setPlaybackInfo(
+                        session = snap.session,
+                        hdrLabel = dvLabel ?: snap.fallbackHdrLabel,
+                        svpActive = snap.svpActive,
+                        svpInChain = snap.svpInChain,
+                        videoLabel = if (dvLabel != null && snap.fallbackVideoLabel.isNotEmpty()) {
+                            desktopColorProfileInfoLabel(
+                                colorProfile = snap.colorProfile,
+                                isHdr = snap.isHdr,
+                                hdrMode = snap.hdrMode,
+                                dvTunnelActive = true,
+                            )
+                        } else {
+                            snap.fallbackVideoLabel
+                        },
+                        shaderLabel = snap.shaderLabel,
+                        qualityLabel = snap.qualityLabel,
+                    )
+                }
             }
             kotlinx.coroutines.delay(PLAYER_BADGES_POLL_MS)
         }
@@ -1859,11 +1966,78 @@ private data class DesktopAnimeProfileResult(
  * knowing the display's state the row cannot say which of the two actually happened. Unknown is
  * reported as passthrough, matching what Auto does whenever the display can take it.
  */
-private fun desktopHdrInfoLabel(
+private data class DesktopPlaybackInfoSnapshot(
+    val session: String,
+    val fallbackHdrLabel: String?,
+    val svpActive: Boolean,
+    val svpInChain: Boolean,
+    val colorProfile: DesktopColorProfile,
+    val isHdr: Boolean?,
+    val hdrMode: DesktopHdrMode,
+    val fallbackVideoLabel: String,
+    val shaderLabel: String?,
+    val qualityLabel: String,
+)
+
+private val dvTunnelJsonStringRegex = Regex(""""([a-zA-Z0-9_]+)"\s*:\s*"([^"]*)"""")
+private val dvTunnelActiveRegex = Regex(""""active"\s*:\s*true""")
+private val dvTunnelCandidateRegex = Regex(""""candidate"\s*:\s*true""")
+
+internal fun isDvTunnelCandidateOrActiveJson(statusJson: String): Boolean =
+    dvTunnelActiveRegex.containsMatchIn(statusJson) || dvTunnelCandidateRegex.containsMatchIn(statusJson)
+
+internal fun parseDvTunnelPlaybackInfoLabel(statusJson: String): String? {
+    if (!dvTunnelActiveRegex.containsMatchIn(statusJson)) return null
+    val profile = dvTunnelJsonStringRegex.findAll(statusJson)
+        .firstOrNull { it.groupValues[1] == "profile" }
+        ?.groupValues?.get(2)
+        ?.trim()
+        .orEmpty()
+    return if (profile.isNotEmpty()) {
+        "TV-led Dolby Vision · P$profile"
+    } else {
+        "TV-led Dolby Vision"
+    }
+}
+
+private val dvStreamHintTokenRegex =
+    Regex("(^|[^a-z0-9])(dv|dovi|dolby[ ._-]?vision)([^a-z0-9]|$)")
+
+internal fun isYouTubeStreamUrl(url: String?): Boolean {
+    val raw = url?.trim().orEmpty()
+    if (raw.isEmpty()) return false
+    val host = runCatching { java.net.URI(raw).host?.lowercase() }.getOrNull().orEmpty()
+    if (host.isEmpty()) return false
+    return host == "googlevideo.com" || host.endsWith(".googlevideo.com") ||
+        host == "youtube.com" || host.endsWith(".youtube.com") ||
+        host == "youtu.be" || host.endsWith(".youtu.be") ||
+        host == "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com")
+}
+
+internal fun streamMetadataSuggestsDolbyVision(
+    streamTitle: String?,
+    streamFilename: String?,
+    streamSubtitle: String? = null,
+    isYouTubeVideo: Boolean = false,
+    sourceUrl: String? = null,
+): Boolean {
+    // YouTube only delivers HDR10/HLG (never Dolby Vision RPU), so "Dolby Vision Demo" titles
+    // must not trigger a pre-VO DV display mode switch.
+    if (isYouTubeVideo || isYouTubeStreamUrl(sourceUrl)) return false
+    val combined = listOfNotNull(streamFilename, streamTitle, streamSubtitle)
+        .filter { it.isNotBlank() }
+        .joinToString(" ")
+        .lowercase()
+    return combined.isNotEmpty() && dvStreamHintTokenRegex.containsMatchIn(combined)
+}
+
+internal fun desktopHdrInfoLabel(
     isHdr: Boolean?,
     hdrMode: DesktopHdrMode,
     displayHdr: Boolean?,
+    dvTunnelLabel: String? = null,
 ): String? = when {
+    !dvTunnelLabel.isNullOrBlank() -> dvTunnelLabel
     isHdr != true -> null
     hdrMode == DesktopHdrMode.AlwaysTonemap -> "HDR Tone Mapped to SDR"
     hdrMode == DesktopHdrMode.Auto && displayHdr == false -> "HDR Tone Mapped to SDR"
@@ -1879,7 +2053,8 @@ private fun desktopColorProfileInfoLabel(
     colorProfile: DesktopColorProfile,
     isHdr: Boolean?,
     hdrMode: DesktopHdrMode,
-): String = if (isHdr != false && hdrMode != DesktopHdrMode.AlwaysTonemap) {
+    dvTunnelActive: Boolean = false,
+): String = if (dvTunnelActive || (isHdr != false && hdrMode != DesktopHdrMode.AlwaysTonemap)) {
     localizedString(DesktopColorProfile.Neutral.labelRes)
 } else {
     localizedString(colorProfile.labelRes)
@@ -1976,6 +2151,15 @@ private fun applyDesktopVideoProfile(
 ) {
     val displayPanel = PlayerSettingsRepository.uiState.value
         .desktopMpvPropertyOverrides[DESKTOP_DISPLAY_PANEL_OVERRIDE_KEY]
+    if (DesktopHostOs.current == DesktopHostOs.WINDOWS &&
+        PlayerSettingsRepository.uiState.value.desktopDolbyVisionOutputEnabled
+    ) {
+        // Honour "Always tone map to SDR" as an explicit bypass for TV-led Dolby Vision so
+        // switching HDR Mode mid-playback immediately drops out of (or returns to) DV output.
+        runCatching {
+            NativePlayerBridge.setDolbyVisionRuntimeEnabled(hdrMode != DesktopHdrMode.AlwaysTonemap)
+        }
+    }
     desktopHdrTargetMpvProperties(hdrMode, displayPanel).forEach { (key, value) -> controller.setMpvProperty(key, value) }
     // Color-preset equalizer values adopted from Stremio-Kai by allecsc, used with
     // permission and attribution. The desktop player already mirrors Stremio-Kai's mpv

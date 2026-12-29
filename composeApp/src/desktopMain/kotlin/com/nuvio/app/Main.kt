@@ -1724,6 +1724,7 @@ fun main(args: Array<String>) {
                     com.nuvio.app.core.ui.SteadyFramePacingEffect(window)
                     com.nuvio.app.core.ui.UiStallProbe()
                     com.nuvio.app.core.ui.DesktopHdrUiCompensationEffect(window)
+                    com.nuvio.app.features.player.desktop.DesktopDolbyVisionOutputEffect(window)
                 }
             } else {
                 PlatformPlayerSurface(

@@ -3,7 +3,9 @@ package com.nuvio.app.features.addons
 import com.nuvio.app.core.build.appUserAgent
 import com.nuvio.app.core.network.DesktopIPv4FirstDns
 import com.nuvio.app.core.storage.DesktopStorage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -135,29 +137,37 @@ actual suspend fun httpRequestRaw(
             }
             .build()
     }
-    client.newCall(buildDesktopRequest(method, url, headers, body, requestBodyBytes)).execute().use { response ->
-        val responseHeaders = response.headers.toMultimap()
-            .mapValues { (_, values) -> values.joinToString(",") }
-            .mapKeys { (name, _) -> name.lowercase() }
-        if (keepResponseBytes && !allowLargeResponse) {
-            val (text, bytes) = readResponseBodyLimitedWithBytes(response.body)
-            RawHttpResponse(
-                status = response.code,
-                statusText = response.message,
-                url = response.request.url.toString(),
-                body = text,
-                headers = responseHeaders,
-                bodyBytes = bytes,
-            )
-        } else {
-            RawHttpResponse(
-                status = response.code,
-                statusText = response.message,
-                url = response.request.url.toString(),
-                body = readRawResponseBody(response.body, allowLargeResponse),
-                headers = responseHeaders,
-            )
+    val call = client.newCall(buildDesktopRequest(method, url, headers, body, requestBodyBytes))
+    val cancelHandle = coroutineContext[Job]?.invokeOnCompletion { cause ->
+        if (cause is CancellationException) call.cancel()
+    }
+    try {
+        call.execute().use { response ->
+            val responseHeaders = response.headers.toMultimap()
+                .mapValues { (_, values) -> values.joinToString(",") }
+                .mapKeys { (name, _) -> name.lowercase() }
+            if (keepResponseBytes && !allowLargeResponse) {
+                val (text, bytes) = readResponseBodyLimitedWithBytes(response.body)
+                RawHttpResponse(
+                    status = response.code,
+                    statusText = response.message,
+                    url = response.request.url.toString(),
+                    body = text,
+                    headers = responseHeaders,
+                    bodyBytes = bytes,
+                )
+            } else {
+                RawHttpResponse(
+                    status = response.code,
+                    statusText = response.message,
+                    url = response.request.url.toString(),
+                    body = readRawResponseBody(response.body, allowLargeResponse),
+                    headers = responseHeaders,
+                )
+            }
         }
+    } finally {
+        cancelHandle?.dispose()
     }
 }
 

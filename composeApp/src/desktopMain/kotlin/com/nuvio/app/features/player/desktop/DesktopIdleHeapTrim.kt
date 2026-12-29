@@ -176,6 +176,7 @@ internal object DesktopIdleHeapTrim {
         runCatching { com.nuvio.app.features.tmdb.TmdbCardDiskCache.evictIfIdle(now, idleMs = 0L) }
         runCatching { com.nuvio.app.features.mdblist.MdbListMetadataService.evictIfIdle(now, idleMs = 0L) }
         runCatching { com.nuvio.app.features.home.components.HeroBackdropFramer.releaseIdleModels(now, idleMs = 0L) }
+        runCatching { com.nuvio.app.features.player.PlayerXRayRecognizer.releaseIdleModels(now, idleMs = 0L) }
     }
 
     /**

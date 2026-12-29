@@ -20,6 +20,7 @@ import java.nio.file.Files
 
 internal actual object PlayerSettingsStorage {
     private const val showLoadingOverlayKey = "show_loading_overlay"
+    private const val showParentalGuideWarningsKey = "show_parental_guide_warnings"
     private const val resizeModeKey = "resize_mode"
     private const val defaultPlaybackSpeedKey = "default_playback_speed"
     private const val mouseMoveRevealsControlsEnabledKey = "mouse_move_reveals_controls_enabled"
@@ -38,6 +39,8 @@ internal actual object PlayerSettingsStorage {
     private const val desktopPauseOverlaySourceEnabledKey = "desktop_pause_overlay_source_enabled"
     private const val desktopPauseOverlayEnabledKey = "desktop_pause_overlay_enabled"
     private const val desktopPauseWhenBackgroundedEnabledKey = "desktop_pause_when_backgrounded_enabled"
+    private const val desktopPauseOverlayXRayEnabledKey = "desktop_pause_overlay_xray_enabled"
+    private const val desktopPauseOverlayXRayModeKey = "desktop_pause_overlay_xray_mode"
     private const val desktopPlaybackSpeedFineIncrementsEnabledKey = "desktop_playback_speed_fine_increments_enabled"
     private const val desktopPlayerScrollZonesEnabledKey = "desktop_player_scroll_zones_enabled"
     private const val desktopPlayerZoneInputKey = "desktop_player_zone_input"
@@ -184,6 +187,7 @@ internal actual object PlayerSettingsStorage {
     private const val heroTvTrailerSearchEnabledKey = "hero_tv_trailer_search_enabled"
     private val syncKeys = listOf(
         showLoadingOverlayKey,
+        showParentalGuideWarningsKey,
         resizeModeKey,
         mouseMoveRevealsControlsEnabledKey,
         externalPlayerEnabledKey,
@@ -286,6 +290,8 @@ internal actual object PlayerSettingsStorage {
 
     actual fun loadShowLoadingOverlay(): Boolean? = loadBoolean(showLoadingOverlayKey)
     actual fun saveShowLoadingOverlay(enabled: Boolean) = saveBoolean(showLoadingOverlayKey, enabled)
+    actual fun loadShowParentalGuideWarnings(): Boolean? = loadBoolean(showParentalGuideWarningsKey)
+    actual fun saveShowParentalGuideWarnings(enabled: Boolean) = saveBoolean(showParentalGuideWarningsKey, enabled)
     actual fun loadResizeMode(): String? = loadString(resizeModeKey)
     actual fun saveResizeMode(mode: String) = saveString(resizeModeKey, mode)
     actual fun loadDefaultPlaybackSpeed(): Float? = loadFloat(defaultPlaybackSpeedKey)
@@ -328,6 +334,12 @@ internal actual object PlayerSettingsStorage {
         loadBoolean(desktopPauseWhenBackgroundedEnabledKey)
     actual fun saveDesktopPauseWhenBackgroundedEnabled(enabled: Boolean) =
         saveBoolean(desktopPauseWhenBackgroundedEnabledKey, enabled)
+    actual fun loadDesktopPauseOverlayXRayEnabled(): Boolean? = loadBoolean(desktopPauseOverlayXRayEnabledKey)
+    actual fun saveDesktopPauseOverlayXRayEnabled(enabled: Boolean) =
+        saveBoolean(desktopPauseOverlayXRayEnabledKey, enabled)
+    actual fun loadDesktopPauseOverlayXRayMode(): String? = loadString(desktopPauseOverlayXRayModeKey)
+    actual fun saveDesktopPauseOverlayXRayMode(mode: String) =
+        saveString(desktopPauseOverlayXRayModeKey, mode)
     actual fun loadDesktopPlaybackSpeedFineIncrementsEnabled(): Boolean? = loadBoolean(desktopPlaybackSpeedFineIncrementsEnabledKey)
     actual fun saveDesktopPlaybackSpeedFineIncrementsEnabled(enabled: Boolean) = saveBoolean(desktopPlaybackSpeedFineIncrementsEnabledKey, enabled)
     actual fun loadDesktopPlayerScrollZonesEnabled(): Boolean? = loadBoolean(desktopPlayerScrollZonesEnabledKey)
@@ -574,6 +586,10 @@ internal actual object PlayerSettingsStorage {
     actual fun saveIosGamma(value: Int) = saveInt(iosGammaKey, value)
     actual fun loadDesktopHdrMode(): String? = loadString(desktopHdrModeKey)
     actual fun saveDesktopHdrMode(mode: String) = saveString(desktopHdrModeKey, mode)
+    actual fun loadDesktopDolbyVisionOutputEnabled(): Boolean? = loadBoolean("desktop_dolby_vision_output_enabled")
+    actual fun saveDesktopDolbyVisionOutputEnabled(enabled: Boolean) = saveBoolean("desktop_dolby_vision_output_enabled", enabled)
+    actual fun loadDesktopDolbyVisionPrefer60Hz(): Boolean? = loadBoolean("desktop_dolby_vision_prefer_60hz")
+    actual fun saveDesktopDolbyVisionPrefer60Hz(enabled: Boolean) = saveBoolean("desktop_dolby_vision_prefer_60hz", enabled)
     actual fun loadDesktopInverseToneMappingEnabled(): Boolean? = loadBoolean("desktop_inverse_tone_mapping_enabled")
     actual fun saveDesktopInverseToneMappingEnabled(enabled: Boolean) = saveBoolean("desktop_inverse_tone_mapping_enabled", enabled)
     actual fun loadDesktopInverseToneMappingPeakNits(): Int? = loadInt("desktop_inverse_tone_mapping_peak_nits")
@@ -683,6 +699,7 @@ internal actual object PlayerSettingsStorage {
 
     actual fun exportToSyncPayload(): JsonObject = buildJsonObject {
         loadShowLoadingOverlay()?.let { put(showLoadingOverlayKey, encodeSyncBoolean(it)) }
+        loadShowParentalGuideWarnings()?.let { put(showParentalGuideWarningsKey, encodeSyncBoolean(it)) }
         loadResizeMode()?.let { put(resizeModeKey, encodeSyncString(it)) }
         loadDefaultPlaybackSpeed()?.let { put(defaultPlaybackSpeedKey, encodeSyncFloat(it)) }
         loadMouseMoveRevealsControlsEnabled()?.let { put(mouseMoveRevealsControlsEnabledKey, encodeSyncBoolean(it)) }
@@ -779,6 +796,7 @@ internal actual object PlayerSettingsStorage {
     actual fun replaceFromSyncPayload(payload: JsonObject) {
         store.removeAll(syncKeys.map(::scoped))
         payload.decodeSyncBoolean(showLoadingOverlayKey)?.let(::saveShowLoadingOverlay)
+        payload.decodeSyncBoolean(showParentalGuideWarningsKey)?.let(::saveShowParentalGuideWarnings)
         payload.decodeSyncString(resizeModeKey)?.let(::saveResizeMode)
         payload.decodeSyncFloat(defaultPlaybackSpeedKey)?.let(::saveDefaultPlaybackSpeed)
         payload.decodeSyncBoolean(mouseMoveRevealsControlsEnabledKey)?.let(::saveMouseMoveRevealsControlsEnabled)

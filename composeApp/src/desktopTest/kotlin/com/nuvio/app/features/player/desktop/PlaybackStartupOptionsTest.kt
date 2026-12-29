@@ -148,4 +148,111 @@ class PlaybackStartupOptionsTest {
         assertTrue(mpvOptionsAllowSourceReplacement(fresh, resumed))
         assertFalse(mpvOptionsAllowSourceReplacement(resumed, differentInstance))
     }
+
+    @Test
+    fun mpvOptionsAllowSourceReplacementIgnoresPerStreamDvHint() {
+        val dv = listOf("ytdl=no", "@nuvio-dv-tunnel=1", "@nuvio-dv-hint=1")
+        val nonDv = listOf("ytdl=no", "@nuvio-dv-tunnel=1")
+
+        assertTrue(mpvOptionsAllowSourceReplacement(dv, nonDv))
+        assertTrue(mpvOptionsAllowSourceReplacement(nonDv, dv))
+    }
+
+    @Test
+    fun streamMetadataSuggestsDolbyVisionMatchesUnambiguousTokensOnly() {
+        assertTrue(
+            com.nuvio.app.features.player.streamMetadataSuggestsDolbyVision(
+                streamTitle = "Midsommar 2019 2160p UHD BluRay DV HDR10+",
+                streamFilename = null,
+            ),
+        )
+        assertTrue(
+            com.nuvio.app.features.player.streamMetadataSuggestsDolbyVision(
+                streamTitle = null,
+                streamFilename = "10.Cloverfield.Lane.2016.2160p.DoVi.REMUX.mkv",
+            ),
+        )
+        assertTrue(
+            com.nuvio.app.features.player.streamMetadataSuggestsDolbyVision(
+                streamTitle = "Dolby Vision Profile 7 FEL",
+                streamFilename = "uO0oEHbWT6Vsr7Pw6Wku0.mkv",
+            ),
+        )
+        assertFalse(
+            com.nuvio.app.features.player.streamMetadataSuggestsDolbyVision(
+                streamTitle = "Movie.2024.DVDRip.DivX.1080p",
+                streamFilename = "Adventure.2024.HDR10.mkv",
+            ),
+        )
+        assertTrue(
+            com.nuvio.app.features.player.streamMetadataSuggestsDolbyVision(
+                streamTitle = "\uD83D\uDCBF 2160p",
+                streamFilename = "uO0oEHbWT6Vsr7Pw6Wku0.mkv",
+                streamSubtitle = "Midsommar (2019)\n2160p · Dolby Vision · HDR10+",
+            ),
+        )
+        // YouTube never streams Dolby Vision RPU; clickbait titles must not trigger pre-VO DV switch.
+        assertFalse(
+            com.nuvio.app.features.player.streamMetadataSuggestsDolbyVision(
+                streamTitle = "LG OLED 4K 60fps Dolby Vision HDR Demo",
+                streamFilename = null,
+                isYouTubeVideo = true,
+            ),
+        )
+        assertFalse(
+            com.nuvio.app.features.player.streamMetadataSuggestsDolbyVision(
+                streamTitle = "4K Dolby Vision Demo",
+                streamFilename = null,
+                sourceUrl = "https://rr1---sn-dv-1234.googlevideo.com/videoplayback?expire=123",
+            ),
+        )
+    }
+
+    @Test
+    fun usenetPreferredFilenamePreservesReleaseMetadataOverObfuscatedMember() {
+        val release = "Midsommar.2019.Directors.Cut.2160p.UHD.BluRay.DV.HDR10.REMUX-FraMeSToR"
+        assertEquals(
+            "$release.mkv",
+            com.nuvio.app.features.usenet.preferredUsenetPlaybackFilename(
+                engineFilename = "uO0oEHbWT6Vsr7Pw6Wku0.mkv",
+                releaseFilename = release,
+            ),
+        )
+        assertEquals(
+            "$release.mp4",
+            com.nuvio.app.features.usenet.preferredUsenetPlaybackFilename(
+                engineFilename = "a1b2c3d4-e5f6-7890-abcd-ef1234567890.mp4",
+                releaseFilename = release,
+            ),
+        )
+        assertEquals(
+            "$release.mkv",
+            com.nuvio.app.features.usenet.preferredUsenetPlaybackFilename(
+                engineFilename = "8472910472819472.mkv",
+                releaseFilename = release,
+            ),
+        )
+        assertEquals(
+            "Show.S01E02.2160p.DV.mkv",
+            com.nuvio.app.features.usenet.preferredUsenetPlaybackFilename(
+                engineFilename = "Show.S01E02.2160p.DV.mkv",
+                releaseFilename = "Show.S01.2160p.DV.Pack",
+            ),
+        )
+        // CamelCase titles/episodes with trailing digits must not be misclassified as obfuscated.
+        assertEquals(
+            "BladeRunner2049.mkv",
+            com.nuvio.app.features.usenet.preferredUsenetPlaybackFilename(
+                engineFilename = "BladeRunner2049.mkv",
+                releaseFilename = "Pack.Release",
+            ),
+        )
+        assertEquals(
+            "ShowTitleEp03.mkv",
+            com.nuvio.app.features.usenet.preferredUsenetPlaybackFilename(
+                engineFilename = "ShowTitleEp03.mkv",
+                releaseFilename = "Show.S01.Pack",
+            ),
+        )
+    }
 }

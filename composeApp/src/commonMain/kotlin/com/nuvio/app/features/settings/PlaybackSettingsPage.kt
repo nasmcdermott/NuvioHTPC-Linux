@@ -965,6 +965,17 @@ private fun PlaybackSettingsSection(
                     )
                     if (ExternalPlayerPlatform.supported) {
                     SettingsGroupDivider(isTablet = isTablet)
+                    SettingsSwitchRow(
+                        title = stringResource(Res.string.settings_playback_show_parental_guide),
+                        description = stringResource(Res.string.settings_playback_show_parental_guide_description),
+                        checked = autoPlayPlayerSettings.showParentalGuideWarnings,
+                        isTablet = isTablet,
+                        modifier = Modifier.settingsScrollAnchor(
+                            SettingsScrollAnchor.searchKey("x-playback-show-parental-guide"),
+                        ),
+                        onCheckedChange = PlayerSettingsRepository::setShowParentalGuideWarnings,
+                    )
+                    SettingsGroupDivider(isTablet = isTablet)
                     if (isDesktop) {
                         val doubleClickAction by com.nuvio.app.features.player.PlayerDoubleClick.action.collectAsStateWithLifecycle()
                         SettingsChoiceRow(
@@ -1284,6 +1295,36 @@ private fun PlaybackSettingsSection(
                             onSelected = PlayerSettingsRepository::setDesktopHdrMode,
                         )
                         PlatformHdrSettingsRows(isTablet = isTablet)
+                        if (isWindows) {
+                            SettingsGroupDivider(isTablet = isTablet)
+                            val dvBaseDesc = stringResource(Res.string.settings_playback_desktop_dolby_vision_output_desc)
+                            val dvBypassNote = if (
+                                autoPlayPlayerSettings.desktopDolbyVisionOutputEnabled &&
+                                autoPlayPlayerSettings.desktopHdrMode == DesktopHdrMode.AlwaysTonemap
+                            ) {
+                                "\n" + stringResource(Res.string.settings_playback_desktop_dolby_vision_tonemap_bypass_note)
+                            } else {
+                                ""
+                            }
+                            SettingsSwitchRow(
+                                title = stringResource(Res.string.settings_playback_desktop_dolby_vision_output),
+                                description = dvBaseDesc + dvBypassNote,
+                                checked = autoPlayPlayerSettings.desktopDolbyVisionOutputEnabled,
+                                isTablet = isTablet,
+                                onCheckedChange = PlayerSettingsRepository::setDesktopDolbyVisionOutputEnabled,
+                                modifier = Modifier.settingsScrollAnchor(SettingsScrollAnchor.DolbyVisionOutput),
+                            )
+                            if (autoPlayPlayerSettings.desktopDolbyVisionOutputEnabled) {
+                                SettingsGroupDivider(isTablet = isTablet)
+                                SettingsSwitchRow(
+                                    title = stringResource(Res.string.settings_playback_desktop_dolby_vision_prefer_60hz),
+                                    description = stringResource(Res.string.settings_playback_desktop_dolby_vision_prefer_60hz_desc),
+                                    checked = autoPlayPlayerSettings.desktopDolbyVisionPrefer60Hz,
+                                    isTablet = isTablet,
+                                    onCheckedChange = PlayerSettingsRepository::setDesktopDolbyVisionPrefer60Hz,
+                                )
+                            }
+                        }
                         if (platformOffersInverseToneMapping) {
                             SettingsGroupDivider(isTablet = isTablet)
                             SettingsSwitchRow(
@@ -2601,6 +2642,36 @@ private fun PlaybackSettingsSection(
                         isTablet = isTablet,
                         onCheckedChange = PlayerSettingsRepository::setDesktopPauseOverlaySourceEnabled,
                     )
+                    SettingsGroupDivider(isTablet = isTablet)
+                    val xrayAnchorModifier = Modifier.settingsScrollAnchor(
+                        SettingsScrollAnchor.searchKey("pause-overlay-xray"),
+                    )
+                    if (com.nuvio.app.features.player.OnlineXRayService.isConfigured) {
+                        SettingsChoiceRow(
+                            title = stringResource(Res.string.settings_playback_pause_overlay_xray),
+                            description = stringResource(autoPlayPlayerSettings.desktopPauseOverlayXRayMode.descriptionRes),
+                            options = com.nuvio.app.features.player.DesktopPauseOverlayXRayMode.entries.map {
+                                SettingsChoiceOption(it, stringResource(it.labelRes))
+                            },
+                            selectedValue = autoPlayPlayerSettings.desktopPauseOverlayXRayMode,
+                            enabled = autoPlayPlayerSettings.desktopPauseOverlayEnabled,
+                            isTablet = isTablet,
+                            modifier = xrayAnchorModifier,
+                            onSelected = PlayerSettingsRepository::setDesktopPauseOverlayXRayMode,
+                        )
+                    } else {
+                        SettingsSwitchRow(
+                            title = stringResource(Res.string.settings_playback_pause_overlay_xray),
+                            description = stringResource(
+                                Res.string.settings_playback_pause_overlay_xray_description,
+                            ),
+                            checked = autoPlayPlayerSettings.desktopPauseOverlayXRayEnabled,
+                            enabled = autoPlayPlayerSettings.desktopPauseOverlayEnabled,
+                            isTablet = isTablet,
+                            modifier = xrayAnchorModifier,
+                            onCheckedChange = PlayerSettingsRepository::setDesktopPauseOverlayXRayEnabled,
+                        )
+                    }
                 }
             }
         }

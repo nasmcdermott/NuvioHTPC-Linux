@@ -8,6 +8,7 @@
 #include <ws2ipdef.h>
 #include <iphlpapi.h>
 #include <dwmapi.h>
+#include <d3d11_1.h>
 #include <dxgi1_6.h>
 #include <commctrl.h>
 #include <propkey.h>
@@ -17,6 +18,12 @@
 #include <winstring.h>
 #include <windows.foundation.h>
 #include <windows.storage.streams.h>
+#include <DispatcherQueue.h>
+#include <windows.ui.composition.h>
+#include <windows.ui.composition.desktop.h>
+#include <windows.ui.composition.interop.h>
+#include <windows.graphics.capture.h>
+#include <windows.graphics.directx.direct3d11.interop.h>
 #include <wrl.h>
 #include <wrl/event.h>
 #include <wrl/wrappers/corewrappers.h>
@@ -65,6 +72,16 @@ using Microsoft::WRL::ComPtr;
 using Microsoft::WRL::Wrappers::HStringReference;
 
 namespace WMedia = ABI::Windows::Media;
+namespace WComp = ABI::Windows::UI::Composition;
+namespace WCompDesktop = ABI::Windows::UI::Composition::Desktop;
+namespace WCapture = ABI::Windows::Graphics::Capture;
+namespace WDirectX = ABI::Windows::Graphics::DirectX;
+namespace WDirect3D = ABI::Windows::Graphics::DirectX::Direct3D11;
+
+typedef ABI::Windows::Foundation::ITypedEventHandler<
+    WCapture::Direct3D11CaptureFramePool *,
+    IInspectable *>
+    WgcFrameArrivedHandler;
 
 // The System Media Transport Controls session. This is what makes the keyboard's
 // play/pause/next/prev keys reach Nuvio while the app is in the BACKGROUND: Windows owns the
@@ -216,6 +233,7 @@ std::string base64Encode(const std::vector<unsigned char> &bytes) {
 HMODULE gModule = nullptr;
 constexpr UINT WM_NUVIO_TASK = WM_APP + 0x4E50;
 constexpr UINT_PTR NUVIO_TIMER_ID = 0x4E50;
+constexpr UINT_PTR NUVIO_DV_WAKE_TIMER_ID = 0x4E51;
 
 // Diagnostic mpv logs live beside nuvio.log in <data folder>\logs: the folder Kotlin's
 // DesktopStorage resolved (a portable install keeps it beside the app), else %LOCALAPPDATA%\NuvioHTPC.
@@ -401,6 +419,266 @@ std::string nuvioLogTimestamp() {
 void nuvioBridgeLog(const std::string &line) {
     nuvioMpvLogAppend("[nuvio-bridge " + nuvioLogTimestamp() + "] " + line + "\n");
 }
+
+// Dynamic loader for the optional TV-led Dolby Vision tunnel DLL (nuvio_dv_tunnel.dll).
+// Kept dynamically loaded so systems without the DLL or without NVIDIA drivers never fail
+// to load player_bridge.dll.
+struct DvTunnelRuntime {
+    using LogFn = void (*)(int, const char *);
+    using CandidateFn = void (*)();
+    using VoidFn = void (*)();
+    using SetLogCbFn = void (*)(LogFn);
+    using SetCandidateCbFn = void (*)(CandidateFn);
+    using SetIntFn = void (*)(int);
+    using SetDoubleFn = void (*)(double);
+    using SetHudSharedTexFn = void (*)(HANDLE, int, unsigned, unsigned, int);
+    using GetIntFn = int (*)();
+    using GetU32Fn = uint32_t (*)();
+    using HwndVoidFn = void (*)(HWND);
+    using HwndIntFn = int (*)(HWND);
+    using StatusJsonFn = void (*)(char *, size_t);
+    using BeginCaptureFn = uint64_t (*)(int);
+    using TakeCaptureFn = int (*)(uint64_t, int, uint8_t *, size_t, int *, int *);
+
+    static std::mutex &mutex() {
+        static std::mutex m;
+        return m;
+    }
+
+    static DvTunnelRuntime &instance() {
+        static DvTunnelRuntime inst;
+        return inst;
+    }
+
+    HMODULE module = nullptr;
+    std::atomic<bool> loaded{false};
+    bool attempted = false;
+    SetLogCbFn setLogCb = nullptr;
+    SetCandidateCbFn setCandidateCb = nullptr;
+    SetIntFn setEnabledFn = nullptr;
+    GetIntFn isEnabledFn = nullptr;
+    SetIntFn setHudVisibleFn = nullptr;
+    SetIntFn setCursorVisibleFn = nullptr;
+    SetHudSharedTexFn setHudSharedTexFn = nullptr;
+    SetDoubleFn setPlaybackSpeedFn = nullptr;
+    SetIntFn setPrefer60HzFn = nullptr;
+    VoidFn notifySourceReplacedFn = nullptr;
+    SetIntFn setFixedRefreshFn = nullptr;
+    HwndIntFn prepareBeforeVoFn = nullptr;
+    SetIntFn setHandoffPendingFn = nullptr;
+    GetIntFn isHandoffPendingFn = nullptr;
+    VoidFn restorePendingPreEnterFn = nullptr;
+    HwndVoidFn cleanupLeftoverFn = nullptr;
+    HwndIntFn isDisplaySupportedFn = nullptr;
+    GetIntFn isActiveFn = nullptr;
+    GetIntFn isCandidateFn = nullptr;
+    GetIntFn isEnteringFn = nullptr;
+    GetIntFn isVoReinitPendingFn = nullptr;
+    GetIntFn consumeVoReinitRequestFn = nullptr;
+    GetU32Fn enterGenerationFn = nullptr;
+    StatusJsonFn getStatusJsonFn = nullptr;
+    BeginCaptureFn beginCaptureFn = nullptr;
+    TakeCaptureFn takeCaptureFn = nullptr;
+
+    static void dvLogBridge(int level, const char *msg) {
+        if (!msg) return;
+        const char *tag = level >= 3 ? "ERROR" : (level == 2 ? "WARN" : (level == 1 ? "INFO" : "DEBUG"));
+        nuvioMpvLogAppend(std::string("[nuvio-dv][") + tag + "] " + msg + "\n");
+    }
+
+    bool ensureLoaded() {
+        std::lock_guard<std::mutex> lock(mutex());
+        if (module) return true;
+        if (attempted) return false;
+        attempted = true;
+
+        std::wstring dir;
+        if (gModule) {
+            wchar_t path[MAX_PATH] = {};
+            if (GetModuleFileNameW(gModule, path, MAX_PATH) > 0) {
+                std::wstring s(path);
+                auto slash = s.find_last_of(L"\\/");
+                if (slash != std::wstring::npos) dir = s.substr(0, slash + 1);
+            }
+        }
+        if (!dir.empty()) {
+            module = LoadLibraryW((dir + L"nuvio_dv_tunnel.dll").c_str());
+        }
+        if (!module) {
+            module = LoadLibraryW(L"nuvio_dv_tunnel.dll");
+        }
+        if (!module) return false;
+
+        setLogCb = reinterpret_cast<SetLogCbFn>(GetProcAddress(module, "nuvio_dv_set_log_callback"));
+        setCandidateCb = reinterpret_cast<SetCandidateCbFn>(GetProcAddress(module, "nuvio_dv_set_candidate_callback"));
+        setEnabledFn = reinterpret_cast<SetIntFn>(GetProcAddress(module, "nuvio_dv_set_enabled"));
+        isEnabledFn = reinterpret_cast<GetIntFn>(GetProcAddress(module, "nuvio_dv_is_enabled"));
+        setHudVisibleFn = reinterpret_cast<SetIntFn>(GetProcAddress(module, "nuvio_dv_set_hud_visible"));
+        setCursorVisibleFn = reinterpret_cast<SetIntFn>(GetProcAddress(module, "nuvio_dv_set_cursor_visible"));
+        setHudSharedTexFn = reinterpret_cast<SetHudSharedTexFn>(GetProcAddress(module, "nuvio_dv_set_hud_shared_texture"));
+        setPlaybackSpeedFn = reinterpret_cast<SetDoubleFn>(GetProcAddress(module, "nuvio_dv_set_playback_speed"));
+        setPrefer60HzFn = reinterpret_cast<SetIntFn>(GetProcAddress(module, "nuvio_dv_set_prefer_60hz"));
+        notifySourceReplacedFn = reinterpret_cast<VoidFn>(GetProcAddress(module, "nuvio_dv_notify_source_replaced"));
+        setFixedRefreshFn = reinterpret_cast<SetIntFn>(GetProcAddress(module, "nuvio_dv_set_fixed_refresh_profile"));
+        prepareBeforeVoFn = reinterpret_cast<HwndIntFn>(GetProcAddress(module, "nuvio_dv_prepare_before_vo"));
+        setHandoffPendingFn = reinterpret_cast<SetIntFn>(GetProcAddress(module, "nuvio_dv_set_handoff_pending"));
+        isHandoffPendingFn = reinterpret_cast<GetIntFn>(GetProcAddress(module, "nuvio_dv_is_handoff_pending"));
+        restorePendingPreEnterFn = reinterpret_cast<VoidFn>(GetProcAddress(module, "nuvio_dv_restore_pending_pre_enter"));
+        cleanupLeftoverFn = reinterpret_cast<HwndVoidFn>(GetProcAddress(module, "nuvio_dv_cleanup_leftover"));
+        isDisplaySupportedFn = reinterpret_cast<HwndIntFn>(GetProcAddress(module, "nuvio_dv_is_display_supported"));
+        isActiveFn = reinterpret_cast<GetIntFn>(GetProcAddress(module, "nuvio_dv_is_active"));
+        isCandidateFn = reinterpret_cast<GetIntFn>(GetProcAddress(module, "nuvio_dv_is_candidate"));
+        isEnteringFn = reinterpret_cast<GetIntFn>(GetProcAddress(module, "nuvio_dv_is_entering"));
+        isVoReinitPendingFn = reinterpret_cast<GetIntFn>(GetProcAddress(module, "nuvio_dv_is_vo_reinit_pending"));
+        consumeVoReinitRequestFn = reinterpret_cast<GetIntFn>(GetProcAddress(module, "nuvio_dv_consume_vo_reinit_request"));
+        enterGenerationFn = reinterpret_cast<GetU32Fn>(GetProcAddress(module, "nuvio_dv_enter_generation"));
+        getStatusJsonFn = reinterpret_cast<StatusJsonFn>(GetProcAddress(module, "nuvio_dv_get_status_json"));
+        beginCaptureFn = reinterpret_cast<BeginCaptureFn>(GetProcAddress(module, "nuvio_dv_begin_frame_capture"));
+        takeCaptureFn = reinterpret_cast<TakeCaptureFn>(GetProcAddress(module, "nuvio_dv_take_frame_capture"));
+        if (setLogCb) setLogCb(&dvLogBridge);
+        loaded.store(true, std::memory_order_release);
+        return true;
+    }
+
+    bool isLoaded() const {
+        return loaded.load(std::memory_order_acquire);
+    }
+
+    static void setCandidateCallback(CandidateFn cb) {
+        auto &rt = instance();
+        if (rt.ensureLoaded() && rt.setCandidateCb) rt.setCandidateCb(cb);
+    }
+
+    static void setEnabled(bool enabled) {
+        auto &rt = instance();
+        if (rt.ensureLoaded() && rt.setEnabledFn) rt.setEnabledFn(enabled ? 1 : 0);
+    }
+
+    static bool isEnabled() {
+        auto &rt = instance();
+        return rt.isLoaded() && rt.isEnabledFn && rt.isEnabledFn() != 0;
+    }
+
+    static void setHudVisible(bool visible) {
+        auto &rt = instance();
+        if (rt.ensureLoaded() && rt.setHudVisibleFn) rt.setHudVisibleFn(visible ? 1 : 0);
+    }
+
+    static void setCursorVisible(bool visible) {
+        auto &rt = instance();
+        if (rt.ensureLoaded() && rt.setCursorVisibleFn) rt.setCursorVisibleFn(visible ? 1 : 0);
+    }
+
+    static void setHudSharedTexture(HANDLE handle, bool isNtHandle, unsigned width, unsigned height, bool visible) {
+        auto &rt = instance();
+        if (rt.ensureLoaded() && rt.setHudSharedTexFn) {
+            rt.setHudSharedTexFn(handle, isNtHandle ? 1 : 0, width, height, visible ? 1 : 0);
+        }
+    }
+
+    static void setPlaybackSpeed(double speed) {
+        auto &rt = instance();
+        if (rt.ensureLoaded() && rt.setPlaybackSpeedFn) rt.setPlaybackSpeedFn(speed);
+    }
+
+    static void setPrefer60Hz(bool prefer60Hz) {
+        auto &rt = instance();
+        if (rt.ensureLoaded() && rt.setPrefer60HzFn) rt.setPrefer60HzFn(prefer60Hz ? 1 : 0);
+    }
+
+    static void notifySourceReplaced() {
+        auto &rt = instance();
+        if (rt.ensureLoaded() && rt.notifySourceReplacedFn) rt.notifySourceReplacedFn();
+    }
+
+    static void setFixedRefreshProfile(bool enable) {
+        auto &rt = instance();
+        if (rt.ensureLoaded() && rt.setFixedRefreshFn) rt.setFixedRefreshFn(enable ? 1 : 0);
+    }
+
+    static bool prepareBeforeVo(HWND hwnd) {
+        auto &rt = instance();
+        if (rt.ensureLoaded() && rt.prepareBeforeVoFn) return rt.prepareBeforeVoFn(hwnd) != 0;
+        return false;
+    }
+
+    static void setHandoffPending(bool pending) {
+        auto &rt = instance();
+        if (rt.ensureLoaded() && rt.setHandoffPendingFn) rt.setHandoffPendingFn(pending ? 1 : 0);
+    }
+
+    static bool isHandoffPending() {
+        auto &rt = instance();
+        return rt.isLoaded() && rt.isHandoffPendingFn && rt.isHandoffPendingFn() != 0;
+    }
+
+    static void restorePendingPreEnter() {
+        auto &rt = instance();
+        if (rt.isLoaded() && rt.restorePendingPreEnterFn) rt.restorePendingPreEnterFn();
+    }
+
+    static void cleanupLeftover(HWND hwnd) {
+        auto &rt = instance();
+        if (rt.ensureLoaded() && rt.cleanupLeftoverFn) rt.cleanupLeftoverFn(hwnd);
+    }
+
+    static bool isDisplaySupported(HWND hwnd) {
+        auto &rt = instance();
+        return rt.ensureLoaded() && rt.isDisplaySupportedFn && rt.isDisplaySupportedFn(hwnd) != 0;
+    }
+
+    static bool isActive() {
+        auto &rt = instance();
+        return rt.isLoaded() && rt.isActiveFn && rt.isActiveFn() != 0;
+    }
+
+    static bool isCandidate() {
+        auto &rt = instance();
+        return rt.isLoaded() && rt.isCandidateFn && rt.isCandidateFn() != 0;
+    }
+
+    static bool isEntering() {
+        auto &rt = instance();
+        return rt.isLoaded() && rt.isEnteringFn && rt.isEnteringFn() != 0;
+    }
+
+    static bool isVoReinitPending() {
+        auto &rt = instance();
+        return rt.isLoaded() && rt.isVoReinitPendingFn && rt.isVoReinitPendingFn() != 0;
+    }
+
+    static bool consumeVoReinitRequest() {
+        auto &rt = instance();
+        return rt.isLoaded() && rt.consumeVoReinitRequestFn && rt.consumeVoReinitRequestFn() != 0;
+    }
+
+    static uint32_t enterGeneration() {
+        auto &rt = instance();
+        return (rt.isLoaded() && rt.enterGenerationFn) ? rt.enterGenerationFn() : 0;
+    }
+
+    static std::string statusJson() {
+        auto &rt = instance();
+        if (!rt.ensureLoaded() || !rt.getStatusJsonFn) {
+            return "{\"supported\":false,\"active\":false,\"mode\":\"\",\"profile\":\"\",\"cmVersion\":\"\",\"master\":\"\",\"activeArea\":\"\",\"felUsed\":false,\"lastRefusal\":\"DV tunnel runtime unavailable\"}";
+        }
+        char buf[1024] = {};
+        rt.getStatusJsonFn(buf, sizeof(buf));
+        return std::string(buf);
+    }
+
+    static uint64_t beginFrameCapture(int maxSide) {
+        auto &rt = instance();
+        return (rt.ensureLoaded() && rt.beginCaptureFn) ? rt.beginCaptureFn(maxSide) : 0;
+    }
+
+    static int takeFrameCapture(uint64_t token, int timeoutMs, uint8_t *outRgba, size_t bufSize, int *outW, int *outH) {
+        auto &rt = instance();
+        return (rt.ensureLoaded() && rt.takeCaptureFn)
+            ? rt.takeCaptureFn(token, timeoutMs, outRgba, bufSize, outW, outH)
+            : 0;
+    }
+};
 
 std::string redactedSourceSummary(const std::string &sourceUrl) {
     if (sourceUrl.empty()) return "(empty)";
@@ -2362,6 +2640,7 @@ public:
     void onTimer() {
         if (shuttingDown.load()) return;
         checkControlsPageReady();
+        updateDvWebViewVisibility();
         layoutNativeSubviews(false);
         syncControls();
         if (subtitleAssOverrideInitialCheckPending.load() &&
@@ -2452,6 +2731,9 @@ public:
 
     void setCursorHidden(bool hidden) {
         postUiTask([self = shared_from_this(), hidden]() {
+            if (self->dvTunnelEnabled) {
+                DvTunnelRuntime::setCursorVisible(!hidden);
+            }
             if (self->cursorHidden == hidden) return;
             self->cursorHidden = hidden;
             ShowCursor(hidden ? FALSE : TRUE);
@@ -2954,11 +3236,50 @@ public:
                 std::abs(duration - providerWaitVideoDurationSeconds) <= providerWaitVideoDurationToleranceSeconds);
     }
 
+    int64_t selectedVideoTrackDolbyVisionProfileLocked() {
+        if (!mpv) return 0;
+        int64_t count = 0;
+        if (mpvApi().getProperty(mpv, "track-list/count", MPV_FORMAT_INT64, &count) < 0 || count <= 0) {
+            return 0;
+        }
+        for (int64_t i = 0; i < count; ++i) {
+            std::string prefix = "track-list/" + std::to_string(i);
+            char *typeRaw = nullptr;
+            bool isVideo = false;
+            if (mpvApi().getProperty(mpv, (prefix + "/type").c_str(), MPV_FORMAT_STRING, &typeRaw) >= 0 && typeRaw) {
+                isVideo = (std::string(typeRaw) == "video");
+            }
+            if (typeRaw) mpvApi().freeValue(typeRaw);
+            if (!isVideo) continue;
+            int selected = 0;
+            if (mpvApi().getProperty(mpv, (prefix + "/selected").c_str(), MPV_FORMAT_FLAG, &selected) < 0 || !selected) {
+                continue;
+            }
+            int64_t dvProfile = 0;
+            if (mpvApi().getProperty(mpv, (prefix + "/dolby-vision-profile").c_str(), MPV_FORMAT_INT64, &dvProfile) >= 0 && dvProfile > 0) {
+                return dvProfile;
+            }
+        }
+        return 0;
+    }
+
+    // SVP switches hwdec to d3d11va-copy (CPU frames), which prevents vo_gpu_next's zero-copy
+    // IMGFMT_D3D11 TV-led Dolby Vision tunnel from ever activating. When TV-led DV is active
+    // and supported on this display, bypass SVP on Dolby Vision streams so DV stays intact.
+    bool shouldBypassSvpForDolbyVisionLocked() {
+        if (!dvTunnelEnabled || !DvTunnelRuntime::isEnabled()) return false;
+        if (!containerHwnd || !DvTunnelRuntime::isDisplaySupported(containerHwnd)) return false;
+        if (DvTunnelRuntime::isActive() || DvTunnelRuntime::isCandidate()) return true;
+        return selectedVideoTrackDolbyVisionProfileLocked() > 0;
+    }
+
     void applySpeedSensitiveVideoFiltersLocked(double speed) {
         if (!videoPipelineManaged) return;
         const bool requested = containsVapourSynthFilter(requestedVideoFilters);
-        const bool bypass = requested && (speed >= svpSpeedBypassThreshold ||
+        const bool dvBypass = requested && shouldBypassSvpForDolbyVisionLocked();
+        const bool speedBypass = requested && (speed >= svpSpeedBypassThreshold ||
             (svpBypassedForSpeed && speed > svpSpeedRestoreThreshold));
+        const bool bypass = dvBypass || speedBypass;
         const std::string filters = !bypass ? requestedVideoFilters
             : !svpBypassVideoFilters.empty() ? svpBypassVideoFilters
             : removeVapourSynthFilters(requestedVideoFilters);
@@ -3000,13 +3321,13 @@ public:
         setChangedPropertyLocked("hwdec", copyBack ? "d3d11va-copy" : "d3d11va");
         setVideoFiltersPropertyLocked(filters);
         effectiveSvpActive = containsVapourSynthFilter(appliedVideoFilters);
-        if (changed || bypass != svpBypassedForSpeed) {
+        if (changed || dvBypass || speedBypass != svpBypassedForSpeed) {
             nuvioBridgeLog("pipeline speed=" + std::to_string(speed) +
-                " svp=" + (effectiveSvpActive ? "active" : bypass ? "bypassed" : "off") +
+                " svp=" + (effectiveSvpActive ? "active" : dvBypass ? "bypassed-dv" : speedBypass ? "bypassed" : "off") +
                 " decoder=" + (copyBack ? "d3d11va-copy" : "d3d11va"));
             sendPlayerEvent("svpState", effectiveSvpActive ? 1.0 : 0.0);
         }
-        svpBypassedForSpeed = bypass;
+        svpBypassedForSpeed = speedBypass;
     }
 
     void finishSvpPreroll(const std::string &reason) {
@@ -3470,6 +3791,7 @@ public:
         std::lock_guard<std::mutex> lock(mpvMutex);
         if (!mpv) return;
         double clamped = std::max(0.25, std::min(4.0, speed));
+        if (dvTunnelEnabled) DvTunnelRuntime::setPlaybackSpeed(clamped);
         mpvApi().setProperty(mpv, "speed", MPV_FORMAT_DOUBLE, &clamped);
         // Buffer sizing (demuxer-readahead-secs / cache-secs / cache-pause-wait) is owned by
         // the Kotlin side: NativePlayerController re-applies the user's buffer preset scaled
@@ -3562,6 +3884,10 @@ public:
     // Event thread: queues a check once one is due. Cheap enough for every loop tick.
     void scheduleAutoCropIfDue() {
         if (!autoCropEnabled.load()) return;
+        // Skip periodic 4K screenshot-raw grabs and video-crop zooms while TV-led DV
+        // tunneling is active/candidate: DV carries Level 5 active area directly and
+        // screenshot-raw stalls the VO for ~90-170ms every 3 seconds.
+        if (dvTunnelEnabled && DvTunnelRuntime::isCandidate()) return;
         scheduleAutoCropPanscan();
         if (autoCropCheckQueued.load()) return;
         if (std::chrono::steady_clock::now() < autoCropNextCheckAt.load()) return;
@@ -3813,6 +4139,157 @@ public:
                 std::to_string(height) + " " + format + " grabbed in " + std::to_string(elapsedMs) + "ms\n");
         }
         return judged;
+    }
+
+    // Grabs the current rendered video frame (no OSD/subtitles, after filters), downscales it to
+    // <= maxSide px in RGBA_8888, and writes [width:int32le][height:int32le][rgba bytes] into out.
+    bool captureVideoFrameRgba(int maxSide, std::vector<uint8_t> &out) {
+        if (shuttingDown.load() || stopping.load() || maxSide <= 0 || !mpvApi().commandNode) {
+            return false;
+        }
+        // While TV-led DV tunnel is active, vo_gpu_next skips libplacebo's frame queue so
+        // screenshot-raw returns a stale frame; capture directly from the live DV carrier instead.
+        if (dvTunnelEnabled && DvTunnelRuntime::isActive()) {
+            const int clampedMax = std::clamp(maxSide, 32, 1920);
+            const uint64_t token = DvTunnelRuntime::beginFrameCapture(clampedMax);
+            if (token != 0) {
+                HWND mpvChild = findMpvChildHwnd();
+                HWND targetHwnd = (mpvChild && IsWindow(mpvChild)) ? mpvChild : containerHwnd;
+                if (targetHwnd && IsWindow(targetHwnd)) {
+                    InvalidateRect(targetHwnd, nullptr, FALSE);
+                }
+                int capW = 0, capH = 0;
+                // First query dimensions & wait for VO thread (buffer size 0 returns -1 with dims).
+                int status = DvTunnelRuntime::takeFrameCapture(token, 450, nullptr, 0, &capW, &capH);
+                if (status == -1 && capW > 0 && capH > 0) {
+                    const size_t pixelBytes = static_cast<size_t>(capW) * static_cast<size_t>(capH) * 4u;
+                    out.resize(8 + pixelBytes);
+                    status = DvTunnelRuntime::takeFrameCapture(token, 100, out.data() + 8, pixelBytes, &capW, &capH);
+                    if (status == 1) {
+                        const uint32_t w32 = static_cast<uint32_t>(capW);
+                        const uint32_t h32 = static_cast<uint32_t>(capH);
+                        out[0] = static_cast<uint8_t>(w32 & 0xFF);
+                        out[1] = static_cast<uint8_t>((w32 >> 8) & 0xFF);
+                        out[2] = static_cast<uint8_t>((w32 >> 16) & 0xFF);
+                        out[3] = static_cast<uint8_t>((w32 >> 24) & 0xFF);
+                        out[4] = static_cast<uint8_t>(h32 & 0xFF);
+                        out[5] = static_cast<uint8_t>((h32 >> 8) & 0xFF);
+                        out[6] = static_cast<uint8_t>((h32 >> 16) & 0xFF);
+                        out[7] = static_cast<uint8_t>((h32 >> 24) & 0xFF);
+                        return true;
+                    }
+                    out.clear();
+                }
+                return false;
+            }
+        }
+        char commandName[] = "screenshot-raw";
+        char commandFlags[] = "video";
+        mpv_node items[2];
+        items[0].format = MPV_FORMAT_STRING;
+        items[0].u.string = commandName;
+        items[1].format = MPV_FORMAT_STRING;
+        items[1].u.string = commandFlags;
+        mpv_node_list list{2, items, nullptr};
+        mpv_node args;
+        args.format = MPV_FORMAT_NODE_ARRAY;
+        args.u.list = &list;
+        mpv_node result{};
+        {
+            std::lock_guard<std::mutex> lock(mpvMutex);
+            if (!mpv) return false;
+            const int error = mpvApi().commandNode(mpv, &args, &result);
+            if (error < 0) return false;
+        }
+        int64_t width = 0, height = 0, stride = 0;
+        std::string format;
+        const uint8_t *data = nullptr;
+        size_t dataSize = 0;
+        if (result.format == MPV_FORMAT_NODE_MAP && result.u.list) {
+            for (int i = 0; i < result.u.list->num; ++i) {
+                const std::string key = result.u.list->keys[i];
+                const mpv_node &value = result.u.list->values[i];
+                if (key == "w" && value.format == MPV_FORMAT_INT64) width = value.u.int64;
+                else if (key == "h" && value.format == MPV_FORMAT_INT64) height = value.u.int64;
+                else if (key == "stride" && value.format == MPV_FORMAT_INT64) stride = value.u.int64;
+                else if (key == "format" && value.format == MPV_FORMAT_STRING && value.u.string) format = value.u.string;
+                else if (key == "data" && value.format == MPV_FORMAT_BYTE_ARRAY && value.u.ba) {
+                    const auto *ba = static_cast<mpv_byte_array *>(value.u.ba);
+                    data = static_cast<const uint8_t *>(ba->data);
+                    dataSize = ba->size;
+                }
+            }
+        }
+        const bool isRgba64 = (format == "rgba64");
+        const bool isBgr = (format == "bgr0" || format == "bgra");
+        const bool isRgb = (format == "rgb0" || format == "rgba");
+        const int bytesPerPixel = isRgba64 ? 8 : ((isBgr || isRgb) ? 4 : 0);
+        bool ok = false;
+        if (data && width > 0 && height > 0 && stride > 0 && bytesPerPixel > 0 &&
+            static_cast<size_t>(stride) >= static_cast<size_t>(width) * static_cast<size_t>(bytesPerPixel) &&
+            dataSize >= static_cast<size_t>(stride) * static_cast<size_t>(height)) {
+            const int srcW = static_cast<int>(width);
+            const int srcH = static_cast<int>(height);
+            const int clampedMax = std::clamp(maxSide, 32, 1920);
+            int dstW = srcW;
+            int dstH = srcH;
+            if (dstW > clampedMax || dstH > clampedMax) {
+                const double scale = static_cast<double>(clampedMax) / static_cast<double>(std::max(dstW, dstH));
+                dstW = std::max(1, static_cast<int>(std::lround(dstW * scale)));
+                dstH = std::max(1, static_cast<int>(std::lround(dstH * scale)));
+            }
+            out.resize(8 + static_cast<size_t>(dstW) * static_cast<size_t>(dstH) * 4);
+            const uint32_t w32 = static_cast<uint32_t>(dstW);
+            const uint32_t h32 = static_cast<uint32_t>(dstH);
+            out[0] = static_cast<uint8_t>(w32 & 0xFF);
+            out[1] = static_cast<uint8_t>((w32 >> 8) & 0xFF);
+            out[2] = static_cast<uint8_t>((w32 >> 16) & 0xFF);
+            out[3] = static_cast<uint8_t>((w32 >> 24) & 0xFF);
+            out[4] = static_cast<uint8_t>(h32 & 0xFF);
+            out[5] = static_cast<uint8_t>((h32 >> 8) & 0xFF);
+            out[6] = static_cast<uint8_t>((h32 >> 16) & 0xFF);
+            out[7] = static_cast<uint8_t>((h32 >> 24) & 0xFF);
+            uint8_t *dst = out.data() + 8;
+            for (int y = 0; y < dstH; ++y) {
+                const int sy0 = static_cast<int>((static_cast<int64_t>(y) * srcH) / dstH);
+                const int sy1 = std::max(sy0 + 1, static_cast<int>((static_cast<int64_t>(y + 1) * srcH) / dstH));
+                const int syEnd = std::min(sy1, srcH);
+                for (int x = 0; x < dstW; ++x) {
+                    const int sx0 = static_cast<int>((static_cast<int64_t>(x) * srcW) / dstW);
+                    const int sx1 = std::max(sx0 + 1, static_cast<int>((static_cast<int64_t>(x + 1) * srcW) / dstW));
+                    const int sxEnd = std::min(sx1, srcW);
+                    uint32_t sumR = 0, sumG = 0, sumB = 0, count = 0;
+                    for (int sy = sy0; sy < syEnd; ++sy) {
+                        const uint8_t *row = data + static_cast<size_t>(sy) * static_cast<size_t>(stride);
+                        for (int sx = sx0; sx < sxEnd; ++sx) {
+                            const uint8_t *p = row + static_cast<size_t>(sx) * static_cast<size_t>(bytesPerPixel);
+                            if (isRgba64) {
+                                sumR += p[1];
+                                sumG += p[3];
+                                sumB += p[5];
+                            } else if (isBgr) {
+                                sumB += p[0];
+                                sumG += p[1];
+                                sumR += p[2];
+                            } else {
+                                sumR += p[0];
+                                sumG += p[1];
+                                sumB += p[2];
+                            }
+                            ++count;
+                        }
+                    }
+                    const size_t dstIdx = (static_cast<size_t>(y) * static_cast<size_t>(dstW) + static_cast<size_t>(x)) * 4;
+                    dst[dstIdx] = static_cast<uint8_t>(count > 0 ? (sumR / count) : 0);
+                    dst[dstIdx + 1] = static_cast<uint8_t>(count > 0 ? (sumG / count) : 0);
+                    dst[dstIdx + 2] = static_cast<uint8_t>(count > 0 ? (sumB / count) : 0);
+                    dst[dstIdx + 3] = 255;
+                }
+            }
+            ok = true;
+        }
+        mpvApi().freeNodeContents(&result);
+        return ok;
     }
 
     void runAutoCropCheck() {
@@ -4559,6 +5036,17 @@ public:
         auto self = shared_from_this();
         postUiTask([self]() {
             if (!self->containerHwnd || !IsWindow(self->containerHwnd)) return;
+            // While TV-led DV / Visual Hosting is active, a 1px container resize triggers DXGI
+            // ResizeBuffers mid-tunnel and can destabilize DesktopWindowTarget; plain InvalidateRect
+            // on the mpv child redraws subtitles cleanly inside the live swapchain.
+            if (self->useCompositionWebView ||
+                self->dvVoReinitInFlight.load() ||
+                self->dvCompositionUpgradeInFlight.load() ||
+                (self->dvTunnelEnabled && DvTunnelRuntime::isCandidate())) {
+                HWND mpvChild = self->findMpvChildHwnd();
+                InvalidateRect(mpvChild ? mpvChild : self->containerHwnd, nullptr, FALSE);
+                return;
+            }
             RECT rect{};
             GetClientRect(self->containerHwnd, &rect);
             const LONG width = rect.right - rect.left;
@@ -4692,9 +5180,34 @@ public:
         // passes showed up a moment later. Holding here cannot delay startup, because
         // publishPlaybackRestartIfReady() already waits on the same transaction.
         if (initialResumeTransactionPending.load()) profileRenderDeadline = now + profileRenderBudget;
+        // While TV-led DV is recreating mpv's VO for the SDR/Fixed Refresh swapchain, hold mpv
+        // paused so audio cannot run ahead or flash HDR before the recreated VO enters DV.
+        if (dvTunnelEnabled && (dvVoReinitInFlight.load() || DvTunnelRuntime::isVoReinitPending())) {
+            profileRenderDeadline = now + std::chrono::milliseconds(2500);
+            return;
+        }
+        // While TV-led DV is detected as a candidate at startup, start WGC HUD capture
+        // immediately (don't wait for the 250ms timer) and keep mpv paused until WGC + Enter()
+        // finish so audio doesn't run ahead and trigger A/V desync or a premature HDR flash.
+        if (dvTunnelEnabled && DvTunnelRuntime::isCandidate() && !DvTunnelRuntime::isActive()) {
+            if (!dvWgcInitDone.load() && !dvWgcStartPosted.exchange(true)) {
+                auto self = shared_from_this();
+                postUiTask([self]() { self->updateDvWebViewVisibility(); });
+            }
+            if (DvTunnelRuntime::isEntering() ||
+                !dvWgcInitDone.load() ||
+                (dvWgcActive.load() && !dvWgcFirstFrameLogged.load())) {
+                profileRenderDeadline = now + std::chrono::milliseconds(1500);
+                return;
+            }
+        }
         const bool expired = now >= profileRenderDeadline;
         bool rendered = false;
-        if (profileRedrawIssued.load() && !flagPropertyLocked("seeking", false) && flagPropertyLocked("vo-configured", false)) {
+        if (dvTunnelEnabled && DvTunnelRuntime::isActive() && !flagPropertyLocked("seeking", false)) {
+            // TV-led DV bypasses libplacebo's render passes, so vo-passes never advances;
+            // once the DV tunnel is active, playback is ready immediately.
+            rendered = true;
+        } else if (profileRedrawIssued.load() && !flagPropertyLocked("seeking", false) && flagPropertyLocked("vo-configured", false)) {
             const std::string signature = renderPassSignatureLocked();
             rendered = !signature.empty() && signature != profileRenderBaseline;
         }
@@ -4827,6 +5340,15 @@ public:
                 self->profileRedrawIssued.store(true);
                 return;
             }
+            if (self->useCompositionWebView ||
+                self->dvVoReinitInFlight.load() ||
+                self->dvCompositionUpgradeInFlight.load() ||
+                (self->dvTunnelEnabled && DvTunnelRuntime::isCandidate())) {
+                HWND mpvChild = self->findMpvChildHwnd();
+                InvalidateRect(mpvChild ? mpvChild : self->containerHwnd, nullptr, FALSE);
+                self->profileRedrawIssued.store(true);
+                return;
+            }
             self->nuvioBridgeLog("paused video redraw");
             RECT rect{};
             GetClientRect(self->containerHwnd, &rect);
@@ -4884,7 +5406,50 @@ public:
 
     // True for hero-trailer preview surfaces, which must never hold OS keyboard focus.
     // Read by containerWindowProc to reject mouse activation (WM_MOUSEACTIVATE).
+    static std::mutex &dvCandidateOwnerMutex() {
+        static std::mutex m;
+        return m;
+    }
+
+    static std::weak_ptr<WindowsMpvWebPlayer> &dvCandidateOwner() {
+        static std::weak_ptr<WindowsMpvWebPlayer> owner;
+        return owner;
+    }
+
+    void setActiveDvCandidateOwner(bool claim) {
+        std::lock_guard<std::mutex> lock(dvCandidateOwnerMutex());
+        if (claim) {
+            dvCandidateOwner() = weak_from_this();
+        } else {
+            auto cur = dvCandidateOwner().lock();
+            if (!cur || cur.get() == this) dvCandidateOwner().reset();
+        }
+    }
+
+    static void onDvCandidateFromTunnel() {
+        std::shared_ptr<WindowsMpvWebPlayer> player;
+        {
+            std::lock_guard<std::mutex> lock(dvCandidateOwnerMutex());
+            player = dvCandidateOwner().lock();
+        }
+        if (!player || player->shuttingDown.load()) return;
+        if (!DvTunnelRuntime::isCandidate() || player->dvWgcInitDone.load()) {
+            player->postUiTask([player]() { player->updateDvWebViewVisibility(); });
+            return;
+        }
+        if (!player->dvWgcStartPosted.exchange(true)) {
+            player->postUiTask([player]() { player->updateDvWebViewVisibility(); });
+        }
+    }
+
     bool isPassiveSurface() const { return passiveSurface; }
+    bool dispatchCompositionMouseMessage(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, LRESULT &outResult) {
+        return handleCompositionMouseMessage(hwnd, message, wParam, lParam, outResult);
+    }
+    void forwardFocusToCompositionWebView() {
+        if (!useCompositionWebView || passiveSurface || !controller) return;
+        controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+    }
 
     // fork:usenet - the side decoders (seek thumbnails, speech sampling) open the source a second
     // time. For a built-in Usenet session that second reader is told apart by its own address
@@ -5071,6 +5636,69 @@ private:
     // trailer-specific actions (mute/volume) are forwarded to it. Full-screen playback leaves
     // this false so mpv/WebView2 receive focus normally (text entry, forms, shortcuts).
     bool passiveSurface = false;
+    bool dvTunnelEnabled = false;
+    std::atomic<bool> hudSurfaceVisible{true};
+    bool webViewHiddenForDv = false;
+    uint32_t lastDvEnterGeneration = 0;
+    POINT dvWakeLastCursor = {};
+
+    // WebView2 Visual Hosting + Windows.Graphics.Capture for in-tunnel DV HUD compositing.
+    // Lazily activated ONLY when a Dolby Vision stream is actually detected so SDR/HDR10
+    // playback stays 100% on the stock windowed WebView2 path without a DesktopWindowTarget
+    // sitting over mpv's D3D11 flip-model child swapchain.
+    bool useCompositionWebView = false;
+    bool dvCompositionUpgradeAttempted = false;
+    std::atomic<bool> dvCompositionUpgradeInFlight{false};
+    std::string controlsUrlUtf8;
+    bool controlsFocusableCached = true;
+    bool dvWgcAttempted = false;
+    bool dvDesktopTargetDetached = false;
+    bool dvModeSwitchActive = false;
+    bool dvModeSwitchPausedMpv = false;
+    bool dvStartupSwitchArmed = false;
+    bool dvPrePreparedForStream = false;
+    std::atomic<int64_t> dvFileLoadedAtMs{0};
+    bool dvExpectsCompositionWebView = false;
+    std::chrono::steady_clock::time_point dvStartupSwitchArmedAt{};
+    std::atomic<bool> dvVoReinitInFlight{false};
+    std::atomic<bool> dvWgcActive{false};
+    std::atomic<bool> dvWgcStartPosted{false};
+    std::atomic<bool> dvWgcInitDone{false};
+    std::atomic<bool> dvWgcFirstFrameLogged{false};
+    bool dvTrackingMouseLeave = false;
+    ComPtr<ABI::Windows::System::IDispatcherQueueController> dvDispatcherQueueController;
+    ComPtr<WComp::ICompositor> dvCompositor;
+    ComPtr<WCompDesktop::IDesktopWindowTarget> dvDesktopTarget;
+    ComPtr<WComp::IContainerVisual> dvHudRootVisual;
+    ComPtr<WComp::IVisual> dvHudVisual;
+    ComPtr<ICoreWebView2CompositionController> compositionController;
+    ComPtr<ID3D11Device> wgcD3dDevice;
+    ComPtr<ID3D11DeviceContext> wgcD3dContext;
+    ComPtr<WDirect3D::IDirect3DDevice> wgcWinrtDevice;
+    ComPtr<WCapture::IGraphicsCaptureItem> wgcItem;
+    ComPtr<WCapture::IDirect3D11CaptureFramePool> wgcFramePool;
+    ComPtr<WCapture::IGraphicsCaptureSession> wgcSession;
+    EventRegistrationToken wgcFrameToken = {};
+    std::mutex wgcSharedMutex;
+    ComPtr<ID3D11Texture2D> wgcSharedTex;
+    ComPtr<IDXGIKeyedMutex> wgcSharedKeyedMutex;
+    HANDLE wgcSharedHandle = nullptr;
+    unsigned wgcSharedW = 0;
+    unsigned wgcSharedH = 0;
+    std::atomic<int64_t> lastPausedHudRedrawMs{0};
+
+    bool tryClaimPausedHudRedraw(int64_t minIntervalMs, bool force = false) {
+        const int64_t nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()
+        ).count();
+        if (force) {
+            lastPausedHudRedrawMs.store(nowMs);
+            return true;
+        }
+        int64_t prev = lastPausedHudRedrawMs.load();
+        if (nowMs - prev < minIntervalMs) return false;
+        return lastPausedHudRedrawMs.compare_exchange_strong(prev, nowMs);
+    }
     std::thread uiThread;
 
     ComPtr<ICoreWebView2Environment> environment;
@@ -5560,12 +6188,20 @@ private:
             throw std::runtime_error("Unable to create native player container window.");
         }
 
+        // Pre-scan DV startup hints BEFORE launching WebView2 so a DV-hinted stream goes
+        // straight to DirectComposition Visual Hosting on controller #1 instead of creating
+        // and discarding a stock windowed controller during the ~600 ms HDR-off prep.
+        preScanDvStartupHints(sourceUrl);
         nuvioBridgeLog("init start webview");
         startWebView(controlsUrl);
         nuvioBridgeLog("init start mpv");
         startMpv(sourceUrl, headerLines, playWhenReady, initialPositionMs, initialProgressFraction, nvidiaRtxSuperResolutionEnabled, nvidiaRtxHdrEnabled, animeSvpFilter);
         nuvioBridgeLog("init layout");
         layoutNativeSubviews();
+        if (dvPrePreparedForStream && dvTunnelEnabled && !passiveSurface &&
+            !useCompositionWebView && !dvCompositionUpgradeAttempted && environment) {
+            upgradeWebViewToDvComposition();
+        }
         if (!SetTimer(messageHwnd, NUVIO_TIMER_ID, 500, nullptr)) {
             throw std::runtime_error("Unable to start native player timer.");
         }
@@ -5601,11 +6237,39 @@ private:
         if (messageHwnd) {
             nuvioBridgeLog("cleanup kill timer");
             KillTimer(messageHwnd, NUVIO_TIMER_ID);
+            KillTimer(messageHwnd, NUVIO_DV_WAKE_TIMER_ID);
+        }
+        webViewHiddenForDv = false;
+        dvModeSwitchActive = false;
+        dvModeSwitchPausedMpv = false;
+        const bool hadPrePrepare = dvPrePreparedForStream;
+        dvStartupSwitchArmed = false;
+        dvPrePreparedForStream = false;
+        dvFileLoadedAtMs.store(0, std::memory_order_release);
+        dvVoReinitInFlight.store(false);
+        stopDvHudWgcCapture(false);
+        if (dvTunnelEnabled) {
+            const bool handoffPending = DvTunnelRuntime::isHandoffPending();
+            setActiveDvCandidateOwner(false);
+            DvTunnelRuntime::setCandidateCallback(nullptr);
+            DvTunnelRuntime::setHudSharedTexture(nullptr, false, 0, 0, false);
+            DvTunnelRuntime::setHudVisible(true);
+            if (!handoffPending) {
+                if (hadPrePrepare) {
+                    DvTunnelRuntime::restorePendingPreEnter();
+                }
+                DvTunnelRuntime::setEnabled(false);
+                DvTunnelRuntime::setFixedRefreshProfile(false);
+            }
         }
         if (webView && messageToken.value != 0) {
             nuvioBridgeLog("cleanup remove web message handler");
             webView->remove_WebMessageReceived(messageToken);
             messageToken.value = 0;
+        }
+        if (compositionController) {
+            compositionController->put_RootVisualTarget(nullptr);
+            compositionController.Reset();
         }
         if (controller) {
             nuvioBridgeLog("cleanup close webview controller");
@@ -5613,6 +6277,18 @@ private:
             nuvioBridgeLog("cleanup reset webview controller");
             controller.Reset();
         }
+        if (dvDesktopTarget) {
+            ComPtr<WComp::ICompositionTarget> compTarget;
+            if (SUCCEEDED(dvDesktopTarget.As(&compTarget)) && compTarget) {
+                compTarget->put_Root(nullptr);
+            }
+            dvDesktopTarget.Reset();
+        }
+        dvHudVisual.Reset();
+        dvHudRootVisual.Reset();
+        dvCompositor.Reset();
+        dvDispatcherQueueController.Reset();
+        useCompositionWebView = false;
         nuvioBridgeLog("cleanup reset webview");
         webView.Reset();
         nuvioBridgeLog("cleanup reset environment");
@@ -5692,9 +6368,665 @@ private:
         return completed;
     }
 
+    bool initDvComposition(LONG width, LONG height) {
+        if (passiveSurface || !containerHwnd || !IsWindow(containerHwnd)) return false;
+        if (dvCompositor && dvDesktopTarget && dvHudVisual) return true;
+
+        using CreateDqcFn = HRESULT (WINAPI *)(DispatcherQueueOptions, PDISPATCHERQUEUECONTROLLER *);
+        static HMODULE coreMsg = LoadLibraryW(L"CoreMessaging.dll");
+        auto createDqc = coreMsg ? reinterpret_cast<CreateDqcFn>(GetProcAddress(coreMsg, "CreateDispatcherQueueController")) : nullptr;
+        if (!createDqc) {
+            nuvioBridgeLog("dv hud composition: CoreMessaging.dll CreateDispatcherQueueController unavailable");
+            return false;
+        }
+
+        DispatcherQueueOptions dqOpts = {};
+        dqOpts.dwSize = sizeof(dqOpts);
+        dqOpts.threadType = DQTYPE_THREAD_CURRENT;
+        dqOpts.apartmentType = DQTAT_COM_NONE;
+        HRESULT hr = createDqc(dqOpts, &dvDispatcherQueueController);
+        if (FAILED(hr) && hr != HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) {
+            logHresult("dv hud composition: CreateDispatcherQueueController failed", hr);
+            return false;
+        }
+
+        ComPtr<IInspectable> compInsp;
+        hr = RoActivateInstance(HStringReference(RuntimeClass_Windows_UI_Composition_Compositor).Get(), &compInsp);
+        if (FAILED(hr) || !compInsp || FAILED(compInsp.As(&dvCompositor)) || !dvCompositor) {
+            logHresult("dv hud composition: Compositor activation failed", hr);
+            return false;
+        }
+
+        ComPtr<WCompDesktop::ICompositorDesktopInterop> desktopInterop;
+        if (FAILED(dvCompositor.As(&desktopInterop)) || !desktopInterop) {
+            nuvioBridgeLog("dv hud composition: ICompositorDesktopInterop unavailable");
+            dvCompositor.Reset();
+            return false;
+        }
+
+        hr = desktopInterop->CreateDesktopWindowTarget(containerHwnd, TRUE, &dvDesktopTarget);
+        if (FAILED(hr) || !dvDesktopTarget) {
+            logHresult("dv hud composition: CreateDesktopWindowTarget failed", hr);
+            dvCompositor.Reset();
+            return false;
+        }
+
+        hr = dvCompositor->CreateContainerVisual(&dvHudRootVisual);
+        if (FAILED(hr) || !dvHudRootVisual || FAILED(dvHudRootVisual.As(&dvHudVisual)) || !dvHudVisual) {
+            logHresult("dv hud composition: CreateContainerVisual failed", hr);
+            dvDesktopTarget.Reset();
+            dvCompositor.Reset();
+            return false;
+        }
+
+        ABI::Windows::Foundation::Numerics::Vector2 visualSize = {
+            static_cast<float>(std::max<LONG>(1, width)),
+            static_cast<float>(std::max<LONG>(1, height))
+        };
+        dvHudVisual->put_Size(visualSize);
+
+        ComPtr<WComp::ICompositionTarget> compTarget;
+        if (SUCCEEDED(dvDesktopTarget.As(&compTarget)) && compTarget) {
+            compTarget->put_Root(dvHudVisual.Get());
+            dvDesktopTargetDetached = false;
+        }
+        nuvioBridgeLog("dv hud composition: Visual Hosting initialized (lazy DV)");
+        return true;
+    }
+
+    // Lazily switches the player HUD from stock windowed WebView2 to DirectComposition Visual
+    // Hosting + WGC capture once a Dolby Vision stream is detected. Native UI thread only.
+    void upgradeWebViewToDvComposition() {
+        if (shuttingDown.load() || passiveSurface || useCompositionWebView || dvCompositionUpgradeAttempted) return;
+        if (!environment || !containerHwnd || !IsWindow(containerHwnd)) return;
+        dvCompositionUpgradeAttempted = true;
+
+        RECT bounds = {};
+        GetClientRect(containerHwnd, &bounds);
+        const LONG width = std::max<LONG>(1, bounds.right - bounds.left);
+        const LONG height = std::max<LONG>(1, bounds.bottom - bounds.top);
+
+        ComPtr<ICoreWebView2Environment3> env3;
+        if (FAILED(environment.As(&env3)) || !env3 || !initDvComposition(width, height)) {
+            dvWgcInitDone.store(true);
+            return;
+        }
+
+        dvCompositionUpgradeInFlight.store(true);
+        // Keep the existing windowed WebView2 visible during the ~120 ms composition upgrade so
+        // the opening cover / "Adjusting TV mode" status doesn't blink out early, while holding
+        // DV Enter() until the composition controller + WGC capture finish detaching dvDesktopTarget.
+        DvTunnelRuntime::setHudVisible(true);
+
+        auto weakSelf = weak_from_this();
+        HRESULT compHr = env3->CreateCoreWebView2CompositionController(
+            containerHwnd,
+            Callback<ICoreWebView2CreateCoreWebView2CompositionControllerCompletedHandler>(
+                [weakSelf](HRESULT compResult, ICoreWebView2CompositionController *compCtrl) -> HRESULT {
+                    auto cSelf = weakSelf.lock();
+                    if (!cSelf || cSelf->shuttingDown.load()) return S_OK;
+                    cSelf->dvCompositionUpgradeInFlight.store(false);
+                    if (FAILED(compResult) || !compCtrl || !cSelf->dvHudVisual) {
+                        cSelf->logHresult("webview lazy composition controller failed", compResult);
+                        if (cSelf->dvDesktopTarget) {
+                            ComPtr<WComp::ICompositionTarget> compTarget;
+                            if (SUCCEEDED(cSelf->dvDesktopTarget.As(&compTarget)) && compTarget) {
+                                compTarget->put_Root(nullptr);
+                            }
+                            cSelf->dvDesktopTarget.Reset();
+                        }
+                        cSelf->dvHudVisual.Reset();
+                        cSelf->dvHudRootVisual.Reset();
+                        cSelf->dvCompositor.Reset();
+                        if (cSelf->controller && !cSelf->webViewHiddenForDv) {
+                            cSelf->controller->put_IsVisible(TRUE);
+                        }
+                        cSelf->dvWgcInitDone.store(true);
+                        cSelf->updateDvWebViewVisibility();
+                        return S_OK;
+                    }
+
+                    // Tear down the stock windowed controller before installing the composition one.
+                    if (cSelf->webView && cSelf->messageToken.value != 0) {
+                        cSelf->webView->remove_WebMessageReceived(cSelf->messageToken);
+                        cSelf->messageToken.value = 0;
+                    }
+                    if (cSelf->controller) {
+                        cSelf->controller->Close();
+                        cSelf->controller.Reset();
+                    }
+                    cSelf->webView.Reset();
+
+                    // Replay the latest controls state + HUD labels once the composition page reports ready.
+                    {
+                        std::lock_guard<std::mutex> lock(cSelf->controlsMutex);
+                        if (cSelf->pendingControlsJson.empty()) cSelf->pendingControlsJson = cSelf->lastControlsJson;
+                    }
+                    std::vector<std::string> replay;
+                    replay.reserve(cSelf->replayableControlsScripts.size() + cSelf->pendingControlsScripts.size());
+                    for (const auto &entry : cSelf->replayableControlsScripts) replay.push_back(entry.second);
+                    replay.insert(replay.end(), cSelf->pendingControlsScripts.begin(), cSelf->pendingControlsScripts.end());
+                    cSelf->pendingControlsScripts = std::move(replay);
+
+                    cSelf->compositionController = compCtrl;
+                    cSelf->useCompositionWebView = true;
+                    HRESULT rootHr = compCtrl->put_RootVisualTarget(cSelf->dvHudVisual.Get());
+                    if (FAILED(rootHr)) {
+                        cSelf->logHresult("webview composition put_RootVisualTarget failed", rootHr);
+                    }
+                    ComPtr<ICoreWebView2Controller> baseCtrl;
+                    if (SUCCEEDED(compCtrl->QueryInterface(IID_PPV_ARGS(&baseCtrl))) && baseCtrl) {
+                        cSelf->configureWebViewController(
+                            baseCtrl.Get(),
+                            cSelf->controlsUrlUtf8,
+                            cSelf->controlsFocusableCached
+                        );
+                    }
+                    if (DvTunnelRuntime::isCandidate() || DvTunnelRuntime::isActive() ||
+                        DvTunnelRuntime::isEntering() || cSelf->dvVoReinitInFlight.load() ||
+                        cSelf->dvStartupSwitchArmed) {
+                        cSelf->startDvHudWgcCapture();
+                    } else {
+                        cSelf->dvWgcInitDone.store(true);
+                    }
+                    cSelf->updateDvWebViewVisibility();
+                    return S_OK;
+                }
+            ).Get()
+        );
+        if (FAILED(compHr)) {
+            dvCompositionUpgradeInFlight.store(false);
+            logHresult("CreateCoreWebView2CompositionController call failed", compHr);
+            if (controller && !webViewHiddenForDv) controller->put_IsVisible(TRUE);
+            dvWgcInitDone.store(true);
+            updateDvWebViewVisibility();
+        }
+    }
+
+    HWND findMpvChildHwnd() const {
+        if (!containerHwnd || !IsWindow(containerHwnd)) return nullptr;
+        for (HWND child = GetWindow(containerHwnd, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+            wchar_t cls[64] = {};
+            if (GetClassNameW(child, cls, 64) > 0 && std::wcscmp(cls, L"mpv") == 0) {
+                return child;
+            }
+        }
+        return nullptr;
+    }
+
+    void ensureMpvChildMousePassthrough() {
+        if (!useCompositionWebView || !containerHwnd || !IsWindow(containerHwnd)) return;
+        // Disable ONLY mpv's child window so mouse events fall through to containerHwnd for
+        // compositionController->SendMouseInput. NEVER disable WebView2's Chrome_WidgetWin_*
+        // hidden child HWND, which owns Win32 keyboard input for the HUD shortcuts!
+        HWND mpvChild = findMpvChildHwnd();
+        if (mpvChild && IsWindowEnabled(mpvChild)) {
+            EnableWindow(mpvChild, FALSE);
+        }
+    }
+
+    void onWgcFrameArrived(WCapture::IDirect3D11CaptureFramePool *pool) {
+        if (!pool || shuttingDown.load() || !dvWgcActive.load()) return;
+        ComPtr<WCapture::IDirect3D11CaptureFrame> frame;
+        if (FAILED(pool->TryGetNextFrame(&frame)) || !frame) return;
+        // Drain any older queued WGC frames so we always composite the latest HUD state.
+        for (;;) {
+            ComPtr<WCapture::IDirect3D11CaptureFrame> newer;
+            if (FAILED(pool->TryGetNextFrame(&newer)) || !newer) break;
+            frame = std::move(newer);
+        }
+
+        // When the HUD is hidden and we already published a shared handle, drain the WGC frame
+        // above without doing an unnecessary 4K GPU copy/flush or keyed-mutex contention.
+        const bool hudVisibleNow = hudSurfaceVisible.load();
+        if (!hudVisibleNow && dvWgcFirstFrameLogged.load()) {
+            return;
+        }
+
+        ComPtr<WDirect3D::IDirect3DSurface> surface;
+        if (FAILED(frame->get_Surface(&surface)) || !surface) return;
+
+        ComPtr<::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess> access;
+        if (FAILED(surface.As(&access)) || !access) return;
+
+        ComPtr<ID3D11Texture2D> srcTex;
+        if (FAILED(access->GetInterface(IID_PPV_ARGS(&srcTex))) || !srcTex) return;
+
+        D3D11_TEXTURE2D_DESC srcDesc = {};
+        srcTex->GetDesc(&srcDesc);
+        if (srcDesc.Width < 2 || srcDesc.Height < 2) return;
+
+        bool published = false;
+        unsigned publishW = 0;
+        unsigned publishH = 0;
+        {
+            std::lock_guard<std::mutex> lock(wgcSharedMutex);
+            if (!dvWgcActive.load() || shuttingDown.load() || !wgcD3dDevice || !wgcD3dContext) return;
+            if (!wgcSharedTex || wgcSharedW != srcDesc.Width || wgcSharedH != srcDesc.Height) {
+                DvTunnelRuntime::setHudSharedTexture(nullptr, false, 0, 0, false);
+                wgcSharedKeyedMutex.Reset();
+                wgcSharedTex.Reset();
+                if (wgcSharedHandle) {
+                    CloseHandle(wgcSharedHandle);
+                    wgcSharedHandle = nullptr;
+                }
+                D3D11_TEXTURE2D_DESC dstDesc = {};
+                dstDesc.Width = srcDesc.Width;
+                dstDesc.Height = srcDesc.Height;
+                dstDesc.MipLevels = 1;
+                dstDesc.ArraySize = 1;
+                dstDesc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+                dstDesc.SampleDesc.Count = 1;
+                dstDesc.Usage = D3D11_USAGE_DEFAULT;
+                dstDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+                dstDesc.MiscFlags = D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX | D3D11_RESOURCE_MISC_SHARED_NTHANDLE;
+                if (FAILED(wgcD3dDevice->CreateTexture2D(&dstDesc, nullptr, &wgcSharedTex)) || !wgcSharedTex) {
+                    return;
+                }
+                ComPtr<IDXGIResource1> res1;
+                if (FAILED(wgcSharedTex.As(&res1)) || !res1 ||
+                    FAILED(res1->CreateSharedHandle(nullptr, GENERIC_ALL, nullptr, &wgcSharedHandle)) ||
+                    !wgcSharedHandle) {
+                    wgcSharedTex.Reset();
+                    return;
+                }
+                if (FAILED(wgcSharedTex.As(&wgcSharedKeyedMutex)) || !wgcSharedKeyedMutex) {
+                    CloseHandle(wgcSharedHandle);
+                    wgcSharedHandle = nullptr;
+                    wgcSharedTex.Reset();
+                    return;
+                }
+                wgcSharedW = srcDesc.Width;
+                wgcSharedH = srcDesc.Height;
+            }
+            if (SUCCEEDED(wgcSharedKeyedMutex->AcquireSync(0, 10))) {
+                wgcD3dContext->CopyResource(wgcSharedTex.Get(), srcTex.Get());
+                wgcD3dContext->Flush();
+                wgcSharedKeyedMutex->ReleaseSync(0);
+                // Publish while holding wgcSharedMutex so stopDvHudWgcCapture cannot close
+                // wgcSharedHandle before nuvio_dv_set_hud_shared_texture duplicates it.
+                DvTunnelRuntime::setHudSharedTexture(wgcSharedHandle, true, wgcSharedW, wgcSharedH, hudSurfaceVisible.load());
+                published = true;
+                publishW = wgcSharedW;
+                publishH = wgcSharedH;
+            }
+        }
+        if (published) {
+            const bool firstFrame = !dvWgcFirstFrameLogged.exchange(true);
+            if (firstFrame) {
+                nuvioBridgeLog("dv hud wgc: first frame captured " +
+                    std::to_string(publishW) + "x" + std::to_string(publishH));
+            }
+            if ((firstFrame || hudSurfaceVisible.load()) && isPaused() && containerHwnd && IsWindow(containerHwnd)) {
+                if (tryClaimPausedHudRedraw(33, firstFrame)) {
+                    HWND mpvChild = findMpvChildHwnd();
+                    if (mpvChild && IsWindow(mpvChild)) {
+                        InvalidateRect(mpvChild, nullptr, FALSE);
+                    }
+                }
+            }
+        }
+    }
+
+    bool startDvHudWgcCapture() {
+        if (dvWgcActive.load()) {
+            dvWgcInitDone.store(true);
+            return true;
+        }
+        if (dvWgcAttempted) {
+            dvWgcInitDone.store(true);
+            return false;
+        }
+        dvWgcAttempted = true;
+        struct InitDoneGuard {
+            std::atomic<bool> &flag;
+            ~InitDoneGuard() { flag.store(true); }
+        } initDoneGuard{dvWgcInitDone};
+        if (!useCompositionWebView || !dvHudVisual || !dvDesktopTarget) return false;
+
+        using D3D11CreateDeviceFn = HRESULT (WINAPI *)(
+            IDXGIAdapter *, D3D_DRIVER_TYPE, HMODULE, UINT, const D3D_FEATURE_LEVEL *, UINT,
+            UINT, ID3D11Device **, D3D_FEATURE_LEVEL *, ID3D11DeviceContext **);
+        using CreateWinRtD3dFn = HRESULT (WINAPI *)(IDXGIDevice *, IInspectable **);
+
+        static HMODULE d3d11Mod = LoadLibraryW(L"d3d11.dll");
+        auto createD3d = d3d11Mod ? reinterpret_cast<D3D11CreateDeviceFn>(GetProcAddress(d3d11Mod, "D3D11CreateDevice")) : nullptr;
+        auto createWinRtD3d = d3d11Mod ? reinterpret_cast<CreateWinRtD3dFn>(GetProcAddress(d3d11Mod, "CreateDirect3D11DeviceFromDXGIDevice")) : nullptr;
+        if (!createD3d || !createWinRtD3d) {
+            nuvioBridgeLog("dv hud wgc: d3d11.dll entry points unavailable");
+            return false;
+        }
+
+        D3D_FEATURE_LEVEL fl = D3D_FEATURE_LEVEL_11_0;
+        HRESULT hr = createD3d(
+            nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+            nullptr, 0, D3D11_SDK_VERSION, &wgcD3dDevice, &fl, &wgcD3dContext
+        );
+        if (FAILED(hr) || !wgcD3dDevice || !wgcD3dContext) {
+            logHresult("dv hud wgc: D3D11CreateDevice failed", hr);
+            return false;
+        }
+        ComPtr<ID3D10Multithread> mt;
+        if (SUCCEEDED(wgcD3dDevice.As(&mt)) && mt) {
+            mt->SetMultithreadProtected(TRUE);
+        }
+
+        ComPtr<IDXGIDevice> dxgiDev;
+        ComPtr<IInspectable> devInsp;
+        if (FAILED(wgcD3dDevice.As(&dxgiDev)) || !dxgiDev ||
+            FAILED(createWinRtD3d(dxgiDev.Get(), &devInsp)) || !devInsp ||
+            FAILED(devInsp.As(&wgcWinrtDevice)) || !wgcWinrtDevice) {
+            nuvioBridgeLog("dv hud wgc: CreateDirect3D11DeviceFromDXGIDevice failed");
+            stopDvHudWgcCapture(false);
+            return false;
+        }
+
+        ComPtr<WCapture::IGraphicsCaptureItemStatics> itemStatics;
+        hr = RoGetActivationFactory(
+            HStringReference(RuntimeClass_Windows_Graphics_Capture_GraphicsCaptureItem).Get(),
+            IID_PPV_ARGS(&itemStatics)
+        );
+        if (FAILED(hr) || !itemStatics) {
+            logHresult("dv hud wgc: GraphicsCaptureItem factory failed", hr);
+            stopDvHudWgcCapture(false);
+            return false;
+        }
+        hr = itemStatics->CreateFromVisual(dvHudVisual.Get(), &wgcItem);
+        if (FAILED(hr) || !wgcItem) {
+            logHresult("dv hud wgc: CreateFromVisual failed", hr);
+            stopDvHudWgcCapture(false);
+            return false;
+        }
+
+        ComPtr<WCapture::IDirect3D11CaptureFramePoolStatics2> poolStatics2;
+        hr = RoGetActivationFactory(
+            HStringReference(RuntimeClass_Windows_Graphics_Capture_Direct3D11CaptureFramePool).Get(),
+            IID_PPV_ARGS(&poolStatics2)
+        );
+        if (FAILED(hr) || !poolStatics2) {
+            logHresult("dv hud wgc: FramePoolStatics2 factory failed", hr);
+            stopDvHudWgcCapture(false);
+            return false;
+        }
+
+        RECT bounds = {};
+        GetClientRect(hostHwnd ? hostHwnd : containerHwnd, &bounds);
+        ABI::Windows::Graphics::SizeInt32 sz = {
+            std::max<INT32>(2, static_cast<INT32>(bounds.right - bounds.left)),
+            std::max<INT32>(2, static_cast<INT32>(bounds.bottom - bounds.top))
+        };
+        hr = poolStatics2->CreateFreeThreaded(
+            wgcWinrtDevice.Get(),
+            WDirectX::DirectXPixelFormat_B8G8R8A8UIntNormalized,
+            2,
+            sz,
+            &wgcFramePool
+        );
+        if (FAILED(hr) || !wgcFramePool) {
+            logHresult("dv hud wgc: CreateFreeThreaded failed", hr);
+            stopDvHudWgcCapture(false);
+            return false;
+        }
+
+        auto weakSelf = weak_from_this();
+        hr = wgcFramePool->add_FrameArrived(
+            Callback<Microsoft::WRL::Implements<
+                Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>,
+                WgcFrameArrivedHandler,
+                Microsoft::WRL::FtmBase>>(
+                [weakSelf](WCapture::IDirect3D11CaptureFramePool *sender, IInspectable *) -> HRESULT {
+                    if (auto self = weakSelf.lock()) {
+                        self->onWgcFrameArrived(sender);
+                    }
+                    return S_OK;
+                }
+            ).Get(),
+            &wgcFrameToken
+        );
+        if (FAILED(hr)) {
+            logHresult("dv hud wgc: add_FrameArrived failed", hr);
+            stopDvHudWgcCapture(false);
+            return false;
+        }
+
+        hr = wgcFramePool->CreateCaptureSession(wgcItem.Get(), &wgcSession);
+        if (FAILED(hr) || !wgcSession) {
+            logHresult("dv hud wgc: CreateCaptureSession failed", hr);
+            stopDvHudWgcCapture(false);
+            return false;
+        }
+
+        ComPtr<WCapture::IGraphicsCaptureSession3> session3;
+        if (SUCCEEDED(wgcSession.As(&session3)) && session3) {
+            session3->put_IsBorderRequired(false);
+        }
+        ComPtr<WCapture::IGraphicsCaptureSession2> session2;
+        if (SUCCEEDED(wgcSession.As(&session2)) && session2) {
+            session2->put_IsCursorCaptureEnabled(false);
+        }
+
+        // Detach the on-screen DesktopWindowTarget root so DWM keeps mpv in DirectFlip while
+        // WGC captures dvHudVisual offscreen for in-tunnel blending via dovi_gui_ps.hlsl.
+        ComPtr<WComp::ICompositionTarget> compTarget;
+        if (SUCCEEDED(dvDesktopTarget.As(&compTarget)) && compTarget) {
+            compTarget->put_Root(nullptr);
+            dvDesktopTargetDetached = true;
+        }
+
+        dvWgcActive.store(true);
+        hr = wgcSession->StartCapture();
+        if (FAILED(hr)) {
+            logHresult("dv hud wgc: StartCapture failed", hr);
+            stopDvHudWgcCapture(true, false);
+            return false;
+        }
+
+        // Cursor is rendered natively inside dovi_gui_ps.hlsl from live Win32 GetCursorPos()
+        // (zero Chromium/WGC latency, and mouse moves over video no longer dirty 4K WGC).
+        DvTunnelRuntime::setCursorVisible(!cursorHidden);
+        ensureMpvChildMousePassthrough();
+        if (!passiveSurface && controller) {
+            HWND topLevel = hostHwnd && IsWindow(hostHwnd) ? GetAncestor(hostHwnd, GA_ROOT) : nullptr;
+            if (!topLevel || GetForegroundWindow() == topLevel) {
+                controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+            }
+        }
+        nuvioBridgeLog("dv hud wgc: started in-tunnel HUD capture " + std::to_string(sz.Width) + "x" + std::to_string(sz.Height));
+        return true;
+    }
+
+    void stopDvHudWgcCapture(bool reattachDesktopTarget, bool allowRestart = false) {
+        dvWgcActive.store(false);
+        if (wgcFramePool && wgcFrameToken.value != 0) {
+            wgcFramePool->remove_FrameArrived(wgcFrameToken);
+            wgcFrameToken.value = 0;
+        }
+        if (wgcSession) {
+            ComPtr<ABI::Windows::Foundation::IClosable> closable;
+            if (SUCCEEDED(wgcSession.As(&closable)) && closable) closable->Close();
+            wgcSession.Reset();
+        }
+        if (wgcFramePool) {
+            ComPtr<ABI::Windows::Foundation::IClosable> closable;
+            if (SUCCEEDED(wgcFramePool.As(&closable)) && closable) closable->Close();
+            wgcFramePool.Reset();
+        }
+        wgcItem.Reset();
+        wgcWinrtDevice.Reset();
+        {
+            std::lock_guard<std::mutex> lock(wgcSharedMutex);
+            DvTunnelRuntime::setHudSharedTexture(nullptr, false, 0, 0, false);
+            wgcSharedKeyedMutex.Reset();
+            wgcSharedTex.Reset();
+            if (wgcSharedHandle) {
+                CloseHandle(wgcSharedHandle);
+                wgcSharedHandle = nullptr;
+            }
+            wgcSharedW = wgcSharedH = 0;
+            wgcD3dContext.Reset();
+            wgcD3dDevice.Reset();
+        }
+        if (allowRestart && !shuttingDown.load()) {
+            // Allow WGC to restart cleanly if a subsequent replaceSource plays a DV stream.
+            dvWgcAttempted = false;
+            dvWgcInitDone.store(false);
+            dvWgcStartPosted.store(false);
+            dvWgcFirstFrameLogged.store(false);
+        }
+        if (reattachDesktopTarget && dvDesktopTarget && dvHudVisual) {
+            ComPtr<WComp::ICompositionTarget> compTarget;
+            if (SUCCEEDED(dvDesktopTarget.As(&compTarget)) && compTarget) {
+                compTarget->put_Root(dvHudVisual.Get());
+                dvDesktopTargetDetached = false;
+            }
+        }
+    }
+
+    void configureWebViewController(
+        ICoreWebView2Controller *createdController,
+        const std::string &controlsUrl,
+        bool controlsFocusable
+    ) {
+        logBridge("webview controller created");
+        controller = createdController;
+        createdController->get_CoreWebView2(&webView);
+
+        ComPtr<ICoreWebView2Controller2> controller2;
+        if (SUCCEEDED(createdController->QueryInterface(IID_PPV_ARGS(&controller2))) && controller2) {
+            COREWEBVIEW2_COLOR transparent = {0, 0, 0, 0};
+            controller2->put_DefaultBackgroundColor(transparent);
+        }
+
+        ComPtr<ICoreWebView2Settings> settings;
+        if (webView && SUCCEEDED(webView->get_Settings(&settings)) && settings) {
+            settings->put_AreDefaultContextMenusEnabled(FALSE);
+            settings->put_IsStatusBarEnabled(FALSE);
+            settings->put_IsZoomControlEnabled(FALSE);
+            ComPtr<ICoreWebView2Settings3> settings3;
+            if (SUCCEEDED(settings->QueryInterface(IID_PPV_ARGS(&settings3))) && settings3) {
+                settings3->put_AreBrowserAcceleratorKeysEnabled(FALSE);
+            }
+        }
+
+        ComPtr<ICoreWebView2Controller4> controller4;
+        if (SUCCEEDED(createdController->QueryInterface(IID_PPV_ARGS(&controller4))) && controller4) {
+            controller4->put_AllowExternalDrop(passiveSurface ? FALSE : TRUE);
+        }
+        auto weakSelf = weak_from_this();
+        if (webView) {
+            EventRegistrationToken navigationToken = {};
+            webView->add_NavigationStarting(
+                Callback<ICoreWebView2NavigationStartingEventHandler>(
+                    [weakSelf](ICoreWebView2 *, ICoreWebView2NavigationStartingEventArgs *args) -> HRESULT {
+                        if (!args) return S_OK;
+                        PWSTR uri = nullptr;
+                        bool allowed = false;
+                        if (SUCCEEDED(args->get_Uri(&uri)) && uri) {
+                            allowed = isHudControlsPage(uri);
+                            CoTaskMemFree(uri);
+                        }
+                        if (!allowed) {
+                            args->put_Cancel(TRUE);
+                            if (auto navSelf = weakSelf.lock()) {
+                                navSelf->logBridge("webview navigation away from controls cancelled");
+                            }
+                        }
+                        return S_OK;
+                    }
+                ).Get(),
+                &navigationToken
+            );
+            EventRegistrationToken newWindowToken = {};
+            webView->add_NewWindowRequested(
+                Callback<ICoreWebView2NewWindowRequestedEventHandler>(
+                    [](ICoreWebView2 *, ICoreWebView2NewWindowRequestedEventArgs *args) -> HRESULT {
+                        if (args) args->put_Handled(TRUE);
+                        return S_OK;
+                    }
+                ).Get(),
+                &newWindowToken
+            );
+            webView->add_WebMessageReceived(
+                Callback<ICoreWebView2WebMessageReceivedEventHandler>(
+                    [weakSelf](ICoreWebView2 *, ICoreWebView2WebMessageReceivedEventArgs *args) -> HRESULT {
+                        auto messageSelf = weakSelf.lock();
+                        if (!messageSelf || messageSelf->shuttingDown.load() || !args) return S_OK;
+                        PWSTR source = nullptr;
+                        bool trustedSource = false;
+                        if (SUCCEEDED(args->get_Source(&source)) && source) {
+                            trustedSource = isHudControlsPage(source);
+                            CoTaskMemFree(source);
+                        }
+                        if (!trustedSource) return S_OK;
+                        PWSTR messageJson = nullptr;
+                        if (SUCCEEDED(args->get_WebMessageAsJson(&messageJson)) && messageJson) {
+                            if (!messageSelf->passiveSurface &&
+                                extractJsonString(std::wstring(messageJson), L"type") == "filesDropped") {
+                                messageSelf->collectDroppedFiles(args);
+                            }
+                            messageSelf->handleWebMessage(std::wstring(messageJson));
+                            CoTaskMemFree(messageJson);
+                        }
+                        return S_OK;
+                    }
+                ).Get(),
+                &messageToken
+            );
+            EventRegistrationToken navigationCompletedToken = {};
+            webView->add_NavigationCompleted(
+                Callback<ICoreWebView2NavigationCompletedEventHandler>(
+                    [weakSelf](ICoreWebView2 *, ICoreWebView2NavigationCompletedEventArgs *args) -> HRESULT {
+                        auto healthSelf = weakSelf.lock();
+                        if (!healthSelf || healthSelf->shuttingDown.load() || !args) return S_OK;
+                        BOOL success = FALSE;
+                        args->get_IsSuccess(&success);
+                        if (success) {
+                            healthSelf->logBridge("webview navigation completed");
+                        } else {
+                            COREWEBVIEW2_WEB_ERROR_STATUS status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
+                            args->get_WebErrorStatus(&status);
+                            healthSelf->logBridge("webview navigation failed status=" + std::to_string((int)status));
+                        }
+                        return S_OK;
+                    }
+                ).Get(),
+                &navigationCompletedToken
+            );
+            EventRegistrationToken processFailedToken = {};
+            webView->add_ProcessFailed(
+                Callback<ICoreWebView2ProcessFailedEventHandler>(
+                    [weakSelf](ICoreWebView2 *, ICoreWebView2ProcessFailedEventArgs *args) -> HRESULT {
+                        auto healthSelf = weakSelf.lock();
+                        if (!healthSelf || healthSelf->shuttingDown.load() || !args) return S_OK;
+                        COREWEBVIEW2_PROCESS_FAILED_KIND kind = COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED;
+                        args->get_ProcessFailedKind(&kind);
+                        healthSelf->logBridge("webview process failed kind=" + std::to_string((int)kind));
+                        if (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED ||
+                            kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE) {
+                            healthSelf->reloadControlsPage("render process failed kind=" + std::to_string((int)kind));
+                        }
+                        return S_OK;
+                    }
+                ).Get(),
+                &processFailedToken
+            );
+            layoutNativeSubviews();
+            controlsPageUrl = toWide(controlsUrl);
+            logBridge("webview navigate controls");
+            navigateControlsPage();
+            if (controlsFocusable) {
+                createdController->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+            } else {
+                logBridge("webview focus skipped for passive hero trailer controls");
+            }
+        }
+    }
+
     void startWebView(const std::string &controlsUrl) {
         nuvioBridgeLog("webview create environment");
         const bool controlsFocusable = controlsUrl.find("heroTrailer=1") == std::string::npos;
+        controlsUrlUtf8 = controlsUrl;
+        controlsFocusableCached = controlsFocusable;
         std::wstring userDataDir = tempUserDataDirectory();
         auto weakSelf = weak_from_this();
         HRESULT result = CreateCoreWebView2EnvironmentWithOptions(
@@ -5711,175 +7043,49 @@ private:
                     }
                     self->logBridge("webview environment created");
                     self->environment = createdEnvironment;
-                    auto controllerWeakSelf = weakSelf;
-                    HRESULT controllerResult = createdEnvironment->CreateCoreWebView2Controller(
+
+                    // If a DV stream hint was present at init (or a fast local DV stream already
+                    // signaled candidate status while WebView2 env was initializing), go straight
+                    // to Visual Hosting + WGC on the first and only controller.
+                    if (self->dvTunnelEnabled && !self->passiveSurface &&
+                        (DvTunnelRuntime::isCandidate() || self->dvPrePreparedForStream ||
+                         self->dvExpectsCompositionWebView)) {
+                        self->upgradeWebViewToDvComposition();
+                        if (self->dvCompositionUpgradeInFlight.load() || self->useCompositionWebView) {
+                            return S_OK;
+                        }
+                    }
+
+                    createdEnvironment->CreateCoreWebView2Controller(
                         self->containerHwnd,
                         Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
-                            [controllerWeakSelf, controlsUrl, controlsFocusable](HRESULT controllerResult, ICoreWebView2Controller *createdController) -> HRESULT {
-                                auto controllerSelf = controllerWeakSelf.lock();
+                            [weakSelf, controlsUrl, controlsFocusable](HRESULT controllerResult, ICoreWebView2Controller *createdController) -> HRESULT {
+                                auto controllerSelf = weakSelf.lock();
                                 if (!controllerSelf || controllerSelf->shuttingDown.load()) return S_OK;
                                 if (FAILED(controllerResult) || !createdController) {
-                                    if (controllerSelf) controllerSelf->logHresult("webview controller failed", controllerResult);
+                                    controllerSelf->logHresult("webview controller failed", controllerResult);
                                     return S_OK;
                                 }
-                                controllerSelf->logBridge("webview controller created");
-                                controllerSelf->controller = createdController;
-                                createdController->get_CoreWebView2(&controllerSelf->webView);
-
-                                ComPtr<ICoreWebView2Controller2> controller2;
-                                if (SUCCEEDED(createdController->QueryInterface(IID_PPV_ARGS(&controller2))) && controller2) {
-                                    COREWEBVIEW2_COLOR transparent = {0, 0, 0, 0};
-                                    controller2->put_DefaultBackgroundColor(transparent);
+                                // If a composition upgrade already started or finished while this
+                                // stock windowed controller was creating, discard it cleanly so we
+                                // don't navigate a dead controller or clobber the composition one.
+                                if (controllerSelf->dvCompositionUpgradeAttempted ||
+                                    controllerSelf->useCompositionWebView) {
+                                    createdController->Close();
+                                    return S_OK;
                                 }
-
-                                ComPtr<ICoreWebView2Settings> settings;
-                                if (controllerSelf->webView && SUCCEEDED(controllerSelf->webView->get_Settings(&settings)) && settings) {
-                                    settings->put_AreDefaultContextMenusEnabled(FALSE);
-                                    settings->put_IsStatusBarEnabled(FALSE);
-                                    // The persisted player setting owns page zoom; prevent Ctrl+wheel
-                                    // from stacking an untracked second zoom factor on top of it.
-                                    settings->put_IsZoomControlEnabled(FALSE);
-                                    // The controls overlay is a headless HTML surface driven entirely by
-                                    // updateControls()/JS; it must never intercept playback hotkeys. Disable
-                                    // the browser's built-in accelerator keys so keys like F7 (caret
-                                    // browsing), F5 (reload), Ctrl+F/P, etc. can't leak into the WebView2
-                                    // during playback. Needs the Settings3 interface (WebView2 SDK
-                                    // 1.0.864.35+); older runtimes degrade gracefully via the null check.
-                                    ComPtr<ICoreWebView2Settings3> settings3;
-                                    if (SUCCEEDED(settings->QueryInterface(IID_PPV_ARGS(&settings3))) && settings3) {
-                                        settings3->put_AreBrowserAcceleratorKeysEnabled(FALSE);
-                                    }
-                                }
-
-                                // Lock the HUD to its own page. Without this, dragging a file or link
-                                // onto the player navigated the HUD to it and the controls were gone
-                                // for the rest of the session, and whatever page loaded kept
-                                // chrome.webview.postMessage into handleWebMessage. The full player
-                                // takes file drops again (a subtitle or video, see "filesDropped"):
-                                // controls.js handles the drop and the navigation guard below still
-                                // cancels anything it lets through. Trailer surfaces take none.
-                                ComPtr<ICoreWebView2Controller4> controller4;
-                                if (SUCCEEDED(createdController->QueryInterface(IID_PPV_ARGS(&controller4))) && controller4) {
-                                    controller4->put_AllowExternalDrop(controllerSelf->passiveSurface ? FALSE : TRUE);
-                                }
-                                if (controllerSelf->webView) {
-                                    EventRegistrationToken navigationToken = {};
-                                    controllerSelf->webView->add_NavigationStarting(
-                                        Callback<ICoreWebView2NavigationStartingEventHandler>(
-                                            [controllerWeakSelf](ICoreWebView2 *, ICoreWebView2NavigationStartingEventArgs *args) -> HRESULT {
-                                                if (!args) return S_OK;
-                                                PWSTR uri = nullptr;
-                                                bool allowed = false;
-                                                if (SUCCEEDED(args->get_Uri(&uri)) && uri) {
-                                                    allowed = isHudControlsPage(uri);
-                                                    CoTaskMemFree(uri);
-                                                }
-                                                if (!allowed) {
-                                                    args->put_Cancel(TRUE);
-                                                    if (auto navSelf = controllerWeakSelf.lock()) {
-                                                        navSelf->logBridge("webview navigation away from controls cancelled");
-                                                    }
-                                                }
-                                                return S_OK;
-                                            }
-                                        ).Get(),
-                                        &navigationToken
-                                    );
-                                    EventRegistrationToken newWindowToken = {};
-                                    controllerSelf->webView->add_NewWindowRequested(
-                                        Callback<ICoreWebView2NewWindowRequestedEventHandler>(
-                                            [](ICoreWebView2 *, ICoreWebView2NewWindowRequestedEventArgs *args) -> HRESULT {
-                                                if (args) args->put_Handled(TRUE);
-                                                return S_OK;
-                                            }
-                                        ).Get(),
-                                        &newWindowToken
-                                    );
-                                    auto messageWeakSelf = controllerWeakSelf;
-                                    controllerSelf->webView->add_WebMessageReceived(
-                                        Callback<ICoreWebView2WebMessageReceivedEventHandler>(
-                                            [messageWeakSelf](ICoreWebView2 *, ICoreWebView2WebMessageReceivedEventArgs *args) -> HRESULT {
-                                                auto messageSelf = messageWeakSelf.lock();
-                                                if (!messageSelf || messageSelf->shuttingDown.load() || !args) return S_OK;
-                                                PWSTR source = nullptr;
-                                                bool trustedSource = false;
-                                                if (SUCCEEDED(args->get_Source(&source)) && source) {
-                                                    trustedSource = isHudControlsPage(source);
-                                                    CoTaskMemFree(source);
-                                                }
-                                                if (!trustedSource) return S_OK;
-                                                PWSTR messageJson = nullptr;
-                                                if (SUCCEEDED(args->get_WebMessageAsJson(&messageJson)) && messageJson) {
-                                                    // Files dropped on the page arrive as additional objects
-                                                    // that carry their paths; take them before the event.
-                                                    if (!messageSelf->passiveSurface &&
-                                                        extractJsonString(std::wstring(messageJson), L"type") == "filesDropped") {
-                                                        messageSelf->collectDroppedFiles(args);
-                                                    }
-                                                    messageSelf->handleWebMessage(std::wstring(messageJson));
-                                                    CoTaskMemFree(messageJson);
-                                                }
-                                                return S_OK;
-                                            }
-                                        ).Get(),
-                                        &controllerSelf->messageToken
-                                    );
-                                    auto healthWeakSelf = controllerWeakSelf;
-                                    EventRegistrationToken navigationCompletedToken = {};
-                                    controllerSelf->webView->add_NavigationCompleted(
-                                        Callback<ICoreWebView2NavigationCompletedEventHandler>(
-                                            [healthWeakSelf](ICoreWebView2 *, ICoreWebView2NavigationCompletedEventArgs *args) -> HRESULT {
-                                                auto healthSelf = healthWeakSelf.lock();
-                                                if (!healthSelf || healthSelf->shuttingDown.load() || !args) return S_OK;
-                                                BOOL success = FALSE;
-                                                args->get_IsSuccess(&success);
-                                                if (success) {
-                                                    healthSelf->logBridge("webview navigation completed");
-                                                } else {
-                                                    COREWEBVIEW2_WEB_ERROR_STATUS status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
-                                                    args->get_WebErrorStatus(&status);
-                                                    healthSelf->logBridge("webview navigation failed status=" + std::to_string((int)status));
-                                                }
-                                                return S_OK;
-                                            }
-                                        ).Get(),
-                                        &navigationCompletedToken
-                                    );
-                                    EventRegistrationToken processFailedToken = {};
-                                    controllerSelf->webView->add_ProcessFailed(
-                                        Callback<ICoreWebView2ProcessFailedEventHandler>(
-                                            [healthWeakSelf](ICoreWebView2 *, ICoreWebView2ProcessFailedEventArgs *args) -> HRESULT {
-                                                auto healthSelf = healthWeakSelf.lock();
-                                                if (!healthSelf || healthSelf->shuttingDown.load() || !args) return S_OK;
-                                                COREWEBVIEW2_PROCESS_FAILED_KIND kind = COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED;
-                                                args->get_ProcessFailedKind(&kind);
-                                                healthSelf->logBridge("webview process failed kind=" + std::to_string((int)kind));
-                                                // The page's renderer died or hung: load the page again. A dead browser
-                                                // process takes the whole WebView with it, which a reload cannot fix.
-                                                if (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED ||
-                                                    kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE) {
-                                                    healthSelf->reloadControlsPage("render process failed kind=" + std::to_string((int)kind));
-                                                }
-                                                return S_OK;
-                                            }
-                                        ).Get(),
-                                        &processFailedToken
-                                    );
-                                    controllerSelf->layoutNativeSubviews();
-                                    controllerSelf->controlsPageUrl = toWide(controlsUrl);
-                                    controllerSelf->logBridge("webview navigate controls");
-                                    controllerSelf->navigateControlsPage();
-                                    if (controlsFocusable) {
-                                        createdController->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
-                                    } else {
-                                        controllerSelf->logBridge("webview focus skipped for passive hero trailer controls");
-                                    }
+                                // If DV candidate fired while the standard controller was creating,
+                                // install it and immediately upgrade to Visual Hosting + WGC.
+                                controllerSelf->configureWebViewController(createdController, controlsUrl, controlsFocusable);
+                                if (controllerSelf->dvTunnelEnabled && !controllerSelf->passiveSurface &&
+                                    (DvTunnelRuntime::isCandidate() || controllerSelf->dvPrePreparedForStream) &&
+                                    !controllerSelf->dvCompositionUpgradeAttempted) {
+                                    controllerSelf->upgradeWebViewToDvComposition();
                                 }
                                 return S_OK;
                             }
                         ).Get()
                     );
-                    (void)controllerResult;
                     return S_OK;
                 }
             ).Get()
@@ -5888,6 +7094,100 @@ private:
             throw std::runtime_error(hresultMessage("CreateCoreWebView2EnvironmentWithOptions", result));
         }
         nuvioBridgeLog("webview environment request posted");
+    }
+
+    static bool sourceUrlSuggestsDolbyVision(const std::string &url) {
+        std::string decoded;
+        decoded.reserve(url.size());
+        for (size_t i = 0; i < url.size(); ++i) {
+            if (url[i] == '%' && i + 2 < url.size()) {
+                auto hex = [](char c) -> int {
+                    if (c >= '0' && c <= '9') return c - '0';
+                    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+                    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+                    return -1;
+                };
+                const int hi = hex(url[i + 1]);
+                const int lo = hex(url[i + 2]);
+                if (hi >= 0 && lo >= 0) {
+                    decoded.push_back(static_cast<char>((hi << 4) | lo));
+                    i += 2;
+                    continue;
+                }
+            }
+            decoded.push_back(url[i]);
+        }
+        const size_t q = decoded.find_first_of("?#");
+        if (q != std::string::npos) decoded.resize(q);
+        std::string lower;
+        lower.reserve(decoded.size());
+        for (unsigned char ch : decoded) {
+            lower.push_back((ch >= 'A' && ch <= 'Z') ? static_cast<char>(ch - 'A' + 'a') : static_cast<char>(ch));
+        }
+        // Inspect only the URL path (not CDN hostnames like `rr1---sn-dv-...googlevideo.com`)
+        // and never hint DV on YouTube hosts, which only stream HDR10/HLG.
+        size_t scanStart = 0;
+        const size_t schemeEnd = lower.find("://");
+        if (schemeEnd != std::string::npos) {
+            const size_t hostStart = schemeEnd + 3;
+            const size_t pathStart = lower.find('/', hostStart);
+            std::string host = (pathStart == std::string::npos)
+                ? lower.substr(hostStart)
+                : lower.substr(hostStart, pathStart - hostStart);
+            const size_t colon = host.find(':');
+            if (colon != std::string::npos) host.resize(colon);
+            auto hostIsOrSub = [&](const char *domain) -> bool {
+                const size_t dlen = std::strlen(domain);
+                if (host.size() < dlen) return false;
+                if (host.compare(host.size() - dlen, dlen, domain) != 0) return false;
+                return host.size() == dlen || host[host.size() - dlen - 1] == '.';
+            };
+            if (hostIsOrSub("googlevideo.com") || hostIsOrSub("youtube.com") ||
+                hostIsOrSub("youtu.be") || hostIsOrSub("youtube-nocookie.com")) {
+                return false;
+            }
+            if (pathStart == std::string::npos) return false;
+            scanStart = pathStart;
+        }
+        const std::string pathLower = (scanStart > 0) ? lower.substr(scanStart) : lower;
+        auto isBoundary = [&](size_t idx) -> bool {
+            if (idx >= pathLower.size()) return true;
+            const unsigned char c = static_cast<unsigned char>(pathLower[idx]);
+            return !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'));
+        };
+        auto hasToken = [&](const char *tok) -> bool {
+            const size_t len = std::strlen(tok);
+            size_t pos = 0;
+            while ((pos = pathLower.find(tok, pos)) != std::string::npos) {
+                const bool leftOk = (pos == 0) || isBoundary(pos - 1);
+                const bool rightOk = isBoundary(pos + len);
+                if (leftOk && rightOk) return true;
+                pos += len;
+            }
+            return false;
+        };
+        return hasToken("dv") || hasToken("dovi") || hasToken("dolbyvision") ||
+               hasToken("dolby.vision") || hasToken("dolby vision") ||
+               hasToken("dolby_vision") || hasToken("dolby-vision");
+    }
+
+    void preScanDvStartupHints(const std::string &sourceUrl) {
+        dvExpectsCompositionWebView = false;
+        if (passiveSurface) return;
+        bool wantTunnel = false;
+        bool tonemapBypass = false;
+        bool streamHint = false;
+        for (const std::string &opt : extraMpvOptions) {
+            if (opt == "@nuvio-dv-tunnel=1") wantTunnel = true;
+            else if (opt == "@nuvio-dv-tonemap-bypass=1") tonemapBypass = true;
+            else if (opt == "@nuvio-dv-hint=1") streamHint = true;
+        }
+        if (!wantTunnel || tonemapBypass) return;
+        dvTunnelEnabled = true;
+        if (!(streamHint || sourceUrlSuggestsDolbyVision(sourceUrl))) return;
+        if (containerHwnd && DvTunnelRuntime::isDisplaySupported(containerHwnd)) {
+            dvExpectsCompositionWebView = true;
+        }
     }
 
     void startMpv(
@@ -6248,6 +7548,63 @@ private:
                 if (option.rfind("@nuvio-config-mode=", 0) == 0) continue;
                 if (option.rfind("@nuvio-low-vram=", 0) == 0) continue;
                 if (option.rfind("@nuvio-anime-", 0) == 0) continue;
+                if (option == "@nuvio-dv-tunnel=1") {
+                    if (!passiveSurface) {
+                        dvTunnelEnabled = true;
+                        bool dvPrefer60Hz = false;
+                        bool dvTonemapBypass = false;
+                        bool dvStreamHint = false;
+                        double dvInitialSpeed = 1.0;
+                        for (const std::string &opt2 : extraMpvOptions) {
+                            if (opt2 == "@nuvio-dv-prefer-60hz=1") {
+                                dvPrefer60Hz = true;
+                            } else if (opt2 == "@nuvio-dv-tonemap-bypass=1") {
+                                dvTonemapBypass = true;
+                            } else if (opt2 == "@nuvio-dv-hint=1") {
+                                dvStreamHint = true;
+                            } else if (opt2.rfind("speed=", 0) == 0 || opt2.rfind("@nuvio-user:speed=", 0) == 0) {
+                                const size_t eq = opt2.find('=');
+                                if (eq != std::string::npos) {
+                                    char *endPtr = nullptr;
+                                    const double parsed = std::strtod(opt2.c_str() + eq + 1, &endPtr);
+                                    if (endPtr && endPtr != opt2.c_str() + eq + 1 && std::isfinite(parsed)) {
+                                        dvInitialSpeed = (std::max)(0.25, (std::min)(4.0, parsed));
+                                    }
+                                }
+                            }
+                        }
+                        DvTunnelRuntime::instance().ensureLoaded();
+                        setActiveDvCandidateOwner(true);
+                        DvTunnelRuntime::setCandidateCallback(&WindowsMpvWebPlayer::onDvCandidateFromTunnel);
+                        DvTunnelRuntime::setEnabled(!dvTonemapBypass);
+                        DvTunnelRuntime::setHudVisible(hudSurfaceVisible.load());
+                        DvTunnelRuntime::setCursorVisible(!cursorHidden);
+                        DvTunnelRuntime::setPlaybackSpeed(dvInitialSpeed);
+                        DvTunnelRuntime::setPrefer60Hz(dvPrefer60Hz);
+                        setMpvOptionStringLocked("d3d11-dv-tunnel", "yes");
+                        // Only pin d3d11-adapter=NVIDIA when the active display actually supports
+                        // NVIDIA TV-led DV so non-NVIDIA / hybrid iGPU monitors never fail VO init.
+                        if (containerHwnd && DvTunnelRuntime::isDisplaySupported(containerHwnd)) {
+                            setMpvOptionStringLocked("d3d11-adapter", "NVIDIA");
+                            if (!dvTonemapBypass && (dvStreamHint || sourceUrlSuggestsDolbyVision(sourceUrl))) {
+                                HWND prepHwnd = (hostHwnd && IsWindow(hostHwnd)) ? hostHwnd : containerHwnd;
+                                if (DvTunnelRuntime::prepareBeforeVo(prepHwnd)) {
+                                    dvPrePreparedForStream = true;
+                                    dvStartupSwitchArmed = true;
+                                    dvStartupSwitchArmedAt = std::chrono::steady_clock::now();
+                                    nuvioBridgeLog(
+                                        std::string("dv tunnel: pre-prepared display before VO init from ") +
+                                        (dvStreamHint ? "stream metadata hint" : "DV source URL hint")
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    continue;
+                }
+                if (option.rfind("@nuvio-dv-prefer-60hz=", 0) == 0) continue;
+                if (option.rfind("@nuvio-dv-tonemap-bypass=", 0) == 0) continue;
+                if (option.rfind("@nuvio-dv-hint=", 0) == 0) continue;
                 if (option.rfind("@nuvio-start-seconds=", 0) == 0) {
                     initialStartOption = option.substr(21);
                     continue;
@@ -6466,10 +7823,11 @@ private:
             // pass skipped; the top-child check keeps the z-order repair.
             UINT currentDpi = GetDpiForWindow(containerHwnd);
             BOOL webVisible = FALSE;
+            bool desiredWebVisible = !webViewHiddenForDv;
             bool unchanged = width == lastLayoutWidth && height == lastLayoutHeight &&
                 currentDpi == lastLayoutDpi && controlsUiScaleFactor == lastLayoutUiScale &&
                 IsWindowVisible(containerHwnd) && GetWindow(hostHwnd, GW_CHILD) == containerHwnd &&
-                SUCCEEDED(controller->get_IsVisible(&webVisible)) && webVisible;
+                SUCCEEDED(controller->get_IsVisible(&webVisible)) && ((webVisible != FALSE) == desiredWebVisible);
             if (unchanged) return;
         }
         if (containerHwnd) {
@@ -6490,11 +7848,443 @@ private:
             }
             RECT webBounds = {0, 0, width, height};
             controller->put_Bounds(webBounds);
-            controller->put_IsVisible(TRUE);
+            controller->put_IsVisible((!dvWgcActive.load() && webViewHiddenForDv) ? FALSE : TRUE);
+            if (useCompositionWebView && dvHudVisual) {
+                ABI::Windows::Foundation::Numerics::Vector2 visualSize = {
+                    static_cast<float>(width),
+                    static_cast<float>(height)
+                };
+                dvHudVisual->put_Size(visualSize);
+                ensureMpvChildMousePassthrough();
+                if (dvWgcActive.load() && wgcFramePool && wgcWinrtDevice) {
+                    unsigned sharedW = 0, sharedH = 0;
+                    {
+                        std::lock_guard<std::mutex> lock(wgcSharedMutex);
+                        sharedW = wgcSharedW;
+                        sharedH = wgcSharedH;
+                    }
+                    if (static_cast<LONG>(sharedW) != width || static_cast<LONG>(sharedH) != height) {
+                        ABI::Windows::Graphics::SizeInt32 sz = {
+                            std::max<INT32>(2, static_cast<INT32>(width)),
+                            std::max<INT32>(2, static_cast<INT32>(height))
+                        };
+                        wgcFramePool->Recreate(
+                            wgcWinrtDevice.Get(),
+                            WDirectX::DirectXPixelFormat_B8G8R8A8UIntNormalized,
+                            2,
+                            sz
+                        );
+                    }
+                }
+            }
             lastLayoutWidth = width;
             lastLayoutHeight = height;
             lastLayoutDpi = dpi;
             lastLayoutUiScale = controlsUiScaleFactor;
+        }
+    }
+
+    bool handleCompositionMouseMessage(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, LRESULT &outResult) {
+        if (!useCompositionWebView || !compositionController) return false;
+        if (message == WM_SETCURSOR) {
+            if (dvWgcActive.load() && DvTunnelRuntime::isActive()) {
+                SetCursor(nullptr);
+                outResult = TRUE;
+                return true;
+            }
+            return false;
+        }
+
+        COREWEBVIEW2_MOUSE_EVENT_KIND kind = COREWEBVIEW2_MOUSE_EVENT_KIND_MOVE;
+        UINT32 mouseData = 0;
+        POINT pt = {
+            static_cast<LONG>(static_cast<short>(LOWORD(lParam))),
+            static_cast<LONG>(static_cast<short>(HIWORD(lParam)))
+        };
+        switch (message) {
+            case WM_MOUSEMOVE:
+                kind = COREWEBVIEW2_MOUSE_EVENT_KIND_MOVE;
+                if (dvWgcActive.load() && DvTunnelRuntime::isActive()) {
+                    DvTunnelRuntime::setCursorVisible(!cursorHidden);
+                    if (isPaused()) {
+                        if (tryClaimPausedHudRedraw(16)) {
+                            HWND mpvChild = findMpvChildHwnd();
+                            if (mpvChild && IsWindow(mpvChild)) {
+                                InvalidateRect(mpvChild, nullptr, FALSE);
+                            }
+                        }
+                    }
+                }
+                if (!dvTrackingMouseLeave) {
+                    TRACKMOUSEEVENT tme = {};
+                    tme.cbSize = sizeof(tme);
+                    tme.dwFlags = TME_LEAVE;
+                    tme.hwndTrack = hwnd;
+                    if (TrackMouseEvent(&tme)) dvTrackingMouseLeave = true;
+                }
+                break;
+            case WM_MOUSELEAVE:
+                dvTrackingMouseLeave = false;
+                if (dvTunnelEnabled) DvTunnelRuntime::setCursorVisible(false);
+                kind = COREWEBVIEW2_MOUSE_EVENT_KIND_LEAVE;
+                pt = {0, 0};
+                break;
+            case WM_LBUTTONDOWN:
+                kind = COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_DOWN;
+                SetCapture(hwnd);
+                if (!passiveSurface && controller) {
+                    controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+                }
+                break;
+            case WM_LBUTTONUP:
+                kind = COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_UP;
+                if (GetCapture() == hwnd) ReleaseCapture();
+                break;
+            case WM_LBUTTONDBLCLK:
+                kind = COREWEBVIEW2_MOUSE_EVENT_KIND_LEFT_BUTTON_DOUBLE_CLICK;
+                break;
+            case WM_RBUTTONDOWN:
+                kind = COREWEBVIEW2_MOUSE_EVENT_KIND_RIGHT_BUTTON_DOWN;
+                SetCapture(hwnd);
+                break;
+            case WM_RBUTTONUP:
+                kind = COREWEBVIEW2_MOUSE_EVENT_KIND_RIGHT_BUTTON_UP;
+                if (GetCapture() == hwnd) ReleaseCapture();
+                break;
+            case WM_RBUTTONDBLCLK:
+                kind = COREWEBVIEW2_MOUSE_EVENT_KIND_RIGHT_BUTTON_DOUBLE_CLICK;
+                break;
+            case WM_MBUTTONDOWN:
+                kind = COREWEBVIEW2_MOUSE_EVENT_KIND_MIDDLE_BUTTON_DOWN;
+                break;
+            case WM_MBUTTONUP:
+                kind = COREWEBVIEW2_MOUSE_EVENT_KIND_MIDDLE_BUTTON_UP;
+                break;
+            case WM_MBUTTONDBLCLK:
+                kind = COREWEBVIEW2_MOUSE_EVENT_KIND_MIDDLE_BUTTON_DOUBLE_CLICK;
+                break;
+            case WM_XBUTTONDOWN:
+                kind = COREWEBVIEW2_MOUSE_EVENT_KIND_X_BUTTON_DOWN;
+                mouseData = HIWORD(wParam);
+                break;
+            case WM_XBUTTONUP:
+                kind = COREWEBVIEW2_MOUSE_EVENT_KIND_X_BUTTON_UP;
+                mouseData = HIWORD(wParam);
+                break;
+            case WM_MOUSEWHEEL:
+                kind = COREWEBVIEW2_MOUSE_EVENT_KIND_WHEEL;
+                mouseData = static_cast<UINT32>(static_cast<int>(GET_WHEEL_DELTA_WPARAM(wParam)));
+                ScreenToClient(hwnd, &pt);
+                break;
+            case WM_MOUSEHWHEEL:
+                kind = COREWEBVIEW2_MOUSE_EVENT_KIND_HORIZONTAL_WHEEL;
+                mouseData = static_cast<UINT32>(static_cast<int>(GET_WHEEL_DELTA_WPARAM(wParam)));
+                ScreenToClient(hwnd, &pt);
+                break;
+            default:
+                return false;
+        }
+
+        UINT32 keys = COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_NONE;
+        if (message != WM_MOUSELEAVE) {
+            const WORD fwKeys = LOWORD(wParam);
+            if (fwKeys & MK_LBUTTON) keys |= COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_LEFT_BUTTON;
+            if (fwKeys & MK_RBUTTON) keys |= COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_RIGHT_BUTTON;
+            if (fwKeys & MK_SHIFT) keys |= COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_SHIFT;
+            if (fwKeys & MK_CONTROL) keys |= COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_CONTROL;
+            if (fwKeys & MK_MBUTTON) keys |= COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_MIDDLE_BUTTON;
+            if (fwKeys & MK_XBUTTON1) keys |= COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_X_BUTTON1;
+            if (fwKeys & MK_XBUTTON2) keys |= COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_X_BUTTON2;
+        }
+        compositionController->SendMouseInput(
+            kind,
+            static_cast<COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS>(keys),
+            mouseData,
+            pt
+        );
+        outResult = 0;
+        return true;
+    }
+
+    void setDvModeSwitchState(bool active) {
+        if (dvModeSwitchActive == active) return;
+        dvModeSwitchActive = active;
+        if (active) {
+            if (!profileRenderPending.load()) {
+                std::lock_guard<std::mutex> lock(mpvMutex);
+                if (mpv && !flagPropertyLocked("pause", true)) {
+                    int paused = 1;
+                    mpvApi().setProperty(mpv, "pause", MPV_FORMAT_FLAG, &paused);
+                    dvModeSwitchPausedMpv = true;
+                    nuvioBridgeLog("dv tunnel: paused playback during TV mode switch");
+                }
+            }
+        } else if (dvModeSwitchPausedMpv) {
+            dvModeSwitchPausedMpv = false;
+            std::lock_guard<std::mutex> lock(mpvMutex);
+            if (mpv && !shuttingDown.load()) {
+                int paused = 0;
+                mpvApi().setProperty(mpv, "pause", MPV_FORMAT_FLAG, &paused);
+                nuvioBridgeLog("dv tunnel: resumed playback after TV mode switch");
+            }
+        }
+        const std::string script = active
+            ? "window.nuvioSetDvModeSwitching(true);"
+            : "window.nuvioSetDvModeSwitching(false);";
+        rememberReplayableControlsScript(script);
+        if (!webView || !controlsWebReady.load()) {
+            if (pendingControlsScripts.size() < 32) {
+                pendingControlsScripts.push_back(script);
+            }
+        } else {
+            std::wstring wideScript = toWide(script);
+            webView->ExecuteScript(wideScript.c_str(), nullptr);
+        }
+    }
+
+    // Coordinates WebView2 presentation with TV-led Dolby Vision DirectFlip scanout.
+    // Preferred path (Visual Hosting + WGC): detach the on-screen DesktopWindowTarget ONCE and
+    // capture the HTML HUD into a shared BGRA8 texture blended inside dovi_gui_ps.hlsl so TV-led
+    // DV stays locked continuously with zero HDMI re-handshakes when using the player UI.
+    // Fallback path: hide/show the WebView2 controller when HUD chrome toggles.
+    void updateDvWebViewVisibility() {
+        if (!dvTunnelEnabled || passiveSurface) return;
+        ensureMpvChildMousePassthrough();
+
+        if (DvTunnelRuntime::consumeVoReinitRequest()) {
+            nuvioBridgeLog("dv tunnel: reinitializing mpv VO once so Fixed Refresh DRS profile takes effect");
+            dvStartupSwitchArmed = true;
+            dvStartupSwitchArmedAt = std::chrono::steady_clock::now();
+            setDvModeSwitchState(true);
+            dvVoReinitInFlight.store(true);
+            auto self = shared_from_this();
+            std::thread([self]() {
+                struct ReinitGuard {
+                    std::atomic<bool> &flag;
+                    ~ReinitGuard() { flag.store(false); }
+                } guard{self->dvVoReinitInFlight};
+                std::lock_guard<std::mutex> lock(self->mpvMutex);
+                if (self->shuttingDown.load() || !self->mpv) return;
+                std::string prevVid = "auto";
+                char *rawVid = nullptr;
+                if (mpvApi().getProperty(self->mpv, "vid", MPV_FORMAT_STRING, &rawVid) >= 0 && rawVid) {
+                    if (rawVid[0] != '\0' && std::strcmp(rawVid, "no") != 0) prevVid = rawVid;
+                    mpvApi().freeValue(rawVid);
+                }
+                mpvApi().setPropertyString(self->mpv, "vid", "no");
+                mpvApi().setPropertyString(self->mpv, "vid", prevVid.c_str());
+            }).detach();
+            // Overlap WebView2 Visual Hosting + WGC capture startup with mpv VO reinit so
+            // the first frame from the new VO doesn't block waiting for HUD capture init.
+            if (!useCompositionWebView && !dvCompositionUpgradeAttempted && environment) {
+                upgradeWebViewToDvComposition();
+            }
+            return;
+        }
+        if (dvVoReinitInFlight.load()) {
+            dvStartupSwitchArmedAt = std::chrono::steady_clock::now();
+            setDvModeSwitchState(true);
+            if (useCompositionWebView && compositionController && dvHudVisual) {
+                if (!dvWgcActive.load() && !dvWgcAttempted) {
+                    startDvHudWgcCapture();
+                }
+                if (dvWgcActive.load()) {
+                    {
+                        std::lock_guard<std::mutex> lock(wgcSharedMutex);
+                        if (wgcSharedHandle) {
+                            DvTunnelRuntime::setHudSharedTexture(wgcSharedHandle, true, wgcSharedW, wgcSharedH, hudSurfaceVisible.load());
+                        }
+                    }
+                    DvTunnelRuntime::setHudVisible(false);
+                }
+            }
+            return;
+        }
+
+        const bool isCandEarly = DvTunnelRuntime::isCandidate();
+        const bool isActiveEarly = DvTunnelRuntime::isActive();
+        const bool isEnteringEarly = DvTunnelRuntime::isEntering();
+        if (isActiveEarly) {
+            dvStartupSwitchArmed = false;
+            dvPrePreparedForStream = false;
+        } else if (dvStartupSwitchArmed && !isCandEarly && !isEnteringEarly &&
+                   !DvTunnelRuntime::isVoReinitPending() && !dvCompositionUpgradeInFlight.load()) {
+            const auto nowSteady = std::chrono::steady_clock::now();
+            const int64_t nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                nowSteady.time_since_epoch()).count();
+            const int64_t loadedAtMs = dvFileLoadedAtMs.load(std::memory_order_acquire);
+            const bool timedOutAfterLoad = loadedAtMs > 0 && (nowMs - loadedAtMs) > 2500;
+            const bool timedOutOverall = (nowSteady - dvStartupSwitchArmedAt) >
+                (dvPrePreparedForStream ? std::chrono::seconds(10) : std::chrono::seconds(4));
+            if (timedOutAfterLoad || timedOutOverall) {
+                const bool hadPrePrepare = dvPrePreparedForStream;
+                dvStartupSwitchArmed = false;
+                dvPrePreparedForStream = false;
+                if (hadPrePrepare) {
+                    nuvioBridgeLog(timedOutAfterLoad
+                        ? "dv tunnel: non-DV/non-D3D11 stream loaded after pre-VO prepare; restoring display state"
+                        : "dv tunnel: startup pre-VO prepare timed out without DV frame; restoring display state");
+                    DvTunnelRuntime::restorePendingPreEnter();
+                }
+            }
+        }
+        const bool isDvSwitching =
+            isEnteringEarly ||
+            DvTunnelRuntime::isVoReinitPending() ||
+            (isCandEarly && !isActiveEarly && dvCompositionUpgradeInFlight.load()) ||
+            (dvStartupSwitchArmed && !isActiveEarly);
+        setDvModeSwitchState(isDvSwitching);
+
+        // If TV-led DV just finished a multi-second HDMI mode switch while playback was
+        // unpaused, mpv's audio clock can have run seconds ahead of video while the VO thread
+        // was blocked inside Enter(). Detect significant A/V drift and cleanly reset mpv's
+        // clock via a brief pause/unpause cycle (no demuxer re-seek) so playback doesn't
+        // fall into mpv's 10 FPS frame-drop loop.
+        const uint32_t enterGen = DvTunnelRuntime::enterGeneration();
+        if (enterGen != lastDvEnterGeneration) {
+            lastDvEnterGeneration = enterGen;
+            double avsync = 0.0;
+            bool playing = false;
+            {
+                std::lock_guard<std::mutex> lock(mpvMutex);
+                if (mpv && !flagPropertyLocked("pause", true)) {
+                    playing = true;
+                    tryGetDoubleLocked("avsync", avsync);
+                    if (std::abs(avsync) > 0.25) {
+                        int p = 1;
+                        mpvApi().setProperty(mpv, "pause", MPV_FORMAT_FLAG, &p);
+                        p = 0;
+                        mpvApi().setProperty(mpv, "pause", MPV_FORMAT_FLAG, &p);
+                        nuvioBridgeLog("dv tunnel: resynced A/V after mode switch avsync=" + std::to_string(avsync));
+                    }
+                }
+            }
+            if (playing && controller) {
+                HWND topLevel = hostHwnd && IsWindow(hostHwnd) ? GetAncestor(hostHwnd, GA_ROOT) : nullptr;
+                if (!topLevel || GetForegroundWindow() == topLevel) {
+                    controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+                }
+            }
+        }
+
+        const bool isCand = DvTunnelRuntime::isCandidate();
+        const bool isDvBusy = isCand || DvTunnelRuntime::isActive() || DvTunnelRuntime::isEntering() || dvStartupSwitchArmed;
+
+        // For non-DV streams (SDR / HDR10), keep the stock windowed WebView2 untouched.
+        // Wait until DV is neither candidate nor active before tearing down WGC so an in-place
+        // replaceSource between two DV episodes keeps WGC intact while the next episode buffers.
+        if (!isDvBusy) {
+            if (dvWgcActive.load()) {
+                stopDvHudWgcCapture(true, true);
+                DvTunnelRuntime::setHudVisible(true);
+                if (controller) controller->put_IsVisible(TRUE);
+                nuvioBridgeLog("dv tunnel: restored WebView2 HUD after DV fallback/non-DV");
+            } else if (dvDesktopTargetDetached && useCompositionWebView && dvDesktopTarget && dvHudVisual) {
+                ComPtr<WComp::ICompositionTarget> compTarget;
+                if (SUCCEEDED(dvDesktopTarget.As(&compTarget)) && compTarget) {
+                    compTarget->put_Root(dvHudVisual.Get());
+                    dvDesktopTargetDetached = false;
+                    DvTunnelRuntime::setHudVisible(true);
+                    if (controller) controller->put_IsVisible(TRUE);
+                    nuvioBridgeLog("dv tunnel: reattached detached WebView2 HUD root");
+                }
+            }
+            if (webViewHiddenForDv) {
+                DvTunnelRuntime::setHudVisible(true);
+                webViewHiddenForDv = false;
+                if (messageHwnd) KillTimer(messageHwnd, NUVIO_DV_WAKE_TIMER_ID);
+                if (controller) controller->put_IsVisible(TRUE);
+                nuvioBridgeLog("dv tunnel: restored WebView2 overlay for non-DV stream");
+            }
+            return;
+        }
+
+        // Lazily upgrade from stock windowed WebView2 to DirectComposition Visual Hosting + WGC
+        // on the first Dolby Vision frame so SDR/HDR10 playback never attaches a DesktopWindowTarget.
+        if (!useCompositionWebView && !dvCompositionUpgradeAttempted && environment) {
+            upgradeWebViewToDvComposition();
+            return;
+        }
+        if (dvCompositionUpgradeInFlight.load()) {
+            DvTunnelRuntime::setHudVisible(true);
+            return;
+        }
+
+        // When paused in DV mode and returning to the foreground after Alt+Tab, nudge a
+        // lightweight repaint so the 500ms DV re-entry debounce completes even with no
+        // new decoded video frames arriving.
+        if (isCand && !DvTunnelRuntime::isActive() && !DvTunnelRuntime::isEntering() && isPaused()) {
+            HWND topLevel = hostHwnd && IsWindow(hostHwnd) ? GetAncestor(hostHwnd, GA_ROOT) : nullptr;
+            if (topLevel && GetForegroundWindow() == topLevel) {
+                if (tryClaimPausedHudRedraw(300)) {
+                    HWND mpvChild = findMpvChildHwnd();
+                    if (mpvChild && IsWindow(mpvChild)) {
+                        InvalidateRect(mpvChild, nullptr, FALSE);
+                    }
+                }
+            }
+        }
+
+        if (useCompositionWebView && compositionController && dvHudVisual) {
+            if ((isCand || dvStartupSwitchArmed) && !dvWgcActive.load() && !dvWgcAttempted) {
+                startDvHudWgcCapture();
+            }
+            if (dvWgcActive.load()) {
+                {
+                    std::lock_guard<std::mutex> lock(wgcSharedMutex);
+                    if (wgcSharedHandle) {
+                        DvTunnelRuntime::setHudSharedTexture(wgcSharedHandle, true, wgcSharedW, wgcSharedH, hudSurfaceVisible.load());
+                    }
+                }
+                DvTunnelRuntime::setHudVisible(false);
+                return;
+            }
+        }
+
+        const bool wantHide = !hudSurfaceVisible.load() && isCand;
+        if (wantHide && !webViewHiddenForDv) {
+            webViewHiddenForDv = true;
+            if (controller) controller->put_IsVisible(FALSE);
+            HWND topLevel = hostHwnd && IsWindow(hostHwnd) ? GetAncestor(hostHwnd, GA_ROOT) : hostTopLevelHwnd;
+            if (topLevel && GetForegroundWindow() == topLevel) {
+                reclaimHostKeyboardFocus();
+            }
+            GetCursorPos(&dvWakeLastCursor);
+            if (messageHwnd) SetTimer(messageHwnd, NUVIO_DV_WAKE_TIMER_ID, 60, nullptr);
+            DvTunnelRuntime::setHudVisible(false);
+            nuvioBridgeLog("dv tunnel: hid WebView2 overlay for DirectFlip scanout");
+        } else if (!wantHide && webViewHiddenForDv) {
+            DvTunnelRuntime::setHudVisible(true);
+            webViewHiddenForDv = false;
+            if (messageHwnd) KillTimer(messageHwnd, NUVIO_DV_WAKE_TIMER_ID);
+            if (controller) controller->put_IsVisible(TRUE);
+            nuvioBridgeLog("dv tunnel: restored WebView2 overlay for HUD");
+        } else if (!wantHide) {
+            DvTunnelRuntime::setHudVisible(true);
+        }
+    }
+
+    void onDvWakePoll() {
+        if (!webViewHiddenForDv || shuttingDown.load()) return;
+        HWND topLevel = hostHwnd && IsWindow(hostHwnd) ? GetAncestor(hostHwnd, GA_ROOT) : hostTopLevelHwnd;
+        if (!topLevel || GetForegroundWindow() != topLevel) return;
+
+        POINT pt{};
+        bool wake = false;
+        if (GetCursorPos(&pt)) {
+            if (std::abs(pt.x - dvWakeLastCursor.x) > 10 || std::abs(pt.y - dvWakeLastCursor.y) > 10) {
+                wake = true;
+            }
+        }
+        if ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) || (GetAsyncKeyState(VK_RBUTTON) & 0x8000)) {
+            wake = true;
+        }
+        if (wake) {
+            hudSurfaceVisible.store(true);
+            updateDvWebViewVisibility();
+            if (webView && controlsWebReady.load()) {
+                webView->ExecuteScript(L"window.nuvioRevealHudForDv && window.nuvioRevealHudForDv();", nullptr);
+            }
         }
     }
 
@@ -6656,6 +8446,16 @@ private:
             }
             pendingControlsScripts.clear();
             syncControls();
+            return;
+        }
+        if (type == "hudSurfaceVisible") {
+            const bool nextVisible = value >= 0.5;
+            if (hudSurfaceVisible.exchange(nextVisible) != nextVisible) {
+                if (dvTunnelEnabled) {
+                    nuvioBridgeLog(std::string("dv tunnel: hudSurfaceVisible=") + (nextVisible ? "1" : "0"));
+                }
+            }
+            updateDvWebViewVisibility();
             return;
         }
         if (type == "setControlsUiScalePercent") {
@@ -7115,6 +8915,15 @@ private:
 
         // Everything a fresh instance starts a file with (see startMpv and the member defaults).
         const bool restoreHrSeek = restoreHrSeekNoAfterInitialStart;
+        if (dvTunnelEnabled) {
+            DvTunnelRuntime::notifySourceReplaced();
+            double currentSpeed = 1.0;
+            {
+                std::lock_guard<std::mutex> speedLock(mpvMutex);
+                if (mpv) tryGetDoubleLocked("speed", currentSpeed);
+            }
+            DvTunnelRuntime::setPlaybackSpeed(currentSpeed);
+        }
         deferredAnimeSvpFilter = request.animeSvpFilter;
         resetPerFileStartupState(request.playWhenReady);
         playbackRestartPendingForFile = false;
@@ -7530,6 +9339,10 @@ private:
             if (event->event_id == MPV_EVENT_AUDIO_RECONFIG) nuvioBridgeLog("audio reconfigured");
             if (event->event_id == MPV_EVENT_FILE_LOADED) {
                 startupMetricsDue = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+                dvFileLoadedAtMs.store(
+                    std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now().time_since_epoch()).count(),
+                    std::memory_order_release);
                 nuvioBridgeLog("file loaded");
                 onAutoCropFileLoaded();
                 fileLoadedForCurrentSource = true;
@@ -7676,7 +9489,10 @@ private:
                 if (propName == "speed" && hasValue) {
                     std::lock_guard<std::mutex> lock(mpvMutex);
                     double currentSpeed = 1.0;
-                    if (mpv && tryGetDoubleLocked("speed", currentSpeed)) applySpeedSensitiveVideoFiltersLocked(currentSpeed);
+                    if (mpv && tryGetDoubleLocked("speed", currentSpeed)) {
+                        if (dvTunnelEnabled) DvTunnelRuntime::setPlaybackSpeed(currentSpeed);
+                        applySpeedSensitiveVideoFiltersLocked(currentSpeed);
+                    }
                 }
 
                 // mpv first emits unavailable/empty observations for both properties. Those mean
@@ -8678,6 +10494,7 @@ LRESULT CALLBACK messageWindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARA
             return 0;
         case WM_TIMER:
             if (player && wParam == NUVIO_TIMER_ID) player->onTimer();
+            else if (player && wParam == NUVIO_DV_WAKE_TIMER_ID) player->onDvWakePoll();
             return 0;
         case WM_NCDESTROY:
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
@@ -8687,6 +10504,18 @@ LRESULT CALLBACK messageWindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARA
     }
 }
 
+static UINT deferredSetIconMessage() {
+    static const UINT message = RegisterWindowMessageW(L"NuvioDeferredSetIcon");
+    return message;
+}
+
+static std::mutex gDeferredIconMutex;
+static HWND gDeferredIconHwnd = nullptr;
+static bool gDeferredIconBigPending = false;
+static LPARAM gDeferredIconBigValue = 0;
+static bool gDeferredIconSmallPending = false;
+static LPARAM gDeferredIconSmallValue = 0;
+
 LRESULT CALLBACK mediaKeyRootSubclassProc(
     HWND hwnd,
     UINT message,
@@ -8695,6 +10524,57 @@ LRESULT CALLBACK mediaKeyRootSubclassProc(
     UINT_PTR idSubclass,
     DWORD_PTR refData
 ) {
+    // AWT's WWindowPeer.updateGC() synchronously sends WM_SETICON on every WM_DISPLAYCHANGE.
+    // While TV-led DV is toggling HDR / display timings, DefWindowProc(WM_SETICON) can block
+    // the EDT for ~1.5s on the DWM non-client frame lock. Defer it asynchronously to the
+    // toolkit thread and coalesce to the latest HICON so AwtWindow never holds a dangling handle.
+    if (message == WM_SETICON && (wParam == ICON_BIG || wParam == ICON_SMALL)) {
+        const bool dvTransitioning =
+            DvTunnelRuntime::isActive() || DvTunnelRuntime::isEntering() ||
+            DvTunnelRuntime::isVoReinitPending() || DvTunnelRuntime::isHandoffPending();
+        if (dvTransitioning) {
+            {
+                std::lock_guard<std::mutex> lock(gDeferredIconMutex);
+                gDeferredIconHwnd = hwnd;
+                if (wParam == ICON_BIG) {
+                    gDeferredIconBigPending = true;
+                    gDeferredIconBigValue = lParam;
+                } else {
+                    gDeferredIconSmallPending = true;
+                    gDeferredIconSmallValue = lParam;
+                }
+            }
+            PostMessageW(hwnd, deferredSetIconMessage(), wParam, 0);
+            return 0;
+        }
+        std::lock_guard<std::mutex> lock(gDeferredIconMutex);
+        if (gDeferredIconHwnd == hwnd) {
+            if (wParam == ICON_BIG) gDeferredIconBigPending = false;
+            else gDeferredIconSmallPending = false;
+        }
+    }
+    if (message != 0 && message == deferredSetIconMessage()) {
+        bool pending = false;
+        LPARAM iconValue = 0;
+        {
+            std::lock_guard<std::mutex> lock(gDeferredIconMutex);
+            if (gDeferredIconHwnd == hwnd) {
+                if (wParam == ICON_BIG && gDeferredIconBigPending) {
+                    pending = true;
+                    iconValue = gDeferredIconBigValue;
+                    gDeferredIconBigPending = false;
+                } else if (wParam == ICON_SMALL && gDeferredIconSmallPending) {
+                    pending = true;
+                    iconValue = gDeferredIconSmallValue;
+                    gDeferredIconSmallPending = false;
+                }
+            }
+        }
+        if (pending && IsWindow(hwnd)) {
+            return DefSubclassProc(hwnd, WM_SETICON, wParam, iconValue);
+        }
+        return 0;
+    }
     if (message == WM_APPCOMMAND) {
         // refData is only dereferenced while this player still owns the subclass; teardown
         // removes the hook, and a superseded player leaves the newer owner's hook in place.
@@ -8709,6 +10589,14 @@ LRESULT CALLBACK mediaKeyRootSubclassProc(
         }
     }
     if (message == WM_NCDESTROY) {
+        {
+            std::lock_guard<std::mutex> lock(gDeferredIconMutex);
+            if (gDeferredIconHwnd == hwnd) {
+                gDeferredIconHwnd = nullptr;
+                gDeferredIconBigPending = false;
+                gDeferredIconSmallPending = false;
+            }
+        }
         RemoveWindowSubclass(hwnd, mediaKeyRootSubclassProc, idSubclass);
     }
     return DefSubclassProc(hwnd, message, wParam, lParam);
@@ -8721,6 +10609,12 @@ LRESULT CALLBACK containerWindowProc(HWND hwnd, UINT message, WPARAM wParam, LPA
         return TRUE;
     }
     auto *player = reinterpret_cast<WindowsMpvWebPlayer *>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (player) {
+        LRESULT compResult = 0;
+        if (player->dispatchCompositionMouseMessage(hwnd, message, wParam, lParam, compResult)) {
+            return compResult;
+        }
+    }
     switch (message) {
         case WM_MOUSEACTIVATE:
             // A passive trailer surface must never steal keyboard focus. Refuse activation so a
@@ -8730,6 +10624,12 @@ LRESULT CALLBACK containerWindowProc(HWND hwnd, UINT message, WPARAM wParam, LPA
             // (see startWebView) covers focus it grabs internally on click.
             if (player && player->isPassiveSurface()) {
                 return MA_NOACTIVATE;
+            }
+            return DefWindowProcW(hwnd, message, wParam, lParam);
+        case WM_SETFOCUS:
+            if (player && !player->isPassiveSurface()) {
+                player->forwardFocusToCompositionWebView();
+                return 0;
             }
             return DefWindowProcW(hwnd, message, wParam, lParam);
         case WM_SIZE:
@@ -8993,6 +10893,27 @@ Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_requestSeekThumbna
 ) {
     auto player = playerFromHandle(handle);
     if (player) player->requestSeekThumbnail(positionMs);
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_captureVideoFrameRgba(
+    JNIEnv *env, jobject, jlong handle, jint maxSide
+) {
+    auto player = playerFromHandle(handle);
+    if (!player) return nullptr;
+    std::vector<uint8_t> packed;
+    if (!player->captureVideoFrameRgba(static_cast<int>(maxSide), packed) || packed.size() < 8) {
+        return nullptr;
+    }
+    jbyteArray out = env->NewByteArray(static_cast<jsize>(packed.size()));
+    if (!out) return nullptr;
+    env->SetByteArrayRegion(
+        out,
+        0,
+        static_cast<jsize>(packed.size()),
+        reinterpret_cast<const jbyte *>(packed.data())
+    );
+    return out;
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -10966,10 +12887,19 @@ Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_setDisplayRefreshR
     std::lock_guard<std::mutex> lock(gRefreshSwitchMutex);
     if (hz <= 0) {
         if (gRefreshSwitchedDevice.empty()) return JNI_TRUE;
+        if (DvTunnelRuntime::isActive() || DvTunnelRuntime::isEntering()) {
+            nuvioMpvLogAppend("[nuvio-bridge] display refresh restore skipped: TV-led Dolby Vision owns display timing\n");
+            return JNI_FALSE;
+        }
         const LONG restored = ChangeDisplaySettingsExW(gRefreshSwitchedDevice.c_str(), nullptr, nullptr, 0, nullptr);
         nuvioMpvLogAppend("[nuvio-bridge] display refresh restored: " + std::to_string(restored) + "\n");
         gRefreshSwitchedDevice.clear();
         return restored == DISP_CHANGE_SUCCESSFUL ? JNI_TRUE : JNI_FALSE;
+    }
+    if (DvTunnelRuntime::isActive() || DvTunnelRuntime::isEntering() || DvTunnelRuntime::isCandidate()) {
+        nuvioMpvLogAppend("[nuvio-bridge] display refresh -> " + std::to_string(hz) +
+            " Hz skipped: TV-led Dolby Vision owns display timing\n");
+        return JNI_FALSE;
     }
     std::wstring device;
     if (!monitorDeviceName((HWND)(intptr_t)windowHwnd, device)) return JNI_FALSE;
@@ -11014,4 +12944,53 @@ Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_trimWorkingSet(JNI
         static_cast<SIZE_T>(-1),
         0
     ) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_isDolbyVisionOutputSupported(JNIEnv *, jobject, jlong windowHwnd) {
+    HWND hwnd = (HWND)(intptr_t)windowHwnd;
+    if (!hwnd) return JNI_FALSE;
+    return DvTunnelRuntime::isDisplaySupported(hwnd) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_isDolbyVisionOutputActive(JNIEnv *, jobject) {
+    return DvTunnelRuntime::isActive() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_dolbyVisionOutputStatusJson(JNIEnv *env, jobject) {
+    return newJavaStringUtf8(env, DvTunnelRuntime::statusJson());
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_configureDolbyVisionOutput(JNIEnv *, jobject, jlong windowHwnd, jboolean enabled) {
+    HWND hwnd = (HWND)(intptr_t)windowHwnd;
+    DvTunnelRuntime::instance().ensureLoaded();
+    if (hwnd) DvTunnelRuntime::cleanupLeftover(hwnd);
+    // Do not force Nuvio.exe into Fixed Refresh in NVIDIA DRS: doing so causes VRR/G-SYNC
+    // flashing whenever Alt-Tabbing between Nuvio and G-SYNC apps/games during normal browsing
+    // or SDR playback. Remove any previously created profile so Nuvio stays on default VRR.
+    DvTunnelRuntime::setFixedRefreshProfile(false);
+    DvTunnelRuntime::setEnabled(enabled == JNI_TRUE);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_setDolbyVisionRuntimeEnabled(JNIEnv *, jobject, jboolean enabled) {
+    DvTunnelRuntime::setEnabled(enabled == JNI_TRUE);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_setDolbyVisionPrefer60Hz(JNIEnv *, jobject, jboolean prefer60Hz) {
+    DvTunnelRuntime::setPrefer60Hz(prefer60Hz == JNI_TRUE);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_setDolbyVisionHandoffPending(JNIEnv *, jobject, jboolean pending) {
+    DvTunnelRuntime::setHandoffPending(pending == JNI_TRUE);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_restorePendingDolbyVisionDisplayState(JNIEnv *, jobject) {
+    DvTunnelRuntime::restorePendingPreEnter();
 }

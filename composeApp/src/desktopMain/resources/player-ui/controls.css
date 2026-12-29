@@ -1560,6 +1560,49 @@ button svg * {
   animation: center-spin 760ms linear infinite;
 }
 
+.dv-mode-switch-banner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 22;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  border-radius: 999px;
+  background: rgba(14, 16, 20, .86);
+  border: 1px solid rgba(255, 255, 255, .14);
+  color: rgba(255, 255, 255, .94);
+  font-size: calc(var(--user-scale) * 14px);
+  font-weight: 500;
+  letter-spacing: .01em;
+  white-space: nowrap;
+  backdrop-filter: blur(18px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .48);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, calc(-50% + 8px)) scale(.98);
+  transition:
+    opacity var(--motion-standard) ease,
+    transform var(--motion-standard) var(--ease-out);
+  will-change: opacity, transform;
+}
+
+.dv-mode-switch-banner.visible {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.dv-mode-switch-spinner {
+  width: calc(var(--user-scale) * 18px);
+  height: calc(var(--user-scale) * 18px);
+  flex: none;
+  border-radius: 999px;
+  border: 2px solid var(--theme-buffering-track);
+  border-top-color: var(--theme-buffering);
+  animation: center-spin 760ms linear infinite;
+}
+
 .playback-error {
   position: absolute;
   left: 50%;
@@ -1674,6 +1717,9 @@ button svg * {
   opacity: 1;
   transition-duration: 220ms;
 }
+.pause-metadata-overlay.visible .pause-xray-button {
+  pointer-events: auto;
+}
 
 .pause-metadata-content {
   flex: 1 1 auto;
@@ -1720,6 +1766,7 @@ button svg * {
 }
 
 .pause-status-pill[hidden],
+.pause-xray-button[hidden],
 .pause-status-duration[hidden],
 .pause-progress-track[hidden],
 .pause-logo[hidden],
@@ -2176,6 +2223,7 @@ button svg * {
    running unseen behind the video, the two loading spinners above all, and kept the page repainting.
    Each animation now runs only while its layer is shown; the fade-out freezes it in place. */
 .center-status:not(.visible) .center-spinner,
+.dv-mode-switch-banner:not(.visible) .dv-mode-switch-spinner,
 .opening-overlay:not(.visible) .opening-spinner,
 .opening-overlay:not(.visible) .opening-logo,
 .opening-overlay:not(.visible) .opening-title,
@@ -2769,6 +2817,9 @@ button svg * {
 .control-tooltip.tooltip-beside {
   transform: translate(-100%, -50%);
 }
+.control-tooltip.tooltip-below {
+  transform: translate(-50%, 0);
+}
 
 .action-pill {
   max-width: 100%;
@@ -2785,7 +2836,6 @@ button svg * {
 
 .desktop-control-row .action { padding: 10px; }
 .desktop-control-row .action span { display: none; }
-#episodesButton { display: none !important; }
 
 .desktop-control-row .action svg { width: 24px; height: 24px; }
 
@@ -4447,8 +4497,7 @@ svg {
   box-shadow: 0 5px 16px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.16);
 }
 
-/* Desktop clock replaces the mobile lock and close buttons. */
-#lockButton,
+/* Desktop clock replaces the mobile close button; lock and video settings stay beside it. */
 #backButton { display: none !important; }
 .header-actions { margin-right: 220px; }
 .player-clock {
@@ -4545,14 +4594,6 @@ svg {
 }
 .player.source-notch-left .source-notch:hover::after {
   box-shadow: 5px 0 16px rgba(0,0,0,.28), inset -1px 0 0 rgba(255,255,255,.16);
-}
-#sourcesButton { display: none !important; }
-/* fork:linux - the blank edge notch is not a discoverable, focusable control. Linux also keeps a
-   real Sources icon in the action row, so the D-pad can reach it and activate the keyboard-driven
-   source list from there. Windows and macOS keep upstream's hidden button. */
-.player.linux-host:not(.iptv-live) #sourcesButton:not([hidden]) {
-  display: flex !important;
-  justify-content: center;
 }
 
 /* Keep desktop sheets visually separated from the video beneath them. */
@@ -5009,8 +5050,6 @@ svg {
   padding: 8px 10px;
 }
 .player.legacy-hud .desktop-control-row .action span { display: block; }
-.player.legacy-hud #sourcesButton,
-.player.legacy-hud #episodesButton { display: flex !important; }
 .player.legacy-hud .timeline-time {
   padding: 4px 9px;
   border: 1px solid rgba(255,255,255,.20);
@@ -5259,9 +5298,16 @@ svg {
   line-height: calc(var(--user-scale) * 18px);
 }
 
-.pause-status-pill {
+.pause-status-row {
   align-self: flex-start;
   margin-top: calc(var(--pause-scale) * 24px);
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: calc(var(--pause-scale) * 12px);
+}
+.pause-status-pill {
+  align-self: flex-start;
   display: inline-flex;
   align-items: center;
   gap: calc(var(--pause-scale) * 14px);
@@ -5272,6 +5318,47 @@ svg {
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   box-shadow: 0 calc(var(--pause-scale) * 8px) calc(var(--pause-scale) * 24px) rgba(0, 0, 0, .35);
+}
+.pause-xray-button {
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--user-scale) * 10px);
+  padding: calc(var(--user-scale) * 10px) calc(var(--user-scale) * 18px);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .12);
+  border: 1px solid rgba(255, 255, 255, .26);
+  color: rgba(255, 255, 255, .94);
+  font: inherit;
+  font-size: calc(var(--user-scale) * 15px);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 calc(var(--user-scale) * 8px) calc(var(--user-scale) * 24px) rgba(0, 0, 0, .35);
+  transition: background-color 160ms ease, border-color 160ms ease, transform 140ms ease, opacity 160ms ease;
+}
+.pause-xray-button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, .20);
+  border-color: rgba(255, 255, 255, .42);
+}
+.pause-xray-button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.pause-xray-button.scanned {
+  background: rgba(8, 8, 10, .52);
+  border-color: rgba(255, 255, 255, .16);
+  color: rgba(255, 255, 255, .74);
+}
+.pause-xray-button.scanning,
+.pause-xray-button:disabled {
+  cursor: default;
+  opacity: .84;
+}
+.pause-xray-button.scanning .pause-xray-label {
+  animation: pauseCastXRayPulse 1.1s ease-in-out infinite;
 }
 .pause-status-icon {
   display: inline-flex;
@@ -5396,9 +5483,9 @@ svg {
   min-width: 0;
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: calc(var(--user-scale) * 10px) calc(var(--user-scale) * 6px);
   display: flex;
-  align-items: stretch;
+  align-items: center;
   gap: calc(var(--pause-scale) * 16px);
   overflow-x: auto;
   scrollbar-width: none;
@@ -5415,6 +5502,7 @@ svg {
   border: 1px solid rgba(255, 255, 255, .15);
   background: rgba(255, 255, 255, .06);
   box-shadow: 0 calc(var(--pause-scale) * 6px) calc(var(--pause-scale) * 18px) rgba(0, 0, 0, .35);
+  transition: transform 220ms ease, opacity 220ms ease, filter 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
 }
 .pause-cast-photo {
   display: grid;
@@ -5464,6 +5552,78 @@ svg {
   color: rgba(255, 255, 255, .68);
   font-size: calc(var(--pause-scale) * 13px);
   line-height: 1.25;
+}
+.pause-cast.has-in-scene .pause-cast-label {
+  color: rgba(255, 255, 255, .92);
+}
+.pause-cast.xray-scanning .pause-cast-label {
+  animation: pauseCastXRayPulse 1.4s ease-in-out infinite;
+}
+@keyframes pauseCastXRayPulse {
+  0%, 100% { opacity: .45; }
+  50% { opacity: .92; }
+}
+.pause-cast-member.in-scene {
+  transform: scale(1.025);
+  border-color: rgba(255, 255, 255, .48);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, .14),
+    0 calc(var(--user-scale) * 8px) calc(var(--user-scale) * 20px) rgba(0, 0, 0, .64);
+}
+.pause-cast-member.in-scene::after {
+  content: "";
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  bottom: 0;
+  height: calc(var(--user-scale) * 2px);
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, .86) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  pointer-events: none;
+  z-index: 3;
+}
+.pause-cast.has-in-scene .pause-cast-member.off-scene {
+  transform: scale(0.945);
+  opacity: .60;
+  filter: saturate(0.65);
+  border-color: rgba(255, 255, 255, .10);
+  box-shadow: 0 calc(var(--user-scale) * 4px) calc(var(--user-scale) * 12px) rgba(0, 0, 0, .28);
+}
+.pause-cast-divider {
+  flex: 0 0 auto;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--user-scale) * 8px);
+  padding: calc(var(--user-scale) * 10px) calc(var(--user-scale) * 4px);
+}
+.pause-cast-divider-line {
+  width: 1px;
+  height: 100%;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, .24) 20%,
+    rgba(255, 255, 255, .24) 80%,
+    rgba(255, 255, 255, 0) 100%
+  );
+}
+.pause-cast-divider-label {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  color: rgba(255, 255, 255, .44);
+  font-size: calc(var(--user-scale) * 12px);
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: 0.26em;
+  text-indent: 0.26em;
+  text-transform: uppercase;
+  user-select: none;
 }
 .pause-logo {
   width: min(calc(var(--pause-scale) * 768px), 68vw);
@@ -5848,6 +6008,7 @@ svg {
 @media (max-height: 419px) {
   .pause-metadata-content { padding-top: calc(var(--pause-scale) * 24px); }
   .pause-cast,
+  .pause-status-row,
   .pause-status-pill { display: none; }
 }
 @media (max-height: 339px) {
@@ -6262,7 +6423,6 @@ svg {
 .ultra-gear-glyph { display: none !important; }
 .player.ultra-hud .action-overflow-toggle > svg:not(.ultra-gear-glyph) { display: none !important; }
 .player.ultra-hud .ultra-gear-glyph { display: block !important; }
-.player:not(.ultra-hud) #fullscreenButton { display: none !important; }
 .player.ultra-hud .desktop-control-row > .action-row > .action {
   padding: calc(var(--user-scale) * var(--control-icon-scale) * 8px);
 }
@@ -7239,7 +7399,6 @@ svg {
 .player.iptv-live #duration,
 .player.iptv-live #minimalTimeSeparator,
 .player.iptv-live #episodeNotch,
-.player.iptv-live #sourcesButton,
 .player.iptv-live #episodesButton,
 .player.iptv-live #submitIntroButton,
 .player.iptv-live #nextEpisodeCard {

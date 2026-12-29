@@ -444,6 +444,7 @@ internal object IdleHeapCollector {
             if (now - lastFramingModelCheckAtMs >= 5_000L) {
                 lastFramingModelCheckAtMs = now
                 com.nuvio.app.features.home.components.HeroBackdropFramer.releaseIdleModels(now)
+                com.nuvio.app.features.player.PlayerXRayRecognizer.releaseIdleModels(now)
             }
             if (now - lastStoreEvictAtMs >= 30_000L) {
                 lastStoreEvictAtMs = now

@@ -5,6 +5,8 @@ import kotlinx.serialization.json.JsonObject
 internal expect object PlayerSettingsStorage {
     fun loadShowLoadingOverlay(): Boolean?
     fun saveShowLoadingOverlay(enabled: Boolean)
+    fun loadShowParentalGuideWarnings(): Boolean?
+    fun saveShowParentalGuideWarnings(enabled: Boolean)
     fun loadResizeMode(): String?
     fun saveResizeMode(mode: String)
     fun loadDefaultPlaybackSpeed(): Float?
@@ -41,6 +43,10 @@ internal expect object PlayerSettingsStorage {
     fun saveDesktopPauseOverlayEnabled(enabled: Boolean)
     fun loadDesktopPauseWhenBackgroundedEnabled(): Boolean?
     fun saveDesktopPauseWhenBackgroundedEnabled(enabled: Boolean)
+    fun loadDesktopPauseOverlayXRayEnabled(): Boolean?
+    fun saveDesktopPauseOverlayXRayEnabled(enabled: Boolean)
+    fun loadDesktopPauseOverlayXRayMode(): String?
+    fun saveDesktopPauseOverlayXRayMode(mode: String)
     fun loadDesktopPlaybackSpeedFineIncrementsEnabled(): Boolean?
     fun saveDesktopPlaybackSpeedFineIncrementsEnabled(enabled: Boolean)
     /** The wheel-only switch zones began as; read to migrate it to [loadDesktopPlayerZoneInput]. */
@@ -295,6 +301,10 @@ internal expect object PlayerSettingsStorage {
     fun saveIosGamma(value: Int)
     fun loadDesktopHdrMode(): String?
     fun saveDesktopHdrMode(mode: String)
+    fun loadDesktopDolbyVisionOutputEnabled(): Boolean?
+    fun saveDesktopDolbyVisionOutputEnabled(enabled: Boolean)
+    fun loadDesktopDolbyVisionPrefer60Hz(): Boolean?
+    fun saveDesktopDolbyVisionPrefer60Hz(enabled: Boolean)
     fun loadDesktopInverseToneMappingEnabled(): Boolean?
     fun saveDesktopInverseToneMappingEnabled(enabled: Boolean)
     fun loadDesktopInverseToneMappingPeakNits(): Int?

@@ -169,6 +169,8 @@ const durationLabel = document.getElementById("duration");
 const minimalTime = document.getElementById("minimalTime");
 const minimalTimeSeparator = document.getElementById("minimalTimeSeparator");
 const bufferingStatus = document.getElementById("bufferingStatus");
+const dvModeSwitchBanner = document.getElementById("dvModeSwitchBanner");
+const dvModeSwitchText = document.getElementById("dvModeSwitchText");
 const playbackError = document.getElementById("playbackError");
 const playbackErrorTitle = document.getElementById("playbackErrorTitle");
 const playbackErrorMessage = document.getElementById("playbackErrorMessage");
@@ -178,6 +180,8 @@ const pauseMetadataOverlay = document.getElementById("pauseMetadataOverlay");
 const pauseStatusPill = document.getElementById("pauseStatusPill");
 const pauseStatusTime = document.getElementById("pauseStatusTime");
 const pauseStatusDuration = document.getElementById("pauseStatusDuration");
+const pauseXRayButton = document.getElementById("pauseXRayButton");
+const pauseXRayButtonLabel = document.getElementById("pauseXRayButtonLabel");
 const pauseWatchingLabel = document.getElementById("pauseWatchingLabel");
 const pauseLogo = document.getElementById("pauseLogo");
 const pauseTitle = document.getElementById("pauseTitle");
@@ -185,6 +189,7 @@ const pauseSource = document.getElementById("pauseSource");
 const pauseSourceTitle = document.getElementById("pauseSourceTitle");
 const pauseSourceProvider = document.getElementById("pauseSourceProvider");
 const pauseCast = document.getElementById("pauseCast");
+const pauseCastLabel = document.getElementById("pauseCastLabel");
 const pauseCastList = document.getElementById("pauseCastList");
 const pauseProgressTrack = document.getElementById("pauseProgressTrack");
 const pauseProgressFill = document.getElementById("pauseProgressFill");
@@ -210,7 +215,9 @@ const playerVolumeControl = document.getElementById("playerVolumeControl");
 const volumeMuteButton = document.getElementById("volumeMuteButton");
 const controlTooltip = document.getElementById("controlTooltip");
 const actionRow = document.querySelector(".action-row");
+const headerActions = document.querySelector(".header-actions");
 const actionOverflowButton = document.getElementById("actionOverflowButton");
+const fullscreenButton = document.getElementById("fullscreenButton");
 const actionOverflowMenu = document.getElementById("actionOverflowMenu");
 const ultraMenuVolume = document.getElementById("ultraMenuVolume");
 const ultraMenuActions = document.getElementById("ultraMenuActions");
@@ -492,6 +499,10 @@ let state = {
   pauseOverlayDescription: "",
   pauseOverlaySourceEnabled: false,
   pauseOverlayEnabled: true,
+  pauseOverlayXRayEnabled: true,
+  pauseOverlayXRayScanning: false,
+  pauseOverlayXRayManualOnly: false,
+  pauseOverlayXRayScanned: false,
   resizeModeLabel: "Fit",
   playbackSpeedLabel: "1x",
   playbackSpeedFineIncrementsEnabled: false,
@@ -1788,6 +1799,7 @@ const parentalWarningKey = warnings =>
 const hideParentalGuide = () => {
   root.classList.remove("parental-visible", "parental-line-visible");
   parentalGuide.setAttribute("aria-hidden", "true");
+  syncHudSurfaceVisible();
   parentalGuideList.querySelectorAll(".parental-guide-row").forEach(row => {
     row.classList.remove("visible");
   });
@@ -1822,6 +1834,7 @@ const renderParentalGuideRows = warnings => {
 const runParentalGuideAnimation = async (warnings, key, runId) => {
   renderParentalGuideRows(warnings);
   parentalGuide.setAttribute("aria-hidden", "false");
+  syncHudSurfaceVisible();
   root.classList.add("parental-visible");
   await animationDelay(300);
   if (runId !== parentalGuideRunId) return;
@@ -1863,6 +1876,7 @@ const runParentalGuideAnimation = async (warnings, key, runId) => {
   await animationDelay(300);
   if (runId !== parentalGuideRunId) return;
   parentalGuide.setAttribute("aria-hidden", "true");
+  syncHudSurfaceVisible();
   parentalGuideCompletedKey = key;
   send("parentalGuideComplete", 0);
 };
@@ -2696,12 +2710,42 @@ const renderPauseCast = () => {
   const cast = (Array.isArray(state.pauseOverlayCast) ? state.pauseOverlayCast : [])
     .filter(member => String(member?.name || "").trim());
   pauseCast.hidden = cast.length === 0;
-  const key = JSON.stringify(cast.map(member => [member.name, member.role, member.photo]));
+  const hasInScene = cast.some(member => Boolean(member.inScene));
+  const scanning = Boolean(state.pauseOverlayXRayScanning) && !hasInScene;
+  pauseCast.classList.toggle("has-in-scene", hasInScene);
+  pauseCast.classList.toggle("xray-scanning", scanning);
+  if (pauseCastLabel) {
+    pauseCastLabel.textContent = hasInScene
+      ? hudText("player_hud_xray_in_scene", "In scene")
+      : hudText("player_hud_xray_cast", "Cast");
+  }
+  const key = JSON.stringify(cast.map(member => [member.name, member.role, member.photo, Boolean(member.inScene)]));
   if (key === pauseCastRenderKey) return;
   pauseCastRenderKey = key;
-  pauseCastList.replaceChildren(...cast.map(member => {
+  const nodes = [];
+  let sawInScene = false;
+  let insertedDivider = false;
+  for (const member of cast) {
+    const isInScene = Boolean(member.inScene);
+    if (isInScene) {
+      sawInScene = true;
+    } else if (sawInScene && !insertedDivider) {
+      const divider = document.createElement("li");
+      divider.className = "pause-cast-divider";
+      divider.setAttribute("aria-hidden", "true");
+      const line = document.createElement("span");
+      line.className = "pause-cast-divider-line";
+      const label = document.createElement("span");
+      label.className = "pause-cast-divider-label";
+      label.textContent = hudText("player_hud_xray_cast", "Cast");
+      divider.append(line, label);
+      nodes.push(divider);
+      insertedDivider = true;
+    }
     const row = document.createElement("li");
-    row.className = "pause-cast-member";
+    row.className = hasInScene
+      ? (isInScene ? "pause-cast-member in-scene" : "pause-cast-member off-scene")
+      : "pause-cast-member";
     const initials = () => {
       const badge = document.createElement("span");
       badge.className = "pause-cast-photo";
@@ -2735,8 +2779,9 @@ const renderPauseCast = () => {
       text.appendChild(role);
     }
     row.appendChild(text);
-    return row;
-  }));
+    nodes.push(row);
+  }
+  pauseCastList.replaceChildren(...nodes);
 };
 
 const formatPauseEpisodeInfo = raw => {
@@ -2817,6 +2862,26 @@ const renderPauseMetadataOverlay = showOpening => {
   pauseSourceProvider.textContent = sourceProviderText;
   pauseSourceProvider.hidden = !sourceProviderText;
   pauseSource.hidden = !(sourceTitleText || sourceProviderText);
+  if (pauseXRayButton) {
+    const showXRayAction = Boolean(
+      showOverlay &&
+      state.pauseOverlayXRayManualOnly &&
+      !state.isPlaying &&
+      !state.isLoading &&
+      Number(state.durationMs) > 0,
+    );
+    const scanning = Boolean(state.pauseOverlayXRayScanning);
+    const scanned = Boolean(state.pauseOverlayXRayScanned) && !scanning;
+    pauseXRayButton.hidden = !showXRayAction;
+    pauseXRayButton.disabled = scanning;
+    pauseXRayButton.classList.toggle("scanning", scanning);
+    pauseXRayButton.classList.toggle("scanned", scanned);
+    if (pauseXRayButtonLabel) {
+      pauseXRayButtonLabel.textContent = scanning
+        ? hudText("player_hud_xray_scanning", "Scanning\u2026")
+        : hudText("player_hud_xray_identify_cast", "Identify Cast (X)");
+    }
+  }
   pauseMetadataOverlay.classList.toggle("visible", showOverlay);
   pauseMetadataOverlay.setAttribute("aria-hidden", showOverlay ? "false" : "true");
   // The clock is part of the chrome that hides when the pause overlay appears; flag the overlay so
@@ -2830,6 +2895,47 @@ const suppressPauseMetadataForPlaybackInteraction = () => {
   pauseMetadataOverlay.setAttribute("aria-hidden", "true");
   root.classList.remove("pause-overlay-visible");
 };
+
+// Explicit Online X-Ray trigger (button, X key, or Diagnostics menu): opens the pause overlay
+// right away instead of making the viewer wait out the 4-second pause-card delay.
+window.nuvioTriggerPauseOverlayXRay = () => {
+  const durationMs = Math.max(0, Number(state.durationMs) || 0);
+  if (
+    activeModal ||
+    !state.pauseOverlayXRayManualOnly ||
+    state.pauseOverlayEnabled === false ||
+    state.isPlaying ||
+    state.isLoading ||
+    state.isLocked ||
+    durationMs <= 0
+  ) {
+    return false;
+  }
+  if (contextMenuOpen) closeContextMenu();
+  window.clearTimeout(pauseMetadataTimer);
+  pauseMetadataTimer = 0;
+  pauseMetadataReady = true;
+  pauseMetadataEligibilityKey = `${Math.round(durationMs)}:${state.title || ""}:${state.pauseOverlayEpisodeInfo || ""}`;
+  state = { ...state, controlsVisible: false };
+  renderChrome();
+  send("hideChrome", 0);
+  send("scanPauseOverlayXRay", 0);
+  return true;
+};
+
+if (pauseXRayButton) {
+  pauseXRayButton.addEventListener("pointerdown", event => event.stopPropagation());
+  pauseXRayButton.addEventListener("dblclick", event => {
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  pauseXRayButton.addEventListener("click", event => {
+    event.preventDefault();
+    event.stopPropagation();
+    pauseXRayButton.blur();
+    window.nuvioTriggerPauseOverlayXRay();
+  });
+}
 
 const normalizedOpeningProgress = () => {
   const progress = Number(state.openingProgress);
@@ -4342,6 +4448,7 @@ const closeContextMenu = () => {
   resetMenuPages();
   clearOpenContextMenuGroups();
   if (contextMenu) contextMenu.hidden = true;
+  if (videoSettingsButton) videoSettingsButton.classList.remove("selected");
   // The menu suppressed chrome auto-hide while open; resume normal fading now.
   renderChrome();
   noteChromeActivity(true);
@@ -4837,6 +4944,7 @@ const QUICK_TILES = [
   ["Info", () => openStreamInfoFromMenu(), null, null],
   ["Stats", () => executeContextAction("toggleMpvDiagnostics"), null, "mpvDiagnosticsEnabled"],
   ["Failover", () => toggleFailoverFromMenu(), null, "streamFailoverEnabled", true],
+  ["X-Ray", () => window.nuvioTriggerPauseOverlayXRay(), null, null, true, "xrayManualAction"],
 ];
 function openStreamInfoFromMenu() {
   if (root.classList.contains("tv-menus")) {
@@ -4859,13 +4967,14 @@ const buildQuickTiles = parent => {
   title.className = "context-menu-quick-title";
   title.textContent = "Quick actions";
   row.appendChild(title);
-  QUICK_TILES.forEach(([label, run, valueField, toggleKey, youTubeHidden]) => {
+  QUICK_TILES.forEach(([label, run, valueField, toggleKey, youTubeHidden, actionFlag]) => {
     const tile = document.createElement("button");
     tile.type = "button";
     tile.className = "context-menu-item context-menu-quick-tile";
     tile.setAttribute("role", "menuitem");
     if (toggleKey) tile.dataset.quickToggle = toggleKey;
     if (youTubeHidden) tile.dataset.youtubeHidden = "true";
+    if (actionFlag) tile.dataset.diagnosticsAction = actionFlag;
     const name = document.createElement("span");
     name.className = "context-menu-quick-name";
     name.textContent = label;
@@ -4908,6 +5017,14 @@ const DIAGNOSTICS_ROWS = [
     state = { ...state, pauseOverlayEnabled: next };
     send("togglePauseOverlay", next ? 1 : 0);
   }, null, "pauseOverlayEnabled"],
+  ["Scene cast (X-Ray)", "player_hud_xray_scene_cast", () => {
+    const next = state.pauseOverlayXRayEnabled === false;
+    state = { ...state, pauseOverlayXRayEnabled: next };
+    send("togglePauseOverlayXRay", next ? 1 : 0);
+  }, null, "pauseOverlayXRayEnabled", true],
+  ["Identify Cast (X-Ray)", "player_hud_xray_identify_cast_menu", () => {
+    window.nuvioTriggerPauseOverlayXRay();
+  }, "xrayManualAction", null, true],
 ];
 const buildQuickActionsSection = parent => {
   const group = document.createElement("div");
@@ -4928,10 +5045,11 @@ const buildQuickActionsSection = parent => {
   const submenu = document.createElement("div");
   submenu.className = "context-menu-submenu";
   submenu.setAttribute("role", "menu");
-  DIAGNOSTICS_ROWS.forEach(([name, textKey, run, , toggleKey, youTubeHidden]) => {
+  DIAGNOSTICS_ROWS.forEach(([name, textKey, run, actionFlag, toggleKey, youTubeHidden]) => {
     const rowGroup = document.createElement("div");
     rowGroup.className = "context-menu-group";
     if (youTubeHidden) rowGroup.dataset.youtubeHidden = "true";
+    if (actionFlag) rowGroup.dataset.diagnosticsAction = actionFlag;
     const row = document.createElement("button");
     row.type = "button";
     row.className = "context-menu-item";
@@ -4950,6 +5068,11 @@ const buildQuickActionsSection = parent => {
     row.addEventListener("click", event => {
       event.preventDefault();
       event.stopPropagation();
+      if (actionFlag === "xrayManualAction") {
+        run();
+        row.blur();
+        return;
+      }
       // Like the tiles: the menu stays open, so a feature can be stepped through.
       if (toggleKey === "closeMenuOnSelect") {
         run();
@@ -4990,6 +5113,16 @@ const refreshQuickTiles = () => {
   contextMenu.querySelectorAll(".context-menu-quick-tile").forEach(tile => {
     const toggleKey = tile.dataset.quickToggle;
     if (toggleKey) tile.classList.toggle("is-on", Boolean(contextMenuValue(toggleKey)));
+  });
+  const xrayManualAvailable = Boolean(
+    state.pauseOverlayXRayManualOnly &&
+    state.pauseOverlayEnabled !== false &&
+    !state.isPlaying &&
+    !state.isLoading &&
+    Number(state.durationMs) > 0,
+  );
+  contextMenu.querySelectorAll("[data-diagnostics-action='xrayManualAction']").forEach(el => {
+    el.hidden = !xrayManualAvailable;
   });
   contextMenu.querySelectorAll(".context-menu-quick-section .context-menu-item[data-quick-toggle]").forEach(row => {
     const enabled = Boolean(contextMenuValue(row.dataset.quickToggle));
@@ -5291,6 +5424,7 @@ const openContextMenu = event => {
   clearOpenContextMenuGroups();
   contextMenu.hidden = false;
   contextMenuOpen = true;
+  if (videoSettingsButton) videoSettingsButton.classList.add("selected");
   // Keep the chrome (and cursor) up while the menu is open so the fade timer can't
   // collapse the submenus mid-interaction.
   clearChromeAutoHideTimer();
@@ -5315,14 +5449,15 @@ const openContextMenu = event => {
     return;
   }
   const x = Math.min(event.clientX, Math.max(margin, window.innerWidth - contextMenu.offsetWidth - margin));
-  const y = Math.min(event.clientY, Math.max(margin, window.innerHeight - contextMenu.offsetHeight - margin));
+  const rawY = event.anchorAbove ? (event.clientY - contextMenu.offsetHeight) : event.clientY;
+  const y = Math.min(rawY, Math.max(margin, window.innerHeight - contextMenu.offsetHeight - margin));
   contextMenu.style.left = `${Math.max(margin, x)}px`;
   contextMenu.style.top = `${Math.max(margin, y)}px`;
 };
 
 root.addEventListener("contextmenu", openContextMenu);
 document.addEventListener("pointerdown", event => {
-  if (!contextMenuOpen || event.target.closest("#contextMenu")) return;
+  if (!contextMenuOpen || event.target.closest("#contextMenu") || event.target.closest("#videoSettingsButton")) return;
   // Dismissing the context menu is the complete action for this pointer gesture. Without this
   // one-shot guard, the click generated after pointerup reaches the video surface and toggles
   // playback as an unintended second action.
@@ -7123,6 +7258,24 @@ const scheduleIptvLoadingClassRelease = showing => {
   }, IPTV_LOADING_FADE_MS + 40);
 };
 
+let dvModeSwitchActive = false;
+let dvModeSwitchMessage = "";
+
+const dvModeSwitchDisplayText = () =>
+  String(dvModeSwitchMessage || "").trim() ||
+  hudText("player_hud_dv_mode_switch", "Adjusting TV mode, please wait\u2026");
+
+const renderDvModeSwitchBanner = suppress => {
+  if (!dvModeSwitchBanner) return false;
+  const visible = Boolean(dvModeSwitchActive && !suppress);
+  if (dvModeSwitchText && visible) {
+    dvModeSwitchText.textContent = dvModeSwitchDisplayText();
+  }
+  dvModeSwitchBanner.classList.toggle("visible", visible);
+  dvModeSwitchBanner.setAttribute("aria-hidden", visible ? "false" : "true");
+  return visible;
+};
+
 const renderOpeningOverlay = suppress => {
   const progress = normalizedOpeningProgress();
   const artworkUrl = setImageSource(openingArtwork, state.openingArtwork);
@@ -7137,7 +7290,9 @@ const renderOpeningOverlay = suppress => {
   const iptvOpening = Boolean(state.iptv && iptvOpeningJumpPending());
   const showOpening = Boolean(!suppress && ((wantsOpening && state.isLoading) || iptvOpening));
   const titleText = String(state.openingTitle || state.title || "").trim();
-  const messageText = String(state.openingMessage || "").trim();
+  const messageText = dvModeSwitchActive
+    ? dvModeSwitchDisplayText()
+    : String(state.openingMessage || "").trim();
   const showHorizontalProgress = hasProgress && !logoUrl;
 
   root.classList.toggle("opening-active", showOpening);
@@ -7789,11 +7944,13 @@ window.nuvioIptvDigit = digit => {
   iptvDigits += String(Math.max(0, Math.min(9, Number(digit) || 0)));
   iptvNumber.textContent = iptvDigits;
   iptvNumber.classList.add("visible");
+  syncHudSurfaceVisible();
   clearTimeout(iptvDigitsTimer);
   iptvDigitsTimer = setTimeout(() => {
     const number = Number(iptvDigits);
     iptvDigits = "";
     iptvNumber.classList.remove("visible");
+    syncHudSurfaceVisible();
     if (number > 0) send("iptvChannelNumber", number);
   }, 1400);
 };
@@ -8074,6 +8231,7 @@ const renderChrome = () => {
   syncHudSubtitleClearance(isChromeHidden);
   root.classList.toggle("source-visible", Boolean(!showError && !isPlaying && !state.isLoading && (state.streamTitle || state.providerName)));
   const showOpening = renderOpeningOverlay(showError);
+  const showDvModeSwitch = renderDvModeSwitchBanner(showOpening || showError);
   // The pause overlay, loading and opening screens all fade full-bleed gradients over the
   // transparent window while the chrome is hidden; each needs the driver's full-window frames
   // or the blend bug doubles their scrims (driver block near the resize workaround). A change
@@ -8086,7 +8244,7 @@ const renderChrome = () => {
     if (layerChanged) window.pokeLinuxDamageDriver?.();
     window.syncLinuxDamageDriver?.(!isChromeHidden || !state.isPlaying || showOpening);
   }
-  renderPauseMetadataOverlay(showOpening || showError);
+  renderPauseMetadataOverlay(showOpening || showError || showDvModeSwitch);
   syncParentalGuide(showOpening || showError);
 
   title.textContent = state.title || "";
@@ -8112,7 +8270,7 @@ const renderChrome = () => {
   // a 500 ms-old snapshot that re-raised the spinner after a short seek had already finished.
   const spinnerLoading = nativeIsLoading === null ? state.isLoading : nativeIsLoading;
   const showBuffering = debouncedBuffering(
-    Boolean(!showError && spinnerLoading && !state.isLocked && !modalHidesBuffering && !showOpening),
+    Boolean(!showError && spinnerLoading && !state.isLocked && !modalHidesBuffering && !showOpening && !showDvModeSwitch),
   );
   bufferingStatus.classList.toggle("visible", showBuffering);
   bufferingStatus.setAttribute("aria-hidden", showBuffering ? "false" : "true");
@@ -8128,6 +8286,12 @@ const renderChrome = () => {
   setVisible(episodeNotch, Boolean(state.showEpisodes));
   renderPartyChrome(isChromeHidden, pictureInPictureActive);
   renderPartyUnread();
+  syncHudSurfaceVisible({
+    isChromeHidden,
+    showError,
+    showOpening,
+    showBuffering,
+  });
   const sourceNotchPosition = ["left", "hidden"].includes(state.sourceNotchPosition)
     ? state.sourceNotchPosition
     : "right";
@@ -8147,15 +8311,28 @@ const renderChrome = () => {
   if (toggleIcon) {
     setIconHref(toggleIcon, isPlaying ? "#icon-pause" : "#icon-play");
   }
-  lockButton.setAttribute("aria-label", state.isLocked ? state.unlockLabel : state.lockLabel);
+  const lockButtonLabel = (state.isLocked ? state.unlockLabel : state.lockLabel) || (state.isLocked ? "Unlock controls" : "Lock controls");
+  lockButton.setAttribute("aria-label", lockButtonLabel);
+  lockButton.dataset.tooltip = lockButtonLabel;
   setIconHref(lockIcon, state.isLocked ? "#icon-lock-open" : "#icon-lock");
   backButton.setAttribute("aria-label", state.closeLabel || "Close player");
+  const sourcesButtonLabel = state.sourcesLabel || "Sources";
+  sourcesButton.setAttribute("aria-label", sourcesButtonLabel);
+  sourcesButton.dataset.tooltip = sourcesButtonLabel;
+  sourcesButton.classList.toggle("selected", activeModal === "sources");
+  const episodesButtonLabel = state.episodesLabel || "Episodes";
+  episodesButton.setAttribute("aria-label", episodesButtonLabel);
+  episodesButton.dataset.tooltip = episodesButtonLabel;
+  episodesButton.classList.toggle("selected", activeModal === "episodes");
   const submitIntroButtonLabel = state.submitIntroLabel || "Submit Intro";
   submitIntroButton.setAttribute("aria-label", submitIntroButtonLabel);
   // The action-row tooltip text is snapshotted into dataset.tooltip at load, so refresh it here
   // too or the hover tooltip keeps the pre-localised label.
   submitIntroButton.dataset.tooltip = submitIntroButtonLabel;
-  videoSettingsButton.setAttribute("aria-label", state.videoSettingsLabel || "Video settings");
+  const videoSettingsButtonLabel = state.videoSettingsLabel || "Video settings";
+  videoSettingsButton.setAttribute("aria-label", videoSettingsButtonLabel);
+  videoSettingsButton.dataset.tooltip = videoSettingsButtonLabel;
+  videoSettingsButton.classList.toggle("selected", contextMenuOpen);
   const pictureInPictureLabel = state.pictureInPictureActive
     ? hudText("player_hud_exit_picture_in_picture", "Exit picture in picture")
     : (state.pictureInPictureLabel || "Picture in picture");
@@ -8691,9 +8868,11 @@ const showVolumePill = () => {
     volumePillIcon.setAttribute("href", volumeIconHref());
   }
   volumePill.classList.add("visible");
+  syncHudSurfaceVisible();
   window.clearTimeout(volumePillHideTimer);
   volumePillHideTimer = window.setTimeout(() => {
     volumePill.classList.remove("visible");
+    syncHudSurfaceVisible();
   }, 900);
 };
 
@@ -8832,6 +9011,7 @@ const hidePlaybackInfoPanel = () => {
   if (!playbackInfoPanel) return;
   playbackInfoPanel.classList.remove("visible");
   playbackInfoPanel.setAttribute("aria-hidden", "true");
+  syncHudSurfaceVisible();
 };
 
 // Called from renderChrome (i.e. on every position tick), so every DOM write is behind a
@@ -8870,6 +9050,7 @@ const renderPlaybackInfoPanel = () => {
   playbackInfoShownSession = playbackInfo.session;
   playbackInfoPanel.classList.add("visible");
   playbackInfoPanel.setAttribute("aria-hidden", "false");
+  syncHudSurfaceVisible();
   window.clearTimeout(playbackInfoHideTimer);
   playbackInfoHideTimer = window.setTimeout(hidePlaybackInfoPanel, PLAYBACK_INFO_HOLD_MS);
 };
@@ -8886,6 +9067,7 @@ window.nuvioShowScoreCard = card => {
   if (scoreCardEl) {
     scoreCardEl.remove();
     scoreCardEl = null;
+    syncHudSurfaceVisible();
   }
   if (!card || typeof card !== "object") return;
   const look = card.look === "BigFlash" && card.favourite ? "flash" : (card.look === "Ticker" ? "ticker" : "corner");
@@ -8947,6 +9129,7 @@ window.nuvioShowScoreCard = card => {
   }
   document.body.appendChild(el);
   scoreCardEl = el;
+  syncHudSurfaceVisible();
   window.requestAnimationFrame(() => {
     el.style.opacity = "1";
     el.style.transform = look === "flash" ? "scale(1)" : "translateY(0)";
@@ -8959,6 +9142,7 @@ window.nuvioShowScoreCard = card => {
       if (scoreCardEl === el) {
         el.remove();
         scoreCardEl = null;
+        syncHudSurfaceVisible();
       }
     }, 300);
   }, hold);
@@ -8977,7 +9161,10 @@ const closeChoiceCard = answer => {
   if (choiceCardKeys) document.removeEventListener("keydown", choiceCardKeys, true);
   choiceCardKeys = null;
   el.style.opacity = "0";
-  window.setTimeout(() => el.remove(), 260);
+  window.setTimeout(() => {
+    el.remove();
+    syncHudSurfaceVisible();
+  }, 260);
   send("iptvChoice", answer);
 };
 // fork:live-tv-reminder-card - [timeoutMs] (optional) closes the card by itself, answering -1.
@@ -9030,6 +9217,7 @@ window.nuvioShowChoice = (title, line, options, focused, timeoutMs) => {
   el.appendChild(row);
   document.body.appendChild(el);
   choiceCardEl = el;
+  syncHudSurfaceVisible();
   choiceCardKeys = event => {
     const key = event.key;
     if (key === "ArrowLeft" || key === "ArrowUp") at = (at + labels.length - 1) % labels.length;
@@ -9151,10 +9339,12 @@ window.nuvioShowPresetPill = (title, value, durationMs) => {
   if (presetPillTitle) presetPillTitle.textContent = String(title == null ? "" : title);
   if (presetPillValue) presetPillValue.textContent = String(value == null ? "" : value);
   presetPill.classList.add("visible");
+  syncHudSurfaceVisible();
   window.clearTimeout(presetPillHideTimer);
   const holdMs = Number.isFinite(durationMs) && durationMs > 0 ? durationMs : 1400;
   presetPillHideTimer = window.setTimeout(() => {
     presetPill.classList.remove("visible");
+    syncHudSurfaceVisible();
   }, holdMs);
 };
 
@@ -9175,17 +9365,25 @@ const showControlTooltip = button => {
   // tooltip instead: "Aspect ratio - Fit".
   const folded = Boolean(actionOverflowMenu && actionOverflowMenu.contains(button));
   // The ultra popover lays the folded icons out in a row, so the overhead placement works there;
-  // only the vertical strip needs the beside variant.
+  // only the vertical strip needs the beside variant. Header buttons sit at the top edge, so their
+  // tooltip drops underneath instead.
   const beside = folded && !root.classList.contains("ultra-hud");
+  const below = Boolean(!folded && headerActions && headerActions.contains(button));
   const value = folded ? actionValueLabel(button) : "";
   controlTooltip.classList.toggle("tooltip-beside", beside);
-  controlTooltip.textContent = value ? `${label} - ${value}` : label;
+  controlTooltip.classList.toggle("tooltip-below", below);
+  controlTooltip.textContent = value && value.toLowerCase() !== label.toLowerCase()
+    ? `${label} - ${value}`
+    : label;
   if (beside) {
     // Stacked icons sit directly above one another, so an overhead tooltip would cover the
     // neighbour. Anchor it to the strip's left edge, centred on the hovered icon.
     const menuRect = actionOverflowMenu.getBoundingClientRect();
     controlTooltip.style.left = `${menuRect.left - rootRect.left - 8 * tooltipScale}px`;
     controlTooltip.style.top = `${buttonRect.top - rootRect.top + buttonRect.height / 2}px`;
+  } else if (below) {
+    controlTooltip.style.left = `${Math.max(70, Math.min(rootRect.width - 70, buttonRect.left - rootRect.left + buttonRect.width / 2))}px`;
+    controlTooltip.style.top = `${buttonRect.bottom - rootRect.top + 8 * tooltipScale}px`;
   } else {
     controlTooltip.style.left = `${Math.max(70, Math.min(rootRect.width - 70, buttonRect.left - rootRect.left + buttonRect.width / 2))}px`;
     controlTooltip.style.top = `${buttonRect.top - rootRect.top - 8 * tooltipScale}px`;
@@ -9193,23 +9391,27 @@ const showControlTooltip = button => {
   controlTooltip.hidden = false;
 };
 
-if (actionRow && controlTooltip) {
-  actionRow.querySelectorAll("button").forEach(button => {
+const bindControlTooltipContainer = container => {
+  if (!container || !controlTooltip) return;
+  container.querySelectorAll("button").forEach(button => {
     button.dataset.tooltip = button.getAttribute("title") || button.getAttribute("aria-label") || "";
     button.removeAttribute("title");
   });
-  actionRow.addEventListener("pointerover", event => {
+  container.addEventListener("pointerover", event => {
     const button = event.target.closest("button");
-    if (!button || !actionRow.contains(button)) return;
+    if (!button || !container.contains(button)) return;
     showControlTooltip(button);
   });
-  actionRow.addEventListener("pointerout", event => {
+  container.addEventListener("pointerout", event => {
     const button = event.target.closest("button");
     if (!button || button.contains(event.relatedTarget)) return;
     hideControlTooltip();
   });
-  actionRow.addEventListener("pointerleave", hideControlTooltip);
-}
+  container.addEventListener("pointerleave", hideControlTooltip);
+};
+
+bindControlTooltipContainer(actionRow);
+bindControlTooltipContainer(headerActions);
 
 /* ---------------------------------------------------------------------------------------------
    Action-row overflow.
@@ -9232,6 +9434,7 @@ const actionOverflowDismissCommands = new Set([
   "sources",
   "episodes",
   "submitIntro",
+  "videoSettings",
   "pictureInPicture",
 ]);
 let actionOverflowSyncHandle = 0;
@@ -9325,10 +9528,14 @@ function syncActionRowOverflow() {
   // content, so with the tools still parked in the ultra popover this reads as the bare toggle,
   // and deciding on it folded everything into a one-icon strip on every ultra -> minimal switch.
   const availableBefore = actionRow.clientWidth;
+  const fullscreenVisible = Boolean(
+    fullscreenButton && !fullscreenButton.hidden && !fullscreenButton.classList.contains("user-hidden"),
+  );
   const signature = [
     Math.round(availableBefore),
     appliedCombinedUserScale,
     root.className,
+    fullscreenVisible ? "1" : "0",
     overflowCapableActions.map(button => (button.hidden || button.classList.contains("user-hidden") ? "0" : "1")).join(""),
   ].join("|");
   if (signature === appliedActionOverflowSignature) return;
@@ -9342,12 +9549,18 @@ function syncActionRowOverflow() {
   // content-independent so this equals availableBefore there, while a hugging pill row now reads
   // its natural width, or the squeezed width when the window is too narrow for it.
   const available = actionRow.clientWidth;
-  const gap = parseFloat(window.getComputedStyle(actionRow).columnGap) || 0;
-  // offsetParent covers #episodesButton, which base CSS keeps display:none outside legacy.
+  const rowStyle = window.getComputedStyle(actionRow);
+  const gap = parseFloat(rowStyle.columnGap) || 0;
+  const rowPadding = (parseFloat(rowStyle.paddingLeft) || 0) + (parseFloat(rowStyle.paddingRight) || 0);
+  // offsetParent skips any button hidden by CSS (e.g. .user-hidden or .iptv-live).
   const items = overflowCapableActions.filter(button => !button.hidden && button.offsetParent);
   const widths = new Map(items.map(button => [button, button.offsetWidth]));
   const natural = items.reduce((total, button) => total + widths.get(button), 0)
     + gap * Math.max(0, items.length - 1);
+  const pinnedWidth = fullscreenButton && !fullscreenButton.hidden && fullscreenButton.offsetParent
+    ? fullscreenButton.offsetWidth + (items.length ? gap : 0)
+    : 0;
+  const availableForItems = Math.max(0, available - rowPadding - pinnedWidth);
 
   // Ultra layout: the toggle is the options button, so every tool folds behind it regardless of
   // how much room the row has. The popover is what the user opens on purpose, not a spill-over.
@@ -9360,13 +9573,13 @@ function syncActionRowOverflow() {
     return;
   }
 
-  if (natural <= available) {
+  if (natural <= availableForItems) {
     setActionOverflowOpen(false);
     actionOverflowButton.hidden = true;
     return;
   }
 
-  const budget = available - actionOverflowButton.offsetWidth - gap;
+  const budget = availableForItems - actionOverflowButton.offsetWidth - gap;
   const kept = new Set();
   let used = 0;
   const byPriority = items.slice().sort((a, b) => (
@@ -9455,6 +9668,73 @@ const revealChromeForPlaybackInteraction = () => {
   state = { ...state, controlsVisible: true };
   renderChrome();
   send("revealChrome", 0);
+};
+window.nuvioRevealHudForDv = revealChromeForPlaybackInteraction;
+window.nuvioSetDvModeSwitching = (active, message) => {
+  const nextActive = Boolean(active);
+  const nextMessage = typeof message === "string" ? message : "";
+  if (nextActive === dvModeSwitchActive && nextMessage === dvModeSwitchMessage) return;
+  dvModeSwitchActive = nextActive;
+  dvModeSwitchMessage = nextMessage;
+  renderChrome();
+  syncHudSurfaceVisible();
+};
+
+// Report whether ANY WebView2 HUD surface (chrome, modals, pills, toasts, cards) is visually
+// rendered over the video so Windows TV-led Dolby Vision skips WGC copies during idle playback
+// and composites immediately whenever any HUD element appears.
+var lastHudChromeState = {
+  isChromeHidden: false,
+  showError: false,
+  showOpening: false,
+  showBuffering: false,
+};
+function syncHudSurfaceVisible(chromeState) {
+  if (chromeState) lastHudChromeState = chromeState;
+  if (!lastHudChromeState || isHeroTrailerSurface || state.heroTrailerMode) return;
+  const pauseOverlayShown = Boolean(
+    pauseMetadataOverlay && pauseMetadataOverlay.classList.contains("visible"),
+  );
+  const skipPromptShown = Boolean(state.skipPromptVisible && !state.skipPromptDismissed);
+  const skipToastShown = Boolean(state.skipSubmitToastVisible) && !skipPromptShown;
+  const nextEpisodeShown = Boolean(state.nextEpisodeVisible);
+  const volumePillShown = Boolean(volumePill && volumePill.classList.contains("visible"));
+  const presetPillShown = Boolean(presetPill && presetPill.classList.contains("visible"));
+  const playbackInfoShown = Boolean(playbackInfoPanel && playbackInfoPanel.classList.contains("visible"));
+  const partyPillShown = Boolean(partyPill && partyPill.classList.contains("visible"));
+  const colorGradeShown = Boolean(colorGradePanel && colorGradePanel.classList.contains("visible"));
+  const iptvNumberShown = Boolean(iptvNumber && iptvNumber.classList.contains("visible"));
+  const parentalGuideShown = Boolean(parentalGuide && parentalGuide.getAttribute("aria-hidden") === "false");
+  const scoreCardShown = Boolean(scoreCardEl);
+  const choiceCardShown = Boolean(choiceCardEl);
+  const dvModeSwitchShown = Boolean(dvModeSwitchBanner && dvModeSwitchBanner.classList.contains("visible"));
+  const alwaysShowClockShown = Boolean(state.alwaysShowClock);
+  const hudSurfaceVisible = Boolean(
+    !lastHudChromeState.isChromeHidden ||
+    lastHudChromeState.showError ||
+    lastHudChromeState.showOpening ||
+    lastHudChromeState.showBuffering ||
+    dvModeSwitchShown ||
+    alwaysShowClockShown ||
+    pauseOverlayShown ||
+    state.postShowInput ||
+    skipPromptShown ||
+    skipToastShown ||
+    nextEpisodeShown ||
+    volumePillShown ||
+    presetPillShown ||
+    playbackInfoShown ||
+    partyPillShown ||
+    colorGradeShown ||
+    iptvNumberShown ||
+    parentalGuideShown ||
+    scoreCardShown ||
+    choiceCardShown,
+  );
+  if (hudSurfaceVisible !== window.__nuvioLastHudSurfaceVisible) {
+    window.__nuvioLastHudSurfaceVisible = hudSurfaceVisible;
+    send("hudSurfaceVisible", hudSurfaceVisible ? 1 : 0);
+  }
 };
 
 const clearPressedButton = () => {
@@ -9559,6 +9839,27 @@ document.querySelectorAll("[data-command]").forEach(button => {
     }
     if (command === "resize") {
       cycleAspectFromControls();
+      return;
+    }
+    if (command === "videoSettings") {
+      if (contextMenuOpen) {
+        closeContextMenu();
+        return;
+      }
+      if (lastHudInput === "keyboard") {
+        window.nuvioOpenPlayerMenu();
+        return;
+      }
+      const rect = button.getBoundingClientRect();
+      const nearBottom = rect.top > window.innerHeight * 0.5;
+      openContextMenu({
+        button: 2,
+        clientX: rect.left,
+        clientY: nearBottom ? rect.top - 8 : rect.bottom + 8,
+        anchorAbove: nearBottom,
+        preventDefault() {},
+        stopPropagation() {},
+      });
       return;
     }
     if (command === "iptvChannels") {
@@ -11374,6 +11675,17 @@ document.addEventListener("keydown", event => {
     return;
   }
   if (!command) {
+    if (
+      event.code === "KeyX" &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !event.metaKey &&
+      !event.shiftKey &&
+      !event.repeat &&
+      window.nuvioTriggerPauseOverlayXRay()
+    ) {
+      event.preventDefault();
+    }
     return;
   }
   if (command === "iptvChannelUp" || command === "iptvChannelDown") {

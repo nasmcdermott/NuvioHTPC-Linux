@@ -390,6 +390,33 @@ enum class DesktopRateLimitRecoveryMode(val labelRes: StringResource, val descri
     PreferReconnect(Res.string.player_rate_limit_recovery_prefer_reconnect_label, Res.string.player_rate_limit_recovery_prefer_reconnect_desc),
 }
 
+/**
+ * How pause-overlay X-Ray identifies cast members on screen.
+ * [Local] runs YuNet + SFace on this PC automatically on pause; [Online] uses Slokker's X-Ray
+ * server on demand (with cached spots shown immediately and automatic fallback to [Local]).
+ */
+enum class DesktopPauseOverlayXRayMode(val labelRes: StringResource, val descriptionRes: StringResource) {
+    Off(
+        Res.string.settings_playback_pause_overlay_xray_mode_off,
+        Res.string.settings_playback_pause_overlay_xray_mode_off_desc,
+    ),
+    Local(
+        Res.string.settings_playback_pause_overlay_xray_mode_local,
+        Res.string.settings_playback_pause_overlay_xray_mode_local_desc,
+    ),
+    Online(
+        Res.string.settings_playback_pause_overlay_xray_mode_online,
+        Res.string.settings_playback_pause_overlay_xray_mode_online_desc,
+    );
+
+    companion object {
+        fun fromStorage(raw: String?): DesktopPauseOverlayXRayMode? {
+            val normalized = raw?.trim().orEmpty()
+            return entries.firstOrNull { it.name.equals(normalized, ignoreCase = true) }
+        }
+    }
+}
+
 /** Choices for the two reconnect waits used on hosts other than TorBox. */
 val RATE_LIMIT_RECONNECT_DELAY_VALUES: List<Int> = listOf(3, 5, 10, 20, 30, 60, 120)
 const val RATE_LIMIT_RECONNECT_FIRST_DEFAULT_SECONDS = 5

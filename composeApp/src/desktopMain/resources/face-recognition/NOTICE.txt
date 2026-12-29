@@ -1,0 +1,7 @@
+Model used for pause-overlay scene cast recognition (X-Ray), paired with backdrop-framing/yunet.onnx.
+
+sface.onnx
+  SFace face recognition model (face_recognition_sface_2021dec_int8bq), Yaoyao Zhong et al.,
+  https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface
+  Apache License 2.0.
+  sha256 sface.onnx  fb143eea07838aa532d1c95df5f69899974ea0140e1fba05e94204be13ed74ee

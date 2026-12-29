@@ -71,6 +71,7 @@ const val SKIP_AUTO_ACCEPT_MAX_DELAY_SECONDS = 10
 
 data class PlayerSettingsUiState(
     val showLoadingOverlay: Boolean = true,
+    val showParentalGuideWarnings: Boolean = true,
     val resizeMode: PlayerResizeMode = PlayerResizeMode.Fit,
     val defaultPlaybackSpeed: Float = 1f,
     val mouseMoveRevealsControlsEnabled: Boolean = true,
@@ -100,6 +101,8 @@ data class PlayerSettingsUiState(
     val desktopPauseOverlayEnabled: Boolean = true,
     /** Pause built-in playback when the desktop app loses foreground focus. */
     val desktopPauseWhenBackgroundedEnabled: Boolean = false,
+    /** On-pause face recognition (X-Ray) mode: Off, on-device Local, or opt-in Online (Slokker). */
+    val desktopPauseOverlayXRayMode: DesktopPauseOverlayXRayMode = DesktopPauseOverlayXRayMode.Local,
     // When true, the desktop speed button / speed keyboard shortcuts step by 0.1 instead of
     // jumping between the coarse preset stages (1, 1.25, 1.5, 2, 3, 4).
     val desktopPlaybackSpeedFineIncrementsEnabled: Boolean = false,
@@ -242,6 +245,8 @@ data class PlayerSettingsUiState(
      * (24 fps to 24/48/120 Hz), and back when the player closes. See `DisplayRefreshMatch.kt`.
      */
     val desktopMatchDisplayRefreshRate: Boolean = false,
+    val desktopDolbyVisionOutputEnabled: Boolean = false,
+    val desktopDolbyVisionPrefer60Hz: Boolean = false,
     val desktopColorProfile: DesktopColorProfile = DesktopColorProfile.Neutral,
     /**
      * mpv equalizer offsets for [DesktopColorProfile.Custom]. Ignored by every other profile, so
@@ -322,6 +327,9 @@ data class PlayerSettingsUiState(
             desktopLegacyHudEnabled -> DesktopHudLayout.Legacy
             else -> DesktopHudLayout.Standard
         }
+
+    val desktopPauseOverlayXRayEnabled: Boolean
+        get() = desktopPauseOverlayXRayMode != DesktopPauseOverlayXRayMode.Off
 }
 
 object PlayerSettingsRepository {
@@ -330,6 +338,7 @@ object PlayerSettingsRepository {
 
     private var hasLoaded = false
     private var showLoadingOverlay = true
+    private var showParentalGuideWarnings = true
     private var resizeMode = PlayerResizeMode.Fit
     private var defaultPlaybackSpeed = 1f
     private var mouseMoveRevealsControlsEnabled = true
@@ -347,6 +356,8 @@ object PlayerSettingsRepository {
     private var desktopPauseOverlaySourceEnabled = false
     private var desktopPauseOverlayEnabled = true
     private var desktopPauseWhenBackgroundedEnabled = false
+    private var desktopPauseOverlayXRayMode = DesktopPauseOverlayXRayMode.Local
+    private var desktopPauseOverlayLastActiveXRayMode = DesktopPauseOverlayXRayMode.Local
     private var desktopPlaybackSpeedFineIncrementsEnabled = false
     private var desktopPlayerZoneInput = DesktopPlayerZoneInput.Off
     private var desktopPlayerZoneActions = DesktopPlayerZoneActions()
@@ -438,6 +449,8 @@ object PlayerSettingsRepository {
     private var desktopInverseToneMappingEnabled = false
     private var desktopInverseToneMappingPeakNits = DESKTOP_INVERSE_TONE_MAPPING_DEFAULT_PEAK_NITS
     private var desktopMatchDisplayRefreshRate = false
+    private var desktopDolbyVisionOutputEnabled = false
+    private var desktopDolbyVisionPrefer60Hz = false
     private var desktopColorProfile = DesktopColorProfile.Neutral
     private var desktopColorContrast = 0
     private var desktopColorBrightness = 0
@@ -497,6 +510,7 @@ object PlayerSettingsRepository {
     fun clearLocalState() {
         hasLoaded = false
         showLoadingOverlay = true
+        showParentalGuideWarnings = true
         resizeMode = PlayerResizeMode.Fit
         defaultPlaybackSpeed = 1f
         mouseMoveRevealsControlsEnabled = true
@@ -514,6 +528,8 @@ object PlayerSettingsRepository {
         desktopPauseOverlaySourceEnabled = false
         desktopPauseOverlayEnabled = true
         desktopPauseWhenBackgroundedEnabled = false
+        desktopPauseOverlayXRayMode = DesktopPauseOverlayXRayMode.Local
+        desktopPauseOverlayLastActiveXRayMode = DesktopPauseOverlayXRayMode.Local
         desktopPlaybackSpeedFineIncrementsEnabled = false
         desktopPlayerZoneInput = DesktopPlayerZoneInput.Off
         desktopPlayerZoneActions = DesktopPlayerZoneActions()
@@ -605,6 +621,8 @@ object PlayerSettingsRepository {
         desktopInverseToneMappingEnabled = false
         desktopInverseToneMappingPeakNits = DESKTOP_INVERSE_TONE_MAPPING_DEFAULT_PEAK_NITS
         desktopMatchDisplayRefreshRate = false
+        desktopDolbyVisionOutputEnabled = false
+        desktopDolbyVisionPrefer60Hz = false
         desktopColorProfile = DesktopColorProfile.Neutral
         desktopColorContrast = 0
         desktopColorBrightness = 0
@@ -650,6 +668,7 @@ object PlayerSettingsRepository {
     private fun loadFromDisk() {
         hasLoaded = true
         showLoadingOverlay = PlayerSettingsStorage.loadShowLoadingOverlay() ?: true
+        showParentalGuideWarnings = PlayerSettingsStorage.loadShowParentalGuideWarnings() ?: true
         resizeMode = PlayerSettingsStorage.loadResizeMode()
             ?.let { runCatching { PlayerResizeMode.valueOf(it) }.getOrNull() }
             ?: PlayerResizeMode.Fit
@@ -705,6 +724,19 @@ object PlayerSettingsRepository {
         desktopPauseOverlayEnabled = PlayerSettingsStorage.loadDesktopPauseOverlayEnabled() ?: true
         desktopPauseWhenBackgroundedEnabled =
             PlayerSettingsStorage.loadDesktopPauseWhenBackgroundedEnabled() ?: false
+        desktopPauseOverlayXRayMode = DesktopPauseOverlayXRayMode.fromStorage(
+            PlayerSettingsStorage.loadDesktopPauseOverlayXRayMode(),
+        ) ?: if (PlayerSettingsStorage.loadDesktopPauseOverlayXRayEnabled() == false) {
+            DesktopPauseOverlayXRayMode.Off
+        } else {
+            DesktopPauseOverlayXRayMode.Local
+        }
+        desktopPauseOverlayLastActiveXRayMode =
+            if (desktopPauseOverlayXRayMode != DesktopPauseOverlayXRayMode.Off) {
+                desktopPauseOverlayXRayMode
+            } else {
+                DesktopPauseOverlayXRayMode.Local
+            }
         desktopPlaybackSpeedFineIncrementsEnabled =
             PlayerSettingsStorage.loadDesktopPlaybackSpeedFineIncrementsEnabled() ?: false
         // Before zones had a choice of input they were a wheel-only switch; an old "on" reads as Wheel.
@@ -912,6 +944,8 @@ object PlayerSettingsRepository {
             ?: DesktopHdrMode.Auto
         desktopInverseToneMappingEnabled = PlayerSettingsStorage.loadDesktopInverseToneMappingEnabled() ?: false
         desktopMatchDisplayRefreshRate = PlayerSettingsStorage.loadDesktopMatchDisplayRefreshRate() ?: false
+        desktopDolbyVisionOutputEnabled = PlayerSettingsStorage.loadDesktopDolbyVisionOutputEnabled() ?: false
+        desktopDolbyVisionPrefer60Hz = PlayerSettingsStorage.loadDesktopDolbyVisionPrefer60Hz() ?: false
         desktopInverseToneMappingPeakNits = PlayerSettingsStorage.loadDesktopInverseToneMappingPeakNits()
             ?.coerceIn(DESKTOP_INVERSE_TONE_MAPPING_PEAK_RANGE)
             ?: DESKTOP_INVERSE_TONE_MAPPING_DEFAULT_PEAK_NITS
@@ -1013,6 +1047,14 @@ object PlayerSettingsRepository {
         showLoadingOverlay = enabled
         publish()
         PlayerSettingsStorage.saveShowLoadingOverlay(enabled)
+    }
+
+    fun setShowParentalGuideWarnings(enabled: Boolean) {
+        ensureLoaded()
+        if (showParentalGuideWarnings == enabled) return
+        showParentalGuideWarnings = enabled
+        publish()
+        PlayerSettingsStorage.saveShowParentalGuideWarnings(enabled)
     }
 
     fun setResizeMode(mode: PlayerResizeMode) {
@@ -1151,6 +1193,29 @@ object PlayerSettingsRepository {
         desktopPauseWhenBackgroundedEnabled = enabled
         publish()
         PlayerSettingsStorage.saveDesktopPauseWhenBackgroundedEnabled(enabled)
+    }
+
+    fun setDesktopPauseOverlayXRayMode(mode: DesktopPauseOverlayXRayMode) {
+        ensureLoaded()
+        if (desktopPauseOverlayXRayMode == mode) return
+        desktopPauseOverlayXRayMode = mode
+        if (mode != DesktopPauseOverlayXRayMode.Off) {
+            desktopPauseOverlayLastActiveXRayMode = mode
+        }
+        publish()
+        PlayerSettingsStorage.saveDesktopPauseOverlayXRayMode(mode.name)
+        PlayerSettingsStorage.saveDesktopPauseOverlayXRayEnabled(mode != DesktopPauseOverlayXRayMode.Off)
+    }
+
+    fun setDesktopPauseOverlayXRayEnabled(enabled: Boolean) {
+        ensureLoaded()
+        val target = if (enabled) {
+            desktopPauseOverlayLastActiveXRayMode.takeIf { it != DesktopPauseOverlayXRayMode.Off }
+                ?: DesktopPauseOverlayXRayMode.Local
+        } else {
+            DesktopPauseOverlayXRayMode.Off
+        }
+        setDesktopPauseOverlayXRayMode(target)
     }
 
     fun setDesktopPlaybackSpeedFineIncrementsEnabled(enabled: Boolean) {
@@ -1978,6 +2043,7 @@ object PlayerSettingsRepository {
     private fun publish() {
         _uiState.value = PlayerSettingsUiState(
             showLoadingOverlay = showLoadingOverlay,
+            showParentalGuideWarnings = showParentalGuideWarnings,
             resizeMode = resizeMode,
             defaultPlaybackSpeed = defaultPlaybackSpeed,
             mouseMoveRevealsControlsEnabled = mouseMoveRevealsControlsEnabled,
@@ -1996,6 +2062,7 @@ object PlayerSettingsRepository {
             desktopPauseOverlaySourceEnabled = desktopPauseOverlaySourceEnabled,
             desktopPauseOverlayEnabled = desktopPauseOverlayEnabled,
             desktopPauseWhenBackgroundedEnabled = desktopPauseWhenBackgroundedEnabled,
+            desktopPauseOverlayXRayMode = desktopPauseOverlayXRayMode,
             desktopPlaybackSpeedFineIncrementsEnabled = desktopPlaybackSpeedFineIncrementsEnabled,
             desktopPlayerZoneInput = desktopPlayerZoneInput,
             desktopPlayerZoneActions = desktopPlayerZoneActions,
@@ -2087,6 +2154,8 @@ object PlayerSettingsRepository {
             desktopInverseToneMappingEnabled = desktopInverseToneMappingEnabled,
             desktopInverseToneMappingPeakNits = desktopInverseToneMappingPeakNits,
             desktopMatchDisplayRefreshRate = desktopMatchDisplayRefreshRate,
+            desktopDolbyVisionOutputEnabled = desktopDolbyVisionOutputEnabled,
+            desktopDolbyVisionPrefer60Hz = desktopDolbyVisionPrefer60Hz,
             desktopColorProfile = desktopColorProfile,
             desktopColorContrast = desktopColorContrast,
             desktopColorBrightness = desktopColorBrightness,
@@ -2152,6 +2221,22 @@ object PlayerSettingsRepository {
         desktopMatchDisplayRefreshRate = enabled
         publish()
         PlayerSettingsStorage.saveDesktopMatchDisplayRefreshRate(enabled)
+    }
+
+    fun setDesktopDolbyVisionOutputEnabled(enabled: Boolean) {
+        ensureLoaded()
+        if (desktopDolbyVisionOutputEnabled == enabled) return
+        desktopDolbyVisionOutputEnabled = enabled
+        publish()
+        PlayerSettingsStorage.saveDesktopDolbyVisionOutputEnabled(enabled)
+    }
+
+    fun setDesktopDolbyVisionPrefer60Hz(enabled: Boolean) {
+        ensureLoaded()
+        if (desktopDolbyVisionPrefer60Hz == enabled) return
+        desktopDolbyVisionPrefer60Hz = enabled
+        publish()
+        PlayerSettingsStorage.saveDesktopDolbyVisionPrefer60Hz(enabled)
     }
 
     fun setDesktopInverseToneMappingPeakNits(nits: Int) {

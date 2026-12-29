@@ -17,6 +17,13 @@ foreach ($required in 'player_bridge.dll', 'libmpv-2.dll') {
 # Files that ship in the app dir, case-insensitive.
 $shipped = @{}
 Get-ChildItem $AppDir -Filter *.dll -File | ForEach-Object { $shipped[$_.Name.ToLowerInvariant()] = $_.FullName }
+$dvHelper = Join-Path $AppDir 'nuvio-dv-exit-helper.exe'
+if ($shipped.ContainsKey('nuvio_dv_tunnel.dll')) {
+    if (-not (Test-Path $dvHelper)) {
+        throw "nuvio-dv-exit-helper.exe missing from $AppDir (required alongside nuvio_dv_tunnel.dll)"
+    }
+    $shipped['nuvio-dv-exit-helper.exe'] = $dvHelper
+}
 
 $system32 = Join-Path $env:WINDIR 'System32'
 function Test-SystemDll([string]$name) {
@@ -29,6 +36,9 @@ $missing = @{}   # missing dll -> list of importers
 $seen = @{}
 $queue = [System.Collections.Generic.Queue[string]]::new()
 foreach ($root in 'player_bridge.dll', 'libmpv-2.dll') { $queue.Enqueue($root.ToLowerInvariant()) }
+foreach ($opt in 'nuvio_dv_tunnel.dll', 'nuvio-dv-exit-helper.exe') {
+    if ($shipped.ContainsKey($opt)) { $queue.Enqueue($opt) }
+}
 
 while ($queue.Count -gt 0) {
     $name = $queue.Dequeue()

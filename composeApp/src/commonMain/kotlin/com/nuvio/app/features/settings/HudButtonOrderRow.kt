@@ -88,6 +88,7 @@ internal val HudActionRowButtons: List<Pair<String, StringResource>> = listOf(
     "submitIntro" to Res.string.settings_playback_hud_button_submit_intro,
     "party" to Res.string.settings_playback_hud_button_party,
     "pictureInPicture" to Res.string.settings_playback_hud_button_picture_in_picture,
+    "videoSettings" to Res.string.settings_playback_hud_button_video_settings,
 ).filter { (command, _) -> command != "keyboardCycleAnimeSvp" || platformOffersSvp } // fork:linux
 
 /** [saved] first (known commands only), then any action-row button it does not name, in authored order. */
@@ -108,7 +109,6 @@ internal val HudFixedButtons: List<Pair<String, StringResource>> = listOf(
     "nextEpisode" to Res.string.settings_playback_hud_button_next_episode,
     "toggleFullscreen" to Res.string.settings_playback_hud_button_toggle_fullscreen,
     "lock" to Res.string.settings_playback_hud_button_lock,
-    "videoSettings" to Res.string.settings_playback_hud_button_video_settings,
 )
 
 /**

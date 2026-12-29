@@ -3,6 +3,8 @@ package com.nuvio.app.features.details.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,6 +18,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,6 +43,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Icon
@@ -47,6 +54,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.features.locallibrary.LocalLibraryRepository
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -55,20 +63,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import com.nuvio.app.core.ui.NuvioAsyncImage as AsyncImage
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.i18n.localizedSeasonEpisodeCode
+import com.nuvio.app.core.ui.LocalNuvioShelfItemHighlighted
 import com.nuvio.app.core.ui.NuvioAnimatedWatchedBadge
 import com.nuvio.app.core.ui.NuvioCardDepthSurface
 import com.nuvio.app.core.ui.nuvioCardDepth
@@ -113,11 +130,13 @@ import com.nuvio.app.features.watchprogress.CurrentDateProvider
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import com.nuvio.app.features.watchprogress.buildPlaybackVideoId
 import com.nuvio.app.features.watching.application.WatchingState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.absoluteValue
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import com.nuvio.app.core.i18n.localizedString
 
@@ -1151,9 +1170,19 @@ private fun EpisodeHorizontalRow(
                 fallbackVideoId = episode.id,
             )
             val episodeProgressEntry = progressByVideoId.progressForEpisodeVideo(episodeVideoId, episode.id)
+            val cardHoverSource = remember(episodeVideoId) { MutableInteractionSource() }
+            val cardHovered by cardHoverSource.collectIsHoveredAsState()
+            LaunchedEffect(cardHovered, index) {
+                if (cardHovered) {
+                    hoveredEpisodeIndex = index
+                } else if (hoveredEpisodeIndex == index) {
+                    hoveredEpisodeIndex = null
+                }
+            }
             NuvioShelfItemSlot(
                 focused = index == focusedEpisodeIndex || (focusedEpisodeIndex == null && index == hoveredEpisodeIndex),
                 onHover = { hoveredEpisodeIndex = index },
+                modifier = Modifier.hoverable(cardHoverSource),
             ) {
                 EpisodeHorizontalCard(
                     video = episode,
@@ -1374,7 +1403,7 @@ private fun EpisodeHorizontalCard(
             }
 
             if (!video.overview.isNullOrBlank()) {
-                Text(
+                EpisodeOverviewText(
                     text = video.overview,
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontSize = metrics.bodyTextSize,
@@ -1382,7 +1411,7 @@ private fun EpisodeHorizontalCard(
                     ),
                     color = Color.White.copy(alpha = 0.86f),
                     maxLines = metrics.overviewMaxLines,
-                    overflow = TextOverflow.Ellipsis,
+                    highlighted = LocalNuvioShelfItemHighlighted.current,
                 )
             }
 
@@ -2195,6 +2224,8 @@ private fun EpisodeListCard(
     onLongPress: (() -> Unit)? = null,
 ) {
     val cardShape = RoundedCornerShape(sizing.cardRadius)
+    val hoverInteractionSource = remember { MutableInteractionSource() }
+    val isHovered by hoverInteractionSource.collectIsHoveredAsState()
     val ratingLabel = remember(imdbRating, episodeRatingsVisibility, isWatched) {
         imdbRating?.takeIf { it > 0.0 && episodeRatingsVisibility.showRating(isWatched) }
             ?.let(::formatEpisodeRating)
@@ -2204,6 +2235,7 @@ private fun EpisodeListCard(
         modifier = modifier
             .fillMaxWidth()
             .height(sizing.cardHeight)
+            .hoverable(hoverInteractionSource)
             .nuvioPosterHighlight(sizing.cardRadius, artworkUrl = video.thumbnail ?: fallbackImage)
             .clip(cardShape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
@@ -2340,7 +2372,7 @@ private fun EpisodeListCard(
                 }
 
                 if (!video.overview.isNullOrBlank()) {
-                    Text(
+                    EpisodeOverviewText(
                         text = video.overview,
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = sizing.bodyTextSize,
@@ -2348,7 +2380,7 @@ private fun EpisodeListCard(
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = sizing.overviewMaxLines,
-                        overflow = TextOverflow.Ellipsis,
+                        highlighted = LocalNuvioShelfItemHighlighted.current || isHovered,
                     )
                 }
             }
@@ -2367,6 +2399,175 @@ private fun EpisodeListCard(
                     trackColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
                 )
             }
+    }
+}
+
+private const val EPISODE_OVERVIEW_TOP_DWELL_MS = 1600L
+private const val EPISODE_OVERVIEW_BOTTOM_DWELL_MS = 2400L
+private const val EPISODE_OVERVIEW_MS_PER_LINE = 1800f
+private const val EPISODE_OVERVIEW_MIN_SCROLL_MS = 900
+private const val EPISODE_OVERVIEW_RESET_FADE_MS = 280
+private val EpisodeOverviewEdgeFadeHeight = 7.dp
+
+/**
+ * Renders an episode overview clamped to [maxLines]. While the card is not [highlighted], it draws
+ * a normal ellipsized [Text] with zero extra overhead. When [highlighted] and the description
+ * overflows [maxLines], it dwells briefly at the top, scrolls smoothly through the remaining lines
+ * without changing the card's height or stealing mouse-wheel events, holds at the bottom, and
+ * crossfades cleanly back to the top.
+ */
+@Composable
+private fun EpisodeOverviewText(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    maxLines: Int,
+    highlighted: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    var measuredClipHeightPx by remember(text, maxLines, style) { mutableIntStateOf(0) }
+
+    if (!highlighted || maxLines <= 0) {
+        Text(
+            text = text,
+            modifier = modifier,
+            style = style,
+            color = color,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { result ->
+                if (maxLines > 0 && result.lineCount > 0) {
+                    val lastVisibleLine = minOf(result.lineCount, maxLines) - 1
+                    val exactPx = ceil(result.getLineBottom(lastVisibleLine)).toInt()
+                    if (exactPx > 0 && exactPx != measuredClipHeightPx) {
+                        measuredClipHeightPx = exactPx
+                    }
+                }
+            },
+        )
+        return
+    }
+
+    val density = LocalDensity.current
+    val scrollState = rememberScrollState()
+    val textAlpha = remember(text) { Animatable(1f) }
+
+    val fallbackLineHeight = when {
+        style.lineHeight.isSpecified -> style.lineHeight
+        style.fontSize.isSpecified -> style.fontSize * 1.35f
+        else -> 16.sp
+    }
+    val maxVisibleHeight = with(density) {
+        if (measuredClipHeightPx > 0) {
+            measuredClipHeightPx.toDp()
+        } else {
+            (fallbackLineHeight * maxLines).toDp()
+        }
+    }
+    val edgeFadePx = with(density) { EpisodeOverviewEdgeFadeHeight.toPx() }
+    val rawMaxScroll = scrollState.maxValue
+    val maxScroll = if (rawMaxScroll in 1 until Int.MAX_VALUE) rawMaxScroll else 0
+
+    LaunchedEffect(text, maxScroll, fallbackLineHeight) {
+        scrollState.scrollTo(0)
+        textAlpha.snapTo(1f)
+        if (maxScroll <= 0) return@LaunchedEffect
+        val lineHeightPx = with(density) { fallbackLineHeight.toPx() }.coerceAtLeast(1f)
+        val scrollDurationMs = ((maxScroll / lineHeightPx) * EPISODE_OVERVIEW_MS_PER_LINE)
+            .roundToInt()
+            .coerceAtLeast(EPISODE_OVERVIEW_MIN_SCROLL_MS)
+        while (true) {
+            delay(EPISODE_OVERVIEW_TOP_DWELL_MS)
+            scrollState.animateScrollTo(
+                value = maxScroll,
+                animationSpec = tween(durationMillis = scrollDurationMs, easing = LinearEasing),
+            )
+            delay(EPISODE_OVERVIEW_BOTTOM_DWELL_MS)
+            textAlpha.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = EPISODE_OVERVIEW_RESET_FADE_MS),
+            )
+            scrollState.scrollTo(0)
+            textAlpha.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = EPISODE_OVERVIEW_RESET_FADE_MS),
+            )
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(max = maxVisibleHeight)
+            .graphicsLayer {
+                alpha = textAlpha.value
+                val currentMax = scrollState.maxValue.takeIf { it in 1 until Int.MAX_VALUE } ?: 0
+                compositingStrategy = if (currentMax > 0) {
+                    CompositingStrategy.Offscreen
+                } else {
+                    CompositingStrategy.Auto
+                }
+            }
+            .drawWithContent {
+                drawContent()
+                val currentMax = scrollState.maxValue.takeIf { it in 1 until Int.MAX_VALUE } ?: 0
+                if (currentMax > 0 && size.height > 0f) {
+                    val currentScroll = scrollState.value.toFloat()
+                    val fadeHeight = edgeFadePx.coerceAtMost(size.height * 0.28f)
+                    if (fadeHeight > 0.5f) {
+                        val topStrength = (currentScroll / fadeHeight).coerceIn(0f, 1f)
+                        val bottomStrength = ((currentMax - currentScroll) / fadeHeight).coerceIn(0f, 1f)
+                        if (topStrength > 0.01f) {
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Black.copy(alpha = 1f - topStrength),
+                                        Color.Black,
+                                    ),
+                                    startY = 0f,
+                                    endY = fadeHeight,
+                                ),
+                                topLeft = Offset.Zero,
+                                size = Size(size.width, fadeHeight),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
+                        if (bottomStrength > 0.01f) {
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Black,
+                                        Color.Black.copy(alpha = 1f - bottomStrength),
+                                    ),
+                                    startY = size.height - fadeHeight,
+                                    endY = size.height,
+                                ),
+                                topLeft = Offset(0f, size.height - fadeHeight),
+                                size = Size(size.width, fadeHeight),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
+                    }
+                }
+            }
+            .verticalScroll(scrollState, enabled = false),
+    ) {
+        Text(
+            text = text,
+            style = style,
+            color = color,
+            maxLines = Int.MAX_VALUE,
+            onTextLayout = { result ->
+                val exactPx = if (result.lineCount > maxLines) {
+                    ceil(result.getLineBottom(maxLines - 1)).toInt()
+                } else {
+                    0
+                }
+                if (exactPx != measuredClipHeightPx) {
+                    measuredClipHeightPx = exactPx
+                }
+            },
+        )
     }
 }
 
