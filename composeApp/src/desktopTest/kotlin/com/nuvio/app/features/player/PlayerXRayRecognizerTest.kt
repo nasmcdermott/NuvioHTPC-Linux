@@ -20,6 +20,9 @@ import kotlin.test.assertTrue
 class PlayerXRayRecognizerTest {
 
     private fun useTempOnnxNatives() {
+        // Only Windows needs the persistent DLL workaround. On Linux/macOS, ORT's own
+        // loader selects the matching natives from the jar and cleans its temporary files.
+        if (!System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) return
         if (System.getProperty("onnxruntime.native.path") != null) return
         val dir = Files.createTempDirectory("nuvio-xray-ort-test")
         for (library in listOf("onnxruntime.dll", "onnxruntime4j_jni.dll", "onnxruntime_providers_shared.dll")) {

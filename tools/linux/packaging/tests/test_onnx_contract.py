@@ -18,11 +18,21 @@ class OnnxPackageContractTest(unittest.TestCase):
         self.root = pathlib.Path(self.tmp.name)
         (self.root / 'lib/app').mkdir(parents=True)
         self.natives = {name: ('fixture ' + name).encode() for name in contract.NATIVES}
-        self.resources = {'backdrop-framing/' + name: ('fixture ' + name).encode() for name in contract.RESOURCES}
+        self.resources = {}
+        for directory, names in [('backdrop-framing', contract.RESOURCES),
+                                 ('face-recognition', contract.FACE_RECOGNITION_RESOURCES)]:
+            for name in names:
+                self.resources[directory + '/' + name] = ('fixture ' + directory + '/' + name).encode()
         self.payload = dict(self.natives, **self.resources)
-        patches = [patch.object(contract, 'NATIVES', {n: hashlib.sha256(b).hexdigest() for n, b in self.natives.items()}),
-                   patch.object(contract, 'RESOURCES', {n.split('/', 1)[1]: hashlib.sha256(b).hexdigest()
-                                                       for n, b in self.resources.items()})]
+        patches = [
+            patch.object(contract, 'NATIVES', {n: hashlib.sha256(b).hexdigest() for n, b in self.natives.items()}),
+            patch.object(contract, 'RESOURCES', {n.split('/', 1)[1]: hashlib.sha256(b).hexdigest()
+                                                 for n, b in self.resources.items()
+                                                 if n.startswith('backdrop-framing/')}),
+            patch.object(contract, 'FACE_RECOGNITION_RESOURCES', {n.split('/', 1)[1]: hashlib.sha256(b).hexdigest()
+                                                                  for n, b in self.resources.items()
+                                                                  if n.startswith('face-recognition/')}),
+        ]
         for context in patches:
             context.start()
             self.addCleanup(context.stop)
@@ -90,10 +100,12 @@ class OnnxPackageContractTest(unittest.TestCase):
 
 class OnnxSourceResourceTest(unittest.TestCase):
     def test_source_models_and_full_notices_match_packaged_contract(self):
-        source = pathlib.Path(__file__).resolve().parents[4] / 'composeApp/src/desktopMain/resources/backdrop-framing'
-        for name, digest in contract.RESOURCES.items():
-            with self.subTest(name=name):
-                self.assertEqual(digest, hashlib.sha256((source / name).read_bytes()).hexdigest())
+        resources = pathlib.Path(__file__).resolve().parents[4] / 'composeApp/src/desktopMain/resources'
+        for directory, entries in [('backdrop-framing', contract.RESOURCES),
+                                   ('face-recognition', contract.FACE_RECOGNITION_RESOURCES)]:
+            for name, digest in entries.items():
+                with self.subTest(path=directory + '/' + name):
+                    self.assertEqual(digest, hashlib.sha256((resources / directory / name).read_bytes()).hexdigest())
 
 
 if __name__ == '__main__':

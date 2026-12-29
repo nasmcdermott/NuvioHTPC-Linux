@@ -2,7 +2,8 @@
 
 Native hashes are from com.microsoft.onnxruntime:onnxruntime:1.31.0 on Maven
 Central (JAR SHA256 d3f903af31fe8f01300adb6b2b67297aa5bee7895909afc32e76ef29a3921149).
-Model and notice provenance is retained in backdrop-framing/NOTICE.txt.
+Model and notice provenance is retained in backdrop-framing/NOTICE.txt and
+face-recognition/NOTICE.txt.
 """
 import hashlib
 import os
@@ -25,10 +26,16 @@ RESOURCES = {
     'LICENSE-YUNET.txt': 'c83b8120c50ccbd4c4f96edf53141bdd566ebb8f8e9227e415326aa1b1aba958',
     'LICENSE-ONNXRUNTIME.txt': '2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c',
 }
+FACE_RECOGNITION_RESOURCES = {
+    'sface.onnx': 'fb143eea07838aa532d1c95df5f69899974ea0140e1fba05e94204be13ed74ee',
+    'NOTICE.txt': '47d70568ee6b1741ce38bdd7d642d970beee020a12bca0d927f558126c0d463b',
+}
 
 
 def verify_packaged_onnx(image, abi_check, jars=None):
-    expected = dict(NATIVES, **{'backdrop-framing/' + name: sha for name, sha in RESOURCES.items()})
+    expected = dict(NATIVES)
+    expected.update({'backdrop-framing/' + name: sha for name, sha in RESOURCES.items()})
+    expected.update({'face-recognition/' + name: sha for name, sha in FACE_RECOGNITION_RESOURCES.items()})
     found, payloads = {}, {}
     for path in (sorted((image / 'lib/app').glob('*.jar')) if jars is None else jars):
         with zipfile.ZipFile(path) as jar:

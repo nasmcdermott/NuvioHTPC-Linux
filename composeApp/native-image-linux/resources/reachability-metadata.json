@@ -10,6 +10,9 @@
       "glob": "backdrop-framing/**"
     },
     {
+      "glob": "face-recognition/**"
+    },
+    {
       "glob": "anime-list-mini.json"
     },
     {

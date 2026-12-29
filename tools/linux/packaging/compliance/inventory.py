@@ -456,6 +456,14 @@ def build_inventory(repo, inputs, cache, package_rows, owner_rows, runtime=None,
             components['application'].setdefault('font_assets', []).extend(
                 {'path': n, 'sha256': hashlib.sha256(z.read(n)).hexdigest(), 'license': None}
                 for n in z.namelist() if n.endswith(('.ttf', '.otf')) and name == 'u2netp.onnx')
+    # Pause-overlay scene cast recognition (X-Ray): OpenCV Zoo SFace, Apache-2.0.
+    with zipfile.ZipFile(jar) as z:
+        path = 'face-recognition/sface.onnx'
+        notice = 'face-recognition/NOTICE.txt'
+        components['model:sface.onnx'] = {'id': 'model:sface.onnx', 'version': 'exact model SHA256',
+            'sha256': hashlib.sha256(z.read(path)).hexdigest(), 'source': 'https://github.com/UmbraProjects/NuvioDesktop/blob/eb03a9ca787a6b1e54178c4e23e9ad40bc648a5b/composeApp/src/desktopMain/resources/' + path,
+            'license_evidence': {'path': notice, 'sha256': hashlib.sha256(z.read(notice)).hexdigest()},
+            'modifications': 'none', 'gaps': ['MODEL_EXPORT_PREFERRED_FORM_REVIEW']}
     # The music visualiser's beat grid: Beat This! (CPJKU, MIT), ONNX export by beat-this-rs (MIT).
     for name in ('beat_this_small.onnx', 'mel_spectrogram.onnx'):
         path = 'beat-tracking/' + name

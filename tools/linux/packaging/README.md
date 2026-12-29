@@ -588,10 +588,11 @@ rights evidence, and a BLOCKED assessment for each format. Its
 or replace legal review. This is a redistribution inventory, not legal certification. Frozen WebKit/media
 snapshots require deliberate security refreshes, not indefinite deployment.
 
-The Umbra snapshot also packages CPU ONNX Runtime Java 1.31.0 and the unchanged
-U2NetP/YuNet hero-framing models. Full model/runtime licenses and pinned model
-hashes are in `backdrop-framing/` inside the application JAR, embedded verbatim in
-`lib/nuvio`; the ONNX dependency retains its third-party notices.
+The Umbra snapshot also packages CPU ONNX Runtime Java 1.31.0, the unchanged
+U2NetP/YuNet hero-framing models and OpenCV Zoo's SFace model for pause-overlay
+X-Ray cast recognition. Full model/runtime licenses and pinned model
+hashes are in `backdrop-framing/` and `face-recognition/` inside the application JAR,
+embedded verbatim in `lib/nuvio`; the ONNX dependency retains its third-party notices.
 `onnx_contract.py` checks the Linux JNI/core bytes, model/license bytes, CPU
 dependencies and ABI floor in the exact native-image input JARs, and verification
 requires those bytes in the shipped executable (DEB, Flatpak readback, AppImage). See the
