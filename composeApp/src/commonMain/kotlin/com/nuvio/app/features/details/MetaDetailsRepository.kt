@@ -1088,18 +1088,46 @@ object MetaDetailsRepository {
 
     /**
      * fork:watch-next-feed — what the warm lightweight disk cache already holds for a title, with
-     * no network cost: the Watch-Next feed's publish-time enrichment (genres, release year) reads
-     * this first, and only a miss falls through to a budgeted fetch, so a title the user has ever
-     * opened enriches on the first publish instead of waiting for enrichment cycles. Same request
-     * key and settings fingerprint the lightweight path files it under, so a hit is exactly the
-     * record the hero would show; the cache answers null when the Metadata Cache setting is Off.
+     * no network cost: the Watch-Next feed's publish-time enrichment (summary, genres, release
+     * year, logo) reads this first, and only a miss falls through to a budgeted fetch, so a title
+     * the user has ever opened enriches on the first publish instead of waiting for enrichment
+     * cycles.
+     *
+     * The app warms both request-key families: hero/artwork prewarm and TMDB-image callers file
+     * under `:tmdb`, while addon-mode callers file under `:addon`. Reading only `:addon` missed
+     * every entry the hero prewarm had just written. Try the preferred key first, then the other,
+     * always with the current settings fingerprint; prefer a record carrying hero text over a
+     * logo-only one. The cache answers null when the Metadata Cache setting is Off.
      */
     suspend fun cachedLightweightMetaForFeed(type: String, id: String): MetaDetails? {
         val lookupId = resolveMetaLookupId(itemId = id, itemType = type)
-        return LightweightMetaDiskCache.get(
-            requestKey = "$type:$lookupId:addon",
-            context = lightweightDiskContext(),
-        )?.meta
+        val context = lightweightDiskContext()
+        val tmdb = TmdbSettingsRepository.snapshot()
+        val preferTmdbImages = tmdb.enabled && tmdb.hasApiKey && tmdb.useArtwork
+        val hits = lightweightFeedRequestKeys(
+            type = type,
+            lookupId = lookupId,
+            preferTmdbImages = preferTmdbImages,
+        ).mapNotNull { key -> LightweightMetaDiskCache.get(requestKey = key, context = context)?.meta }
+        return hits.firstOrNull { it.hasCompleteFeedMeta() }
+            ?: hits.firstOrNull { it.hasUsableHeroText() }
+            ?: hits.firstOrNull()
+    }
+
+    /**
+     * fork:watch-next-feed — request keys for the feed's warm-cache read, mirroring the
+     * lightweight path's own `:tmdb`/`:addon` keying. Both are tried under the same context; the
+     * preferred one matches what the app's hero/artwork prewarm or addon-mode caller actually
+     * wrote for the current settings.
+     */
+    internal fun lightweightFeedRequestKeys(
+        type: String,
+        lookupId: String,
+        preferTmdbImages: Boolean,
+    ): List<String> = if (preferTmdbImages) {
+        listOf("$type:$lookupId:tmdb", "$type:$lookupId:addon")
+    } else {
+        listOf("$type:$lookupId:addon", "$type:$lookupId:tmdb")
     }
 
     /**
@@ -1446,7 +1474,7 @@ object MetaDetailsRepository {
      * source, whether TVDB can answer, and which addons are enabled. A disk entry made under any
      * other combination is a miss. Hashed - the addon URLs carry user configs and keys.
      */
-    private fun lightweightDiskContext(): String {
+    internal fun lightweightDiskContext(): String {
         val tmdb = TmdbSettingsRepository.snapshot()
         val addons = AddonRepository.uiState.value.addons
             .enabledAddons()
@@ -1483,6 +1511,9 @@ object MetaDetailsRepository {
         !description.isNullOrBlank() ||
             genres.any { it.isNotBlank() } ||
             !releaseInfo.isNullOrBlank()
+
+    private fun MetaDetails.hasCompleteFeedMeta(): Boolean =
+        hasUsableHeroText() && !logo.isNullOrBlank()
 
     /**
      * Budget for one addon meta fetch **including its enrichment** — plan §21.4.
