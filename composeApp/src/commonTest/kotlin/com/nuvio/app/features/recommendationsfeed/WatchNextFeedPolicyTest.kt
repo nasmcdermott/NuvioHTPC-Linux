@@ -213,7 +213,7 @@ class WatchNextFeedPolicyTest {
     }
 
     @Test
-    fun `episode next cards skip hero enrichment`() = kotlinx.coroutines.runBlocking {
+    fun `episode next cards carry the episode synopsis`() = kotlinx.coroutines.runBlocking {
         val document = buildWatchNextDocument(
             entries = emptyList(),
             updatedAtMs = 1L,
@@ -221,15 +221,33 @@ class WatchNextFeedPolicyTest {
                 CachedNextUpItem(
                     contentId = "tt1375666", contentType = "series", name = "South Park",
                     videoId = "sp-s29e07", season = 29, episode = 7, episodeTitle = "City Endings",
+                    pauseDescription = "City Endings episode synopsis",
                     logo = "snapshot-logo",
                     hasAired = true, lastWatched = 50L, sortTimestamp = 50L,
                 ),
             ),
-            nextMetaFor = { _, _ -> WatchNextTitleMeta(summary = "should not enrich episodes") },
+            nextMetaFor = { _, _ -> WatchNextTitleMeta(summary = "Series synopsis") },
         )
         val card = document.cards.single()
         assertEquals("snapshot-logo", card.artwork?.logo)
-        assertNull(card.summary)
+        assertEquals("City Endings episode synopsis", card.summary)
+    }
+
+    @Test
+    fun `episode next cards fall back to the series synopsis when the episode has none`() = kotlinx.coroutines.runBlocking {
+        val document = buildWatchNextDocument(
+            entries = emptyList(),
+            updatedAtMs = 1L,
+            nextUp = listOf(
+                CachedNextUpItem(
+                    contentId = "tt1375666", contentType = "series", name = "South Park",
+                    videoId = "sp-s29e07", season = 29, episode = 7, episodeTitle = "City Endings",
+                    hasAired = true, lastWatched = 50L, sortTimestamp = 50L,
+                ),
+            ),
+            nextMetaFor = { _, _ -> WatchNextTitleMeta(summary = "Series synopsis") },
+        )
+        assertEquals("Series synopsis", document.cards.single().summary)
     }
 
     @Test
@@ -363,6 +381,7 @@ class WatchNextFeedPolicyTest {
         progressPercent: Float? = null,
         source: String = WatchProgressSourceLocal,
         logo: String? = null,
+        pauseDescription: String? = null,
     ): WatchProgressEntry = WatchProgressEntry(
         logo = logo,
         contentType = parentType,
@@ -373,6 +392,7 @@ class WatchNextFeedPolicyTest {
         seasonNumber = seasonNumber,
         episodeNumber = episodeNumber,
         episodeTitle = episodeTitle,
+        pauseDescription = pauseDescription,
         lastPositionMs = lastPositionMs,
         durationMs = durationMs,
         lastUpdatedEpochMs = lastUpdatedEpochMs,
@@ -397,7 +417,7 @@ class WatchNextFeedPolicyTest {
     }
 
     @Test
-    fun `episode cards carry the series logo and summary but none of the title labelling`() = kotlinx.coroutines.runBlocking {
+    fun `episode cards carry the series logo and fall back to series summary without episode text`() = kotlinx.coroutines.runBlocking {
         val card = listOf(
             entry(
                 videoId = "tt1520181:2:5",
@@ -408,10 +428,6 @@ class WatchNextFeedPolicyTest {
                 episodeTitle = "The Red Dragon and the Gold",
             ),
         ).toWatchNextCards(
-            // The lookup rides the series' own enrichment; the mapper takes the logo AND the
-            // series overview (2026-12-02: the hero's synopsis line was movies-only because
-            // episodes never carried text) — but genres/year stay off, the consumer's S/E
-            // subtitle owns that band.
             metaFor = { _, _ ->
                 WatchNextTitleMeta(genres = listOf("Drama"), releaseYear = 2022, logo = "series-logo", summary = "series summary")
             },
@@ -424,6 +440,29 @@ class WatchNextFeedPolicyTest {
     }
 
     @Test
+    fun `episode cards carry the episode synopsis instead of the series overview`() = kotlinx.coroutines.runBlocking {
+        val card = listOf(
+            entry(
+                videoId = "tt1520181:2:5",
+                parentMetaId = "tt1520181",
+                parentType = "series",
+                seasonNumber = 2,
+                episodeNumber = 5,
+                episodeTitle = "The Red Dragon and the Gold",
+                pauseDescription = "Episode-specific synopsis",
+            ),
+        ).toWatchNextCards(
+            metaFor = { _, _ ->
+                WatchNextTitleMeta(genres = listOf("Drama"), releaseYear = 2022, logo = "series-logo", summary = "series summary")
+            },
+        ).single()
+        assertEquals("series-logo", card.artwork?.logo)
+        assertNull(card.genres)
+        assertNull(card.releaseYear)
+        assertEquals("Episode-specific synopsis", card.summary)
+    }
+
+    @Test
     fun `next episode cards carry the series logo from the free reader`() = kotlinx.coroutines.runBlocking {
         val card = buildWatchNextDocument(
             entries = emptyList(),
@@ -432,6 +471,7 @@ class WatchNextFeedPolicyTest {
                 CachedNextUpItem(
                     contentId = "tt1375666", contentType = "series", name = "South Park",
                     videoId = "sp-s29e07", season = 29, episode = 7, episodeTitle = "City Endings",
+                    pauseDescription = "Episode synopsis",
                     hasAired = true, lastWatched = 50L, sortTimestamp = 50L,
                 ),
             ),
@@ -440,7 +480,7 @@ class WatchNextFeedPolicyTest {
             },
         ).cards.single()
         assertEquals("series-logo", card.artwork?.logo)
-        assertNull(card.summary)
+        assertEquals("Episode synopsis", card.summary)
     }
 
     @Test

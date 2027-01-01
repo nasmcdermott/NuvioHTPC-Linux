@@ -70,8 +70,8 @@ internal suspend fun List<CachedNextUpItem>.toWatchNextNextCards(
 private suspend fun CachedNextUpItem.toWatchNextNextCard(
     metaFor: suspend (parentMetaType: String, parentMetaId: String) -> WatchNextTitleMeta?,
 ): WatchNextCard {
-    // Episodes keep the season/episode line and skip enrichment (spec §3); non-episode next cards
-    // may still carry a logo/summary for the hero.
+    // Episodes keep the season/episode line and skip genres/year enrichment (spec §3); they still
+    // consult the series' own record for the hero wordmark and the series-synopsis fallback.
     val isEpisode = contentType.equals("series", true) && season != null && episode != null
     val titleMeta = if (isEpisode) {
         null
@@ -79,11 +79,12 @@ private suspend fun CachedNextUpItem.toWatchNextNextCard(
         runCatching { metaFor(contentType, contentId) }.getOrNull()
     }
     // Episode cards still carry the hero's wordmark — the series' logo (spec §3, 2026-12-01).
-    val seriesLogo = if (isEpisode) {
-        runCatching { metaFor("series", contentId) }.getOrNull()?.logo
+    val seriesMeta = if (isEpisode) {
+        runCatching { metaFor("series", contentId) }.getOrNull()
     } else {
         null
     }
+    val episodeSummary = pauseDescription?.trim()?.takeIf { it.isNotBlank() }
     return WatchNextCard(
     id = nextFeedCardId(),
     kind = if (isReleaseAlert || isNewSeasonRelease) WatchNextCardKind.NEW else WatchNextCardKind.NEXT,
@@ -110,9 +111,9 @@ private suspend fun CachedNextUpItem.toWatchNextNextCard(
         poster = poster,
         thumb = episodeThumbnail ?: backdrop,
         background = backdrop,
-        logo = logo ?: titleMeta?.logo ?: seriesLogo,
+        logo = logo ?: titleMeta?.logo ?: seriesMeta?.logo,
     ),
-    summary = titleMeta?.summary,
+    summary = episodeSummary ?: titleMeta?.summary ?: seriesMeta?.summary?.takeIf { it.isNotBlank() },
     // Unstarted by definition: no position, unknown runtime until the title is opened.
     durationMs = null,
     // spec §3: "when the user last engaged" — the stamp the consumer sorts rows by. Nuvio's own
@@ -228,16 +229,21 @@ internal suspend fun WatchProgressEntry.toWatchNextCard(
     // Episode cards still carry the hero's wordmark — the SERIES' logo (spec §3, 2026-12-01):
     // the hero shows the show's title treatment over the still, and the lookup rides the same
     // enrichment the series' own card would use. Genres/year stay off episodes (the consumers'
-    // S/E subtitle owns that band), but the hero's synopsis line was movies-only because
-    // episodes never carried any text (live 2026-12-02): episodes now take the SERIES
-    // overview as summary — the show's plot is what a hero for one episode of it conveys.
+    // S/E subtitle owns that band). The hero's synopsis is the EPISODE's own overview (carried
+    // from the row aggregate's pauseDescription); the series overview remains only the fallback
+    // for episodes whose synopsis is unavailable.
     val seriesMeta = if (cardType == WatchNextCardType.EPISODE) {
         metaFor(parentMetaType, parentMetaId)
     } else {
         null
     }
     val seriesLogo = seriesMeta?.logo
-    val episodeSummary = seriesMeta?.summary?.takeIf { it.isNotBlank() }
+    val episodeSummary = if (cardType == WatchNextCardType.EPISODE) {
+        pauseDescription?.trim()?.takeIf { it.isNotBlank() }
+            ?: seriesMeta?.summary?.takeIf { it.isNotBlank() }
+    } else {
+        null
+    }
     return WatchNextCard(
         id = feedCardId(),
         kind = WatchNextCardKind.CONTINUE,

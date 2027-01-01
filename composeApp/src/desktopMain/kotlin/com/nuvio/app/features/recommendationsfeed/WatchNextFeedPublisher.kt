@@ -129,6 +129,7 @@ internal object WatchNextFeedPublisher {
         episodeNumber = episode,
         episodeTitle = episodeTitle,
         episodeThumbnail = episodeThumbnail,
+        pauseDescription = pauseDescription,
         lastPositionMs = position,
         durationMs = duration,
         lastUpdatedEpochMs = lastWatched,
