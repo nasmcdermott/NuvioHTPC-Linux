@@ -5,6 +5,7 @@ import com.nuvio.app.core.perf.PerfTelemetry
 import com.nuvio.app.features.addons.httpRequestRaw
 import com.nuvio.app.features.trakt.TraktCalendarEntry
 import com.nuvio.app.features.trakt.TraktCalendarUiState
+import com.nuvio.app.features.trakt.TraktPlatformClock
 import com.nuvio.app.features.trakt.addMonth
 import com.nuvio.app.features.trakt.calendarDaysInMonth
 import kotlinx.coroutines.CancellationException
@@ -24,12 +25,21 @@ import kotlinx.serialization.json.Json
 import nuvio.composeapp.generated.resources.*
 import com.nuvio.app.core.i18n.localizedString
 
+internal const val MDBLIST_CALENDAR_CACHE_TTL_MS = 15 * 60 * 1000L
+
+internal fun isMdbListCalendarMonthFresh(
+    loadedAtMs: Long?,
+    nowMs: Long,
+    ttlMs: Long = MDBLIST_CALENDAR_CACHE_TTL_MS,
+): Boolean = loadedAtMs != null && nowMs - loadedAtMs in 0 until ttlMs
+
 /**
  * Calendar data backed by MDBList's authenticated `/calendar/events` endpoint.
  *
  * MDBList limits a request to a 120-day range and 1,000 events. Loading one calendar month per
  * request stays comfortably inside both limits and mirrors the existing Trakt repository's
- * on-demand month paging.
+ * on-demand month paging. Loaded months expire after [MDBLIST_CALENDAR_CACHE_TTL_MS] so an HTPC
+ * kept open across days or watchlist edits refreshes cleanly on the next visit.
  */
 internal object MdbListCalendarRepository {
     private val log = Logger.withTag("MdbListCalendar")
@@ -40,12 +50,12 @@ internal object MdbListCalendarRepository {
 
     private val mutex = Mutex()
     private val entriesByDate = mutableMapOf<String, List<TraktCalendarEntry>>()
-    private val loadedMonths = mutableSetOf<String>()
+    private val monthLoadedAtMs = mutableMapOf<String, Long>()
     private val inFlightMonths = mutableSetOf<String>()
 
     fun ensureLoaded() {
         val today = com.nuvio.app.features.trakt.epochMsToUtcDate(
-            com.nuvio.app.features.trakt.TraktPlatformClock.nowEpochMs(),
+            TraktPlatformClock.nowEpochMs(),
         )
         ensureMonthsAround(today.year, today.month)
     }
@@ -62,10 +72,24 @@ internal object MdbListCalendarRepository {
         scope.launch { loadMonth(year, month) }
     }
 
+    /**
+     * Marks cached months stale without blanking what is already on screen, so the next calendar
+     * visit re-fetches in place (e.g. after a watchlist edit or forced library refresh).
+     */
+    fun invalidateCache() {
+        scope.launch {
+            mutex.withLock {
+                monthLoadedAtMs.clear()
+            }
+        }
+    }
+
     fun refreshAsync() {
         PerfTelemetry.count("MdbListCalendarRepository.refreshAsync")
         scope.launch {
-            resetState()
+            mutex.withLock {
+                monthLoadedAtMs.clear()
+            }
             ensureLoaded()
         }
     }
@@ -82,15 +106,19 @@ internal object MdbListCalendarRepository {
     private suspend fun resetState() {
         mutex.withLock {
             entriesByDate.clear()
-            loadedMonths.clear()
+            monthLoadedAtMs.clear()
             inFlightMonths.clear()
         }
     }
 
     private suspend fun loadMonth(year: Int, month: Int) {
         val monthKey = calendarMonthKey(year, month)
+        val now = TraktPlatformClock.nowEpochMs()
         val shouldFetch = mutex.withLock {
-            if (monthKey in loadedMonths || monthKey in inFlightMonths) {
+            if (
+                isMdbListCalendarMonthFresh(monthLoadedAtMs[monthKey], now) ||
+                monthKey in inFlightMonths
+            ) {
                 false
             } else {
                 inFlightMonths.add(monthKey)
@@ -150,7 +178,7 @@ internal object MdbListCalendarRepository {
                 }
 
             mutex.withLock {
-                loadedMonths.add(monthKey)
+                monthLoadedAtMs[monthKey] = TraktPlatformClock.nowEpochMs()
                 val monthPrefix = "$monthKey-"
                 entriesByDate.keys
                     .filter { it.startsWith(monthPrefix) }
@@ -182,6 +210,7 @@ internal object MdbListCalendarRepository {
                 "?apikey=$apiKey&start=$startDate&end=$endDate&limit=1000",
             headers = mapOf("Accept" to "application/json"),
             body = "",
+            allowLargeResponse = true,
         )
         if (response.status !in 200..299) {
             error("MDBList /calendar/events returned ${response.status}")

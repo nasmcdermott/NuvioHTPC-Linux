@@ -179,6 +179,7 @@ internal object YamtrackScrobbleAdapter : TrackingScrobbler {
 
 internal object YamtrackWatchedAdapter : TrackingWatchedProvider {
     override val providerId: TrackingProviderId = TrackingProviderId.YAMTRACK
+    override val alwaysReturnsFullHistory: Boolean = true
 
     override suspend fun pull(profileId: Int, pageSize: Int): List<WatchedItem> {
         if (profileId != ProfileRepository.activeProfileId) return emptyList()

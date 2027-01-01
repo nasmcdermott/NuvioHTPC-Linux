@@ -134,6 +134,8 @@ import nuvio.composeapp.generated.resources.settings_continue_watching_up_next_d
 import nuvio.composeapp.generated.resources.settings_continue_watching_up_next_title
 import nuvio.composeapp.generated.resources.settings_continue_watching_use_episode_thumbnails_description
 import nuvio.composeapp.generated.resources.settings_continue_watching_use_episode_thumbnails_title
+import nuvio.composeapp.generated.resources.settings_continue_watching_hide_card_overlay_description
+import nuvio.composeapp.generated.resources.settings_continue_watching_hide_card_overlay_title
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -326,6 +328,15 @@ internal fun LazyListScope.continueWatchingSettingsContent(
                         onCheckedChange = ContinueWatchingPreferencesRepository::setBlurNextUp,
                     )
                 }
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_continue_watching_hide_card_overlay_title),
+                    description = stringResource(Res.string.settings_continue_watching_hide_card_overlay_description),
+                    checked = preferences.hideCardOverlay,
+                    isTablet = isTablet,
+                    modifier = Modifier.settingsScrollAnchor(SettingsScrollAnchor.searchKey("x-cw-hide-card-overlay")),
+                    onCheckedChange = ContinueWatchingPreferencesRepository::setHideCardOverlay,
+                )
                 SettingsGroupDivider(isTablet = isTablet)
                 SettingsChoiceRow(
                     title = stringResource(Res.string.settings_continue_watching_sort_mode_title),

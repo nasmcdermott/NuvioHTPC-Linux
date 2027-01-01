@@ -161,6 +161,7 @@ internal actual object PlayerSettingsStorage {
     private const val desktopLowVramModeKey = "desktop_low_vram_mode"
     private const val desktopAnimeModeKey = "desktop_anime_mode"
     private const val desktopAnimeModeAutoEnabledKey = "desktop_anime_mode_auto_enabled"
+    private const val desktopShadersAllContentEnabledKey = "desktop_shaders_all_content_enabled"
     private const val desktopAnimeSkipUltraHdEnabledKey = "desktop_anime_skip_ultra_hd_enabled"
     private const val desktopAnimeTreatAnimationAsAnimeKey = "desktop_anime_treat_animation_as_anime"
     private const val desktopAnimeSvpEnabledKey = "desktop_anime_svp_enabled"
@@ -626,6 +627,8 @@ internal actual object PlayerSettingsStorage {
     actual fun saveDesktopAnimeMode(mode: String) = saveString(desktopAnimeModeKey, mode)
     actual fun loadDesktopAnimeModeAutoEnabled(): Boolean? = loadBoolean(desktopAnimeModeAutoEnabledKey)
     actual fun saveDesktopAnimeModeAutoEnabled(enabled: Boolean) = saveBoolean(desktopAnimeModeAutoEnabledKey, enabled)
+    actual fun loadDesktopShadersAllContentEnabled(): Boolean? = loadBoolean(desktopShadersAllContentEnabledKey)
+    actual fun saveDesktopShadersAllContentEnabled(enabled: Boolean) = saveBoolean(desktopShadersAllContentEnabledKey, enabled)
     actual fun loadDesktopAnimeTreatAnimationAsAnime(): Boolean? =
         loadBoolean(desktopAnimeTreatAnimationAsAnimeKey)
     actual fun saveDesktopAnimeTreatAnimationAsAnime(enabled: Boolean) =

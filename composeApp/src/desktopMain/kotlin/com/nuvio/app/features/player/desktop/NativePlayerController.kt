@@ -42,6 +42,10 @@ import com.nuvio.app.features.player.desktopColorGrade
 import com.nuvio.app.features.player.presetGrade
 import com.nuvio.app.features.player.DesktopColorProfile
 import com.nuvio.app.features.player.DesktopCustomShaderCatalog
+import com.nuvio.app.features.player.customShaderSelectionLabel
+import com.nuvio.app.features.player.encodeSelectedCustomShaderPaths
+import com.nuvio.app.features.player.parseSelectedCustomShaderPaths
+import com.nuvio.app.features.player.toggleSelectedCustomShaderPath
 import com.nuvio.app.features.player.DesktopHdrMode
 import com.nuvio.app.features.player.DesktopMpvConfigMode
 import com.nuvio.app.features.player.DeviceLanguagePreferences
@@ -1498,27 +1502,34 @@ internal class NativePlayerController(
             }
     }
 
-    // The choice currently in effect: a session force wins; otherwise the persisted preset counts
-    // only when it would actually auto-apply (auto-detect on + detected anime), else Off. Cycling
-    // therefore always starts from what the user is really seeing on screen.
-    private fun AnimeShaderChoice.isSelected(settings: com.nuvio.app.features.player.PlayerSettingsUiState): Boolean {
+    private fun effectiveAnimeShaderState(
+        settings: com.nuvio.app.features.player.PlayerSettingsUiState,
+    ): Pair<DesktopAnimeMode, List<String>> {
         val override = settings.desktopAnimeSessionOverride
-        val (effectiveMode, effectiveShaderPath) = when {
-            override != null -> override.mode to override.customShaderPath
+        return when {
+            override != null -> override.mode to parseSelectedCustomShaderPaths(override.customShaderPath)
+            settings.desktopShadersAllContentEnabled && settings.desktopAnimeMode != DesktopAnimeMode.Off ->
+                settings.desktopAnimeMode to parseSelectedCustomShaderPaths(settings.desktopCustomShaderSelectedPath)
             settings.desktopAnimeModeAutoEnabled && isAnimeContentDetected ->
-                settings.desktopAnimeMode to settings.desktopCustomShaderSelectedPath
-            else -> DesktopAnimeMode.Off to ""
+                settings.desktopAnimeMode to parseSelectedCustomShaderPaths(settings.desktopCustomShaderSelectedPath)
+            else -> DesktopAnimeMode.Off to emptyList()
         }
+    }
+
+    // The choice currently in effect: a session force wins; otherwise the persisted preset counts
+    // when "Apply to all videos" is on or when it auto-applies to detected anime, else Off.
+    private fun AnimeShaderChoice.isSelected(settings: com.nuvio.app.features.player.PlayerSettingsUiState): Boolean {
+        val (effectiveMode, effectiveShaderPaths) = effectiveAnimeShaderState(settings)
         return if (effectiveMode == DesktopAnimeMode.CustomShader) {
-            mode == DesktopAnimeMode.CustomShader && customShaderPath == effectiveShaderPath
+            mode == DesktopAnimeMode.CustomShader && customShaderPath in effectiveShaderPaths
         } else {
             mode == effectiveMode
         }
     }
 
     private fun applyAnimeShaderChoice(choice: AnimeShaderChoice) {
-        // Session-scoped force: applies to this playback session (including binged next episodes)
-        // regardless of anime detection, and never touches the persisted preset/auto settings.
+        // Session-scoped force (used by F10 cycling and built-in Anime4K presets): applies to this
+        // playback session regardless of anime detection without changing persisted Anime4K rules.
         PlayerSettingsRepository.setDesktopAnimeSessionOverride(
             DesktopAnimeSessionOverride(
                 mode = choice.mode,
@@ -1543,7 +1554,52 @@ internal class NativePlayerController(
 
     private fun selectAnimeShader(index: Int) {
         val settings = PlayerSettingsRepository.uiState.value
-        animeShaderChoices(settings).getOrNull(index)?.let(::applyAnimeShaderChoice)
+        val choice = animeShaderChoices(settings).getOrNull(index) ?: return
+        when (choice.mode) {
+            DesktopAnimeMode.CustomShader -> {
+                // Custom GLSL shaders toggle into an ordered multi-shader chain and persist across
+                // restarts (including on live-action videos, where general upscalers are often used).
+                val (effectiveMode, effectivePaths) = effectiveAnimeShaderState(settings)
+                val basePaths = if (effectiveMode == DesktopAnimeMode.CustomShader) effectivePaths else emptyList()
+                val nextPaths = toggleSelectedCustomShaderPath(basePaths, choice.customShaderPath)
+                PlayerSettingsRepository.setDesktopAnimeSessionOverride(null)
+                if (nextPaths.isEmpty()) {
+                    PlayerSettingsRepository.setDesktopCustomShaderSelectedPath("")
+                    PlayerSettingsRepository.setDesktopAnimeMode(DesktopAnimeMode.Off)
+                    showPresetPill(
+                        localizedString(Res.string.player_hud_anime),
+                        localizedString(DesktopAnimeMode.Off.labelRes),
+                    )
+                } else {
+                    PlayerSettingsRepository.setDesktopCustomShaderSelectedPath(
+                        encodeSelectedCustomShaderPaths(nextPaths),
+                    )
+                    PlayerSettingsRepository.setDesktopAnimeMode(DesktopAnimeMode.CustomShader)
+                    if (!isAnimeContentDetected) {
+                        PlayerSettingsRepository.setDesktopShadersAllContentEnabled(true)
+                    } else if (!settings.desktopShadersAllContentEnabled && !settings.desktopAnimeModeAutoEnabled) {
+                        PlayerSettingsRepository.setDesktopAnimeModeAutoEnabled(true)
+                    }
+                    val available = DesktopCustomShaderCatalog.availableShaders(settings.desktopCustomShaderPaths)
+                    showPresetPill(
+                        localizedString(Res.string.player_hud_anime),
+                        customShaderSelectionLabel(nextPaths, available).ifBlank { choice.label },
+                    )
+                }
+            }
+            DesktopAnimeMode.Off -> {
+                if (settings.desktopAnimeMode == DesktopAnimeMode.CustomShader ||
+                    settings.desktopShadersAllContentEnabled
+                ) {
+                    PlayerSettingsRepository.setDesktopAnimeSessionOverride(null)
+                    PlayerSettingsRepository.setDesktopAnimeMode(DesktopAnimeMode.Off)
+                    showPresetPill(localizedString(Res.string.player_hud_anime), choice.label)
+                } else {
+                    applyAnimeShaderChoice(choice)
+                }
+            }
+            else -> applyAnimeShaderChoice(choice)
+        }
         // Re-push so a kept-open context menu reflects the new selection right away.
         openAnimeShaderContextMenu()
     }

@@ -506,6 +506,7 @@ private fun HomeContinueWatchingSectionContent(
                         basePosterWidthDpOverride = fittedPosterWidthDpOverride,
                         useEpisodeThumbnails = useEpisodeThumbnails,
                         blurNextUp = blurNextUp,
+                        hideCardOverlay = continueWatchingPreferences.hideCardOverlay,
                         onClick = onItemClick?.let { { it(item) } },
                         onLongClick = onItemLongPress?.let { { it(item) } },
                         sourceShortcut = sourceShortcut,
@@ -526,6 +527,7 @@ private fun HomeContinueWatchingSectionContent(
                         cardHeight = posterCardHeight,
                         useEpisodeThumbnails = useEpisodeThumbnails,
                         blurNextUp = blurNextUp,
+                        hideCardOverlay = continueWatchingPreferences.hideCardOverlay,
                         onClick = onItemClick?.let { { it(item) } },
                         onLongClick = onItemLongPress?.let { { it(item) } },
                         sourceShortcut = sourceShortcut,
@@ -1148,6 +1150,7 @@ private fun ContinueWatchingCard(
     basePosterWidthDpOverride: Int?,
     useEpisodeThumbnails: Boolean,
     blurNextUp: Boolean,
+    hideCardOverlay: Boolean = false,
     onClick: (() -> Unit)?,
     onLongClick: (() -> Unit)?,
     sourceShortcut: ContinueWatchingSourceShortcutState? = null,
@@ -1222,69 +1225,77 @@ private fun ContinueWatchingCard(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(if (shouldBlurArtwork) Modifier.blur(18.dp) else Modifier)
-                    .drawWithContent {
-                        drawContent()
+                    .then(
+                        if (hideCardOverlay) {
+                            Modifier
+                        } else {
+                            Modifier.drawWithContent {
+                                drawContent()
 
-                        val startY = size.height * 0.45f
-                        val gradient = Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.0f to Color.Transparent,
-                                0.60f to backgroundColor.copy(alpha = 0.70f),
-                                1.0f to backgroundColor.copy(alpha = 0.95f),
-                            ),
-                            startY = startY,
-                            endY = size.height,
-                        )
+                                val startY = size.height * 0.45f
+                                val gradient = Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to Color.Transparent,
+                                        0.60f to backgroundColor.copy(alpha = 0.70f),
+                                        1.0f to backgroundColor.copy(alpha = 0.95f),
+                                    ),
+                                    startY = startY,
+                                    endY = size.height,
+                                )
 
-                        drawRect(
-                            brush = gradient,
-                            topLeft = Offset(-2f, startY),
-                            size = Size(size.width + 4f, (size.height - startY) + 4f),
-                        )
-                    },
+                                drawRect(
+                                    brush = gradient,
+                                    topLeft = Offset(-2f, startY),
+                                    size = Size(size.width + 4f, (size.height - startY) + 4f),
+                                )
+                            }
+                        },
+                    ),
                 contentScale = ContentScale.Crop,
                 onError = { onArtworkLoadFailed() },
             )
         }
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(cardMetrics.contentPadding),
-            verticalArrangement = Arrangement.spacedBy(cardMetrics.textGap),
-        ) {
-            if (episodeCode != null) {
+        if (!hideCardOverlay) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(cardMetrics.contentPadding),
+                verticalArrangement = Arrangement.spacedBy(cardMetrics.textGap),
+            ) {
+                if (episodeCode != null) {
+                    Text(
+                        text = episodeCode,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = cardMetrics.metaTextSize,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Text(
-                    text = episodeCode,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = cardMetrics.metaTextSize,
+                    text = item.title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = cardMetrics.titleTextSize,
                         fontWeight = FontWeight.SemiBold,
                     ),
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontSize = cardMetrics.titleTextSize,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (episodeTitle != null) {
-                Text(
-                    text = episodeTitle,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = cardMetrics.metaTextSize,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (episodeTitle != null) {
+                    Text(
+                        text = episodeTitle,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = cardMetrics.metaTextSize,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         Box(
@@ -1308,7 +1319,8 @@ private fun ContinueWatchingCard(
                 maxLines = 1,
             )
         }
-        if (item.progressFraction > 0f) {
+        val showProgressBar = !hideCardOverlay && item.progressFraction > 0f
+        if (showProgressBar) {
             ContinueWatchingEdgeProgressBar(
                 progress = item.progressFraction,
                 height = cardMetrics.progressHeight,
@@ -1317,7 +1329,7 @@ private fun ContinueWatchingCard(
         }
         ContinueWatchingSourceShortcutButton(
             shortcut = sourceShortcut,
-            cornerBottomInset = if (item.progressFraction > 0f) {
+            cornerBottomInset = if (showProgressBar) {
                 cardMetrics.progressHeight + 6.dp
             } else {
                 ContinueWatchingRemoveButtonInset
@@ -1513,6 +1525,7 @@ private fun ContinueWatchingPosterCard(
     cardHeight: Dp,
     useEpisodeThumbnails: Boolean,
     blurNextUp: Boolean,
+    hideCardOverlay: Boolean = false,
     onClick: (() -> Unit)?,
     onLongClick: (() -> Unit)?,
     sourceShortcut: ContinueWatchingSourceShortcutState? = null,
@@ -1575,7 +1588,8 @@ private fun ContinueWatchingPosterCard(
                     UpNextBadge(text = badgeText, compact = true, textSize = layout.posterBadgeTextSize)
                 }
             }
-            if (item.progressFraction > 0f) {
+            val showProgressBar = !hideCardOverlay && item.progressFraction > 0f
+            if (showProgressBar) {
                 ContinueWatchingEdgeProgressBar(
                     progress = item.progressFraction,
                     height = ContinueWatchingEdgeBarHeight,
@@ -1585,7 +1599,7 @@ private fun ContinueWatchingPosterCard(
             ContinueWatchingSourceShortcutButton(
                 shortcut = sourceShortcut,
                 // Clears the bar along the bottom edge.
-                cornerBottomInset = if (item.progressFraction > 0f) {
+                cornerBottomInset = if (showProgressBar) {
                     ContinueWatchingEdgeBarHeight + 6.dp
                 } else {
                     ContinueWatchingRemoveButtonInset

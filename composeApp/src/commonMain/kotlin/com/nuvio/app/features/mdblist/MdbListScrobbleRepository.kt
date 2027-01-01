@@ -163,13 +163,20 @@ internal object MdbListScrobbleRepository {
             when (response.status) {
                 in 200..299 -> {
                     lastStamp = ScrobbleStamp(action, itemKey, progress, System.currentTimeMillis())
-                    return interpretScrobbleResponse(action, response.status, response.body)
+                    return interpretScrobbleResponse(action, response.status, response.body).also { result ->
+                        if (action == "stop" && result.confirmsWatched) {
+                            // Drop the activity-gated watched cache so the post-playback pull reads
+                            // the new watch immediately instead of waiting on /sync/last_activities.
+                            MdbListSyncRepository.clearLocalState()
+                        }
+                    }
                 }
                 // MDBList v2 answers a repeated stop within 24 hours with 409 Conflict.
                 // Treat it as a confirmed watch, matching Simkl, rather than an error.
                 409 -> {
                     if (action == "stop") {
                         lastStamp = ScrobbleStamp(action, itemKey, progress, System.currentTimeMillis())
+                        MdbListSyncRepository.clearLocalState()
                         return interpretScrobbleResponse(action, response.status, response.body)
                     }
                     log.w { "MDBList scrobble $action: unexpected ${response.status} ${response.body.take(200)}" }

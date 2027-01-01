@@ -84,6 +84,12 @@ internal object SimklCalendarRepository {
         ensureLoaded()
     }
 
+    fun refreshAsync() {
+        if (!SimklAuthRepository.isAuthenticated.value) return
+        loaded = false
+        triggerLoad()
+    }
+
     fun onProfileChanged() {
         loadJob?.cancel()
         loaded = false

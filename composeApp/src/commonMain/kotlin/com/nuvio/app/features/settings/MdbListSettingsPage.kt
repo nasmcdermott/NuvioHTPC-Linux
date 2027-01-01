@@ -34,6 +34,7 @@ import nuvio.composeapp.generated.resources.settings_mdb_enable_tracking
 import nuvio.composeapp.generated.resources.settings_mdb_enable_tracking_description
 import nuvio.composeapp.generated.resources.settings_mdb_refresh_pace
 import nuvio.composeapp.generated.resources.settings_mdb_refresh_pace_description
+import nuvio.composeapp.generated.resources.settings_mdb_refresh_pace_ratings_only
 import nuvio.composeapp.generated.resources.settings_mdb_refresh_pace_standard
 import nuvio.composeapp.generated.resources.settings_mdb_refresh_pace_faster
 import nuvio.composeapp.generated.resources.settings_mdb_refresh_pace_fastest
@@ -59,6 +60,7 @@ import nuvio.composeapp.generated.resources.settings_mdb_refresh_show_idle
 import nuvio.composeapp.generated.resources.settings_mdb_refresh_show_idle_description
 import nuvio.composeapp.generated.resources.settings_mdb_refresh_not_found
 import nuvio.composeapp.generated.resources.settings_mdb_section_rating_providers
+import nuvio.composeapp.generated.resources.settings_mdb_section_refresh
 import nuvio.composeapp.generated.resources.settings_mdb_section_title
 import nuvio.composeapp.generated.resources.source_audience_score
 import nuvio.composeapp.generated.resources.source_imdb
@@ -121,14 +123,31 @@ internal fun LazyListScope.mdbListSettingsContent(
                         onApiKeyCommitted = MdbListSettingsRepository::setApiKey,
                     )
                 }
-                SettingsGroupDivider(isTablet = isTablet)
+            }
+        }
+    }
+
+    mdbListLibraryListsSection(isTablet = isTablet, settings = settings)
+
+    item {
+        SettingsSection(
+            title = stringResource(Res.string.settings_mdb_section_refresh),
+            isTablet = isTablet,
+        ) {
+            SettingsGroup(isTablet = isTablet) {
                 Column(modifier = Modifier.settingsScrollAnchor(SettingsScrollAnchor.searchKey("mdb-refresh-pace"))) {
                     RefreshRows(
                         isTablet = isTablet,
                         settings = settings,
                         controlsEnabled = providerControlsEnabled,
                     )
-                    if (settings.refreshPreset == MdbListRefreshPreset.Custom) {
+                    if (settings.hasApiKey && !settings.enabled) {
+                        SettingsGroupDivider(isTablet = isTablet)
+                        MdbListInfoRow(
+                            isTablet = isTablet,
+                            text = stringResource(Res.string.settings_mdb_refresh_pace_ratings_only),
+                        )
+                    } else if (settings.refreshPreset == MdbListRefreshPreset.Custom) {
                         SettingsGroupDivider(isTablet = isTablet)
                         MdbListInfoRow(
                             isTablet = isTablet,
@@ -139,8 +158,6 @@ internal fun LazyListScope.mdbListSettingsContent(
             }
         }
     }
-
-    mdbListLibraryListsSection(isTablet = isTablet, settings = settings)
 
     item {
         SettingsSection(

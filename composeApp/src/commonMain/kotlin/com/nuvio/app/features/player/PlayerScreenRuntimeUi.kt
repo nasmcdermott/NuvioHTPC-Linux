@@ -607,10 +607,12 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi() {
             // when no session force is set made picking a shader shift every composable after it, the
             // player surface among them, which restarted playback and dropped the force it was for.
             desktopAnimeModeLabel = playerSettingsUiState.desktopAnimeSessionOverride?.label
-                ?: if (playerSettingsUiState.desktopAnimeModeAutoEnabled && isAnimeContent) {
-                    stableLabels.animeModePreset
-                } else {
-                    stableLabels.animeModeOff
+                ?: when {
+                    (playerSettingsUiState.desktopShadersAllContentEnabled ||
+                        (playerSettingsUiState.desktopAnimeModeAutoEnabled && isAnimeContent)) &&
+                        playerSettingsUiState.desktopAnimeMode != DesktopAnimeMode.Off ->
+                        stableLabels.animeModePreset
+                    else -> stableLabels.animeModeOff
                 },
             desktopAnimeSvpEnabled = playerSettingsUiState.desktopAnimeSvpEnabled,
             rtxVsrEnabled = playerSettingsUiState.effectiveRtxVsrEnabled,
@@ -1219,8 +1221,16 @@ private fun PlayerScreenRuntime.playerControlsLabelsStable(nextEpisode: com.nuvi
         nextEpisode?.episode ?: 0,
         nextEpisode?.title.orEmpty(),
     )
+    val animeModePresetLabel = stringResource(playerSettingsUiState.desktopAnimeMode.labelRes)
+    val resolvedAnimeModePreset = if (playerSettingsUiState.desktopAnimeMode == DesktopAnimeMode.CustomShader) {
+        val selectedPaths = parseSelectedCustomShaderPaths(playerSettingsUiState.desktopCustomShaderSelectedPath)
+        val available = DesktopCustomShaderCatalog.availableShaders(playerSettingsUiState.desktopCustomShaderPaths)
+        customShaderSelectionLabel(selectedPaths, available).ifBlank { animeModePresetLabel }
+    } else {
+        animeModePresetLabel
+    }
     return PlayerControlsStableLabels(
-        animeModePreset = stringResource(playerSettingsUiState.desktopAnimeMode.labelRes),
+        animeModePreset = resolvedAnimeModePreset,
         animeModeOff = stringResource(DesktopAnimeMode.Off.labelRes),
         nextEpisodeHeader = stringResource(Res.string.player_next_episode),
         nextEpisodeTitle = if (nextEpisode != null) nextEpisodeTitle else "",

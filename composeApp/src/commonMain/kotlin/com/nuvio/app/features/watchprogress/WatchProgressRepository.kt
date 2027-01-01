@@ -604,14 +604,19 @@ object WatchProgressRepository {
             loadFromDisk(profileId)
         }
 
-        if (shouldUseTraktProgress()) {
-            log.d { "Force refreshing Trakt watch progress for profile $profileId" }
-            runCatching { TraktProgressRepository.refreshNow() }
-                .onFailure { error ->
-                    if (error is CancellationException) throw error
-                    log.e(error) { "Failed to force refresh Trakt progress" }
-                }
-            publish()
+        if (activeContinueWatchingSource() != ContinueWatchingSource.LOCAL) {
+            log.d { "Force refreshing remote Continue Watching (${activeContinueWatchingSource()}) for profile $profileId" }
+            runCatching {
+                forceContinueWatchingSync(
+                    profileId = profileId,
+                    reimportProviderHistory = true,
+                    rereadHistoryInFull = true,
+                    forceArtworkRefresh = true,
+                )
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                log.e(error) { "Failed to force refresh remote Continue Watching" }
+            }
             return
         }
 
@@ -1171,7 +1176,35 @@ object WatchProgressRepository {
         when {
             shouldUseMdbListProgress() -> syncScope.launch {
                 delay(WATCH_PROGRESS_REMOTE_STOP_REFRESH_DELAY_MS)
-                MdbListProgressRepository.refreshAsync()
+                runCatching { MdbListProgressRepository.refreshNow() }
+                    .onFailure { error ->
+                        if (error is CancellationException) throw error
+                        log.w { "Failed to refresh MDBList Continue Watching after playback stopped: ${error.message}" }
+                    }
+                runCatching {
+                    WatchedRepository.pullConnectedProviderHistory(
+                        profileId = ProfileRepository.activeProfileId,
+                        force = true,
+                    )
+                }.onFailure { error ->
+                    if (error is CancellationException) throw error
+                    log.w { "Failed to refresh MDBList watched history after playback stopped: ${error.message}" }
+                }
+                publish()
+            }
+
+            shouldUseYamtrackProgress() -> syncScope.launch {
+                delay(WATCH_PROGRESS_REMOTE_STOP_REFRESH_DELAY_MS)
+                runCatching {
+                    WatchedRepository.pullConnectedProviderHistory(
+                        profileId = ProfileRepository.activeProfileId,
+                        force = true,
+                    )
+                }.onFailure { error ->
+                    if (error is CancellationException) throw error
+                    log.w { "Failed to refresh Floppy watched history after playback stopped: ${error.message}" }
+                }
+                publish()
             }
 
             shouldUseSimklProgress() -> syncScope.launch {

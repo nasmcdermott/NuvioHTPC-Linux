@@ -84,7 +84,7 @@ internal fun linuxShaderProfile(
     if (sourceSize == null || sourceSize.width <= 0 || sourceSize.height <= 0)
         return LinuxShaderProfile(linuxShaderPathList(listOfNotNull(casPath)), null, shaderOpts)
     val active = desktopActiveAnimeMode(settings.desktopAnimeMode, settings.desktopAnimeModeAutoEnabled,
-        settings.desktopAnimeSessionOverride, isAnime)
+        settings.desktopAnimeSessionOverride, isAnime, settings.desktopShadersAllContentEnabled)
     val custom = if (active == DesktopAnimeMode.CustomShader) {
         DesktopCustomShaders.shaderChain(settings.desktopCustomShaderPaths,
             settings.desktopAnimeSessionOverride?.customShaderPath ?: settings.desktopCustomShaderSelectedPath)

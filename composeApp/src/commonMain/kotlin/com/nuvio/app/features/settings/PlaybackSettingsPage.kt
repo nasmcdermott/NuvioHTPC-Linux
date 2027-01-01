@@ -89,6 +89,10 @@ import com.nuvio.app.features.player.DesktopSeekThumbnailMode
 import com.nuvio.app.features.player.RATE_LIMIT_RECONNECT_DELAY_VALUES
 import com.nuvio.app.features.player.DesktopCustomShaderCatalog
 import com.nuvio.app.features.player.DesktopCustomShaderOption
+import com.nuvio.app.features.player.customShaderSelectionLabel
+import com.nuvio.app.features.player.encodeSelectedCustomShaderPaths
+import com.nuvio.app.features.player.parseSelectedCustomShaderPaths
+import com.nuvio.app.features.player.toggleSelectedCustomShaderPath
 import com.nuvio.app.features.player.DesktopRendererApi
 import com.nuvio.app.features.player.DesktopHudLayout
 import com.nuvio.app.features.player.DesktopPlayerNotificationPosition
@@ -351,8 +355,9 @@ private fun selectedDesktopAnimeEnhancementChoice(
     choices: List<DesktopAnimeEnhancementChoice>,
 ): DesktopAnimeEnhancementChoice {
     if (mode == DesktopAnimeMode.CustomShader) {
+        val selectedPaths = parseSelectedCustomShaderPaths(selectedCustomShaderPath)
         choices.filterIsInstance<DesktopAnimeEnhancementChoice.Custom>()
-            .firstOrNull { it.shader.path == selectedCustomShaderPath }
+            .firstOrNull { it.shader.path in selectedPaths }
             ?.let { return it }
     }
     return choices.filterIsInstance<DesktopAnimeEnhancementChoice.BuiltIn>()
@@ -1562,9 +1567,13 @@ private fun PlaybackSettingsSection(
                 ) {
                     SettingsGroup(isTablet = isTablet) {
                         var showCustomShaderPathsDialog by remember { mutableStateOf(false) }
+                        var showCustomShaderChainDialog by remember { mutableStateOf(false) }
                         val shaderPathsNotSet = stringResource(Res.string.settings_playback_not_set)
                         val customShaderOptions = DesktopCustomShaderCatalog.availableShaders(
                             autoPlayPlayerSettings.desktopCustomShaderPaths,
+                        )
+                        val selectedCustomShaderPaths = parseSelectedCustomShaderPaths(
+                            autoPlayPlayerSettings.desktopCustomShaderSelectedPath,
                         )
                         val animeEnhancementChoices = desktopAnimeEnhancementChoices(customShaderOptions)
                         val selectedAnimeEnhancementChoice = selectedDesktopAnimeEnhancementChoice(
@@ -1572,9 +1581,17 @@ private fun PlaybackSettingsSection(
                             selectedCustomShaderPath = autoPlayPlayerSettings.desktopCustomShaderSelectedPath,
                             choices = animeEnhancementChoices,
                         )
+                        val animeEnhancementDescription = if (
+                            autoPlayPlayerSettings.desktopAnimeMode == DesktopAnimeMode.CustomShader &&
+                            selectedCustomShaderPaths.size > 1
+                        ) {
+                            customShaderSelectionLabel(selectedCustomShaderPaths, customShaderOptions)
+                        } else {
+                            selectedAnimeEnhancementChoice.description
+                        }
                         SettingsChoiceRow(
                             title = stringResource(Res.string.settings_playback_desktop_anime_mode),
-                            description = selectedAnimeEnhancementChoice.description,
+                            description = animeEnhancementDescription,
                             options = animeEnhancementChoices.map { choice ->
                                 SettingsChoiceOption(choice, choice.label)
                             },
@@ -1593,6 +1610,14 @@ private fun PlaybackSettingsSection(
                             },
                         )
                         if (autoPlayPlayerSettings.desktopAnimeMode != DesktopAnimeMode.Off) {
+                            SettingsGroupDivider(isTablet = isTablet)
+                            SettingsSwitchRow(
+                                title = stringResource(Res.string.settings_playback_desktop_shaders_all_content),
+                                description = stringResource(Res.string.settings_playback_desktop_shaders_all_content_desc),
+                                checked = autoPlayPlayerSettings.desktopShadersAllContentEnabled,
+                                isTablet = isTablet,
+                                onCheckedChange = PlayerSettingsRepository::setDesktopShadersAllContentEnabled,
+                            )
                             SettingsGroupDivider(isTablet = isTablet)
                             SettingsSwitchRow(
                                 title = stringResource(Res.string.settings_playback_desktop_anime_auto),
@@ -1658,6 +1683,50 @@ private fun PlaybackSettingsSection(
                                 onCheckedChange = PlayerSettingsRepository::setDesktopAnimeSvpDebugOverlayEnabled,
                             )
                         }
+                        }
+                        if (customShaderOptions.isNotEmpty()) {
+                            SettingsGroupDivider(isTablet = isTablet)
+                            val chainSummary = if (
+                                autoPlayPlayerSettings.desktopAnimeMode == DesktopAnimeMode.CustomShader &&
+                                selectedCustomShaderPaths.isNotEmpty()
+                            ) {
+                                val byPath = customShaderOptions.associateBy { it.path }
+                                selectedCustomShaderPaths.mapNotNull { byPath[it]?.fileName }.joinToString(" -> ")
+                            } else {
+                                ""
+                            }.ifBlank { stringResource(Res.string.settings_playback_desktop_custom_shader_chain_none) }
+                            SettingsNavigationRow(
+                                title = stringResource(Res.string.settings_playback_desktop_custom_shader_chain),
+                                description = chainSummary,
+                                isTablet = isTablet,
+                                onClick = { showCustomShaderChainDialog = true },
+                            )
+                            if (showCustomShaderChainDialog) {
+                                CustomShaderChainDialog(
+                                    availableShaders = customShaderOptions,
+                                    initialSelectedPaths = if (autoPlayPlayerSettings.desktopAnimeMode == DesktopAnimeMode.CustomShader) {
+                                        selectedCustomShaderPaths
+                                    } else {
+                                        emptyList()
+                                    },
+                                    onSave = { paths ->
+                                        PlayerSettingsRepository.setDesktopAnimeSessionOverride(null)
+                                        if (paths.isEmpty()) {
+                                            PlayerSettingsRepository.setDesktopCustomShaderSelectedPath("")
+                                            if (autoPlayPlayerSettings.desktopAnimeMode == DesktopAnimeMode.CustomShader) {
+                                                PlayerSettingsRepository.setDesktopAnimeMode(DesktopAnimeMode.Off)
+                                            }
+                                        } else {
+                                            PlayerSettingsRepository.setDesktopCustomShaderSelectedPath(
+                                                encodeSelectedCustomShaderPaths(paths),
+                                            )
+                                            PlayerSettingsRepository.setDesktopAnimeMode(DesktopAnimeMode.CustomShader)
+                                        }
+                                        showCustomShaderChainDialog = false
+                                    },
+                                    onDismiss = { showCustomShaderChainDialog = false },
+                                )
+                            }
                         }
                         SettingsGroupDivider(isTablet = isTablet)
                         SettingsNavigationRow(
@@ -4689,6 +4758,104 @@ private fun CustomPlayerCssDialog(
                     TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) }
                     TextButton(onClick = { value = "" }) { Text(stringResource(Res.string.action_clear)) }
                     TextButton(onClick = { onSave(value.trim()) }) { Text(stringResource(Res.string.action_save)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun CustomShaderChainDialog(
+    availableShaders: List<DesktopCustomShaderOption>,
+    initialSelectedPaths: List<String>,
+    onSave: (List<String>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var selectedPaths by remember { mutableStateOf(initialSelectedPaths) }
+
+    SettingsBasicAlertDialog(onDismissRequest = onDismiss) {
+        NuvioDialogSurface(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(Res.string.settings_playback_desktop_custom_shader_chain),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = stringResource(Res.string.settings_playback_desktop_custom_shader_chain_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = MultilineOptionsEditorMaxHeight)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    availableShaders.forEach { shader ->
+                        val orderIndex = selectedPaths.indexOf(shader.path)
+                        val isSelected = orderIndex >= 0
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    selectedPaths = toggleSelectedCustomShaderPath(selectedPaths, shader.path)
+                                },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                                } else {
+                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                },
+                            ),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    text = if (isSelected) "${orderIndex + 1}." else "•",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                                Text(
+                                    text = shader.fileName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) }
+                    TextButton(onClick = { selectedPaths = emptyList() }) { Text(stringResource(Res.string.action_clear)) }
+                    TextButton(onClick = { onSave(selectedPaths) }) { Text(stringResource(Res.string.action_save)) }
                 }
             }
         }

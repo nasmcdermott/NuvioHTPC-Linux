@@ -2708,15 +2708,24 @@ private fun MainAppContent(
     // Separate from the pull above, and deliberately not auth-gated: a connected tracking service
     // is the user's own account, unrelated to whether they signed into Nuvio. `requestForegroundPull`
     // returns early for anonymous and signed-out users and only ever reads Nuvio-account state, so
-    // for anyone running SIMKL, Trakt or MDBList as their Continue Watching source it does nothing
-    // at all.
+    // for anyone running SIMKL, Trakt or MDBList as their Continue Watching or Library source it
+    // does nothing at all.
     LaunchedEffect(Unit) {
         AppForegroundMonitor.events().collect {
-            runCatching { WatchProgressRepository.refreshContinueWatchingOnForeground() }
-                .onFailure { error ->
-                    if (error is CancellationException) throw error
-                    appStartupLog.w(error) { "Continue Watching foreground refresh failed" }
-                }
+            launch {
+                runCatching { WatchProgressRepository.refreshContinueWatchingOnForeground() }
+                    .onFailure { error ->
+                        if (error is CancellationException) throw error
+                        appStartupLog.w(error) { "Continue Watching foreground refresh failed" }
+                    }
+            }
+            launch {
+                runCatching { LibraryRepository.refreshRemoteLibraryOnForeground() }
+                    .onFailure { error ->
+                        if (error is CancellationException) throw error
+                        appStartupLog.w(error) { "Library foreground refresh failed" }
+                    }
+            }
         }
     }
     var profileSwitchLoading by remember { mutableStateOf(false) }
@@ -6180,9 +6189,11 @@ private fun MainAppContent(
                     )
                 }
 
-                // Reuse Last Link: auto-play from cache if enabled (only on first entry)
-                var reuseHandled by rememberSaveable(launch.videoId, effectiveVideoId) { mutableStateOf(false) }
-                var reuseNavigated by remember { mutableStateOf(false) }
+                // Reuse Last Link: auto-play from cache if enabled (only on first entry).
+                // Keyed on request.launchId (not effectiveVideoId) so TV episode ID resolution
+                // cannot reset the guard mid-session.
+                var reuseHandled by rememberSaveable(request.launchId) { mutableStateOf(false) }
+                var reuseNavigated by remember(request.launchId) { mutableStateOf(false) }
                 LaunchedEffect(effectiveVideoId, hasResolvedVideoId, playerSettings.streamReuseLastLinkEnabled, launch.manualSelection) {
                     if (!hasResolvedVideoId) return@LaunchedEffect
                     if (reuseHandled) return@LaunchedEffect
@@ -6304,8 +6315,15 @@ private fun MainAppContent(
                             // The engine's link lives with its session; an external player reads it
                             // as a local URL and the session is released when that player exits.
                             if (playerSettings.externalPlayerEnabled) {
-                                openExternalPlayback(usenetLaunch)
-                                StreamsRepository.setOverlayVisible(false)
+                                StreamsRepository.cancelLoading()
+                                coroutineScope.launch {
+                                    val launched = openExternalPlayback(usenetLaunch)
+                                    StreamsRepository.consumeAutoPlay()
+                                    StreamsRepository.setOverlayVisible(false)
+                                    if (launched && StreamPickerController.request.value?.launchId == request.launchId) {
+                                        StreamPickerController.close(clearStreams = false)
+                                    }
+                                }
                                 return@LaunchedEffect
                             }
                             StreamsRepository.clear()
@@ -6367,9 +6385,22 @@ private fun MainAppContent(
                                 sourceFromLinkCache = true,
                             )
                         if (playerSettings.externalPlayerEnabled) {
-                            openExternalPlayback(playerLaunch)
-                            StreamsRepository.setOverlayVisible(false)
+                            // Claim navigation BEFORE openExternalPlayback suspends (subtitle
+                            // lookup + IO process launch); otherwise the autoplay effect below
+                            // sees reuseHandled=true && reuseNavigated=false and launches a
+                            // second external player as soon as addon streams arrive. Launch in
+                            // the parent scope so closing the picker or clearing autoplay cannot
+                            // cancel the external launch mid-flight.
                             reuseNavigated = true
+                            StreamsRepository.cancelLoading()
+                            coroutineScope.launch {
+                                val launched = openExternalPlayback(playerLaunch)
+                                StreamsRepository.consumeAutoPlay()
+                                StreamsRepository.setOverlayVisible(false)
+                                if (launched && StreamPickerController.request.value?.launchId == request.launchId) {
+                                    StreamPickerController.close(clearStreams = false)
+                                }
+                            }
                             return@LaunchedEffect
                         }
                         StreamsRepository.clear()
@@ -6389,7 +6420,7 @@ private fun MainAppContent(
                     episode = streamLookupEpisodeNumber,
                     manualSelection = launch.manualSelection,
                 )
-                var autoPlayHandled by rememberSaveable(launch.videoId, effectiveVideoId) { mutableStateOf(false) }
+                var autoPlayHandled by rememberSaveable(request.launchId) { mutableStateOf(false) }
                 LaunchedEffect(
                     streamsUiState.autoPlayStream,
                     streamsUiState.requestToken,
@@ -6553,9 +6584,18 @@ private fun MainAppContent(
                             stream = stream,
                         )
                     if (playerSettings.externalPlayerEnabled) {
-                        openExternalPlayback(playerLaunch)
-                        StreamsRepository.consumeAutoPlay()
+                        // Launch in the parent scope: consumeAutoPlay() clears autoPlayStream (a
+                        // key of this LaunchedEffect) and closing the picker unmounts this session,
+                        // either of which would cancel a suspending openExternalPlayback() before
+                        // the external player starts.
                         StreamsRepository.cancelLoading()
+                        coroutineScope.launch {
+                            val launched = openExternalPlayback(playerLaunch)
+                            StreamsRepository.consumeAutoPlay()
+                            if (launched && StreamPickerController.request.value?.launchId == request.launchId) {
+                                StreamPickerController.close(clearStreams = false)
+                            }
+                        }
                         return@LaunchedEffect
                     }
                     StreamsRepository.consumeAutoPlay()
@@ -6925,13 +6965,6 @@ private fun MainAppContent(
                     // where the list is still the way to try another source.
                     StreamPickerController.close(clearStreams = false)
                     navController.navigateToPlayer(playerLaunch)
-                }
-
-                // Hide overlay when reuse navigated to external player (prevents reload from showing it again)
-                LaunchedEffect(reuseNavigated) {
-                    if (reuseNavigated) {
-                        StreamsRepository.setOverlayVisible(false)
-                    }
                 }
 
                 val streamsOnBack: () -> Unit = {

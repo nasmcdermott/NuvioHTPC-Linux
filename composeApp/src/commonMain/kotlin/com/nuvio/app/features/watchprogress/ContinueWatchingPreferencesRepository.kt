@@ -38,6 +38,8 @@ private data class StoredContinueWatchingPreferences(
     val sortModeV2: ContinueWatchingSortMode? = null,
     @SerialName("relative_air_countdown")
     val relativeAirCountdown: Boolean = false,
+    @SerialName("hide_card_overlay")
+    val hideCardOverlay: Boolean = false,
 )
 
 object ContinueWatchingPreferencesRepository {
@@ -120,6 +122,7 @@ object ContinueWatchingPreferencesRepository {
                 showResumePromptOnLaunch = stored.showResumePromptOnLaunch,
                 sortMode = stored.sortModeV2 ?: stored.sortMode,
                 relativeAirCountdown = stored.relativeAirCountdown,
+                hideCardOverlay = stored.hideCardOverlay,
             )
         } else {
             ContinueWatchingPreferencesUiState()
@@ -226,6 +229,13 @@ object ContinueWatchingPreferencesRepository {
         persist()
     }
 
+    fun setHideCardOverlay(enabled: Boolean) {
+        ensureLoaded()
+        if (_uiState.value.hideCardOverlay == enabled) return
+        _uiState.value = _uiState.value.copy(hideCardOverlay = enabled)
+        persist()
+    }
+
     fun removeDismissedNextUpKeysForContent(contentId: String) {
         ensureLoaded()
         val normalizedContentId = contentId.trim()
@@ -269,6 +279,7 @@ object ContinueWatchingPreferencesRepository {
                     sortMode = _uiState.value.sortMode.legacyValue,
                     sortModeV2 = _uiState.value.sortMode,
                     relativeAirCountdown = _uiState.value.relativeAirCountdown,
+                    hideCardOverlay = _uiState.value.hideCardOverlay,
                 ),
             ),
         )

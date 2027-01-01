@@ -1603,6 +1603,7 @@ private fun NativePlayerSurface(
                         "bufferPreset=${settings.desktopBufferPreset.name}, " +
                         "animeMode=${settings.desktopAnimeMode.name}, " +
                         "animeAuto=${settings.desktopAnimeModeAutoEnabled}, " +
+                        "shadersAllContent=${settings.desktopShadersAllContentEnabled}, " +
                         "animeSessionOverride=${settings.desktopAnimeSessionOverride?.mode?.name ?: "none"}, " +
                         "isAnime=$isAnimeContent, " +
                         "sourceSize=${videoState.sourceSize?.let { "${it.width}x${it.height}" } ?: "unknown"}, " +
@@ -1625,6 +1626,7 @@ private fun NativePlayerSurface(
                         controller = controller,
                         mode = settings.desktopAnimeMode,
                         autoEnabled = settings.desktopAnimeModeAutoEnabled,
+                        shadersAllContentEnabled = settings.desktopShadersAllContentEnabled,
                         sessionOverride = settings.desktopAnimeSessionOverride,
                         // Do not queue vapoursynth before mpv has resolved a real video stream.
                         // Some HLS sources expose odd probe tracks during startup, and applying SVP
@@ -1939,11 +1941,14 @@ private fun NativePlayerSurface(
  */
 private fun String.customShaderDisplayName(libraryPaths: String): String? {
     if (isBlank()) return null
-    DesktopCustomShaders.availableShaders(libraryPaths)
-        .firstOrNull { it.path == this }
-        ?.let { return it.label }
-    return substringAfterLast('\\').substringAfterLast('/').substringBeforeLast('.')
-        .takeIf { it.isNotBlank() }
+    val paths = split(';').map { it.trim() }.filter { it.isNotEmpty() }
+    if (paths.isEmpty()) return null
+    val availableByPath = DesktopCustomShaders.availableShaders(libraryPaths).associateBy { it.path }
+    val firstLabel = availableByPath[paths.first()]?.label
+        ?: paths.first().substringAfterLast('\\').substringAfterLast('/').substringBeforeLast('.')
+            .takeIf { it.isNotBlank() }
+        ?: return null
+    return if (paths.size == 1) firstLabel else "$firstLabel +${paths.size - 1}"
 }
 
 /** What [applyDesktopAnimeProfile] actually ended up doing, for the playback-info panel. */
@@ -2356,7 +2361,12 @@ internal fun desktopVsrScaleText(scale: Double): String =
 // file-load RTX install works from. The 4K shader skip is ignored: VSR has no scale there anyway.
 private fun desktopAnimeShaderRequested(settings: PlayerSettingsUiState, isAnime: Boolean): Boolean {
     val mode = settings.desktopAnimeSessionOverride?.mode
-        ?: if (settings.desktopAnimeModeAutoEnabled && isAnime) settings.desktopAnimeMode else DesktopAnimeMode.Off
+        ?: when {
+            settings.desktopShadersAllContentEnabled && settings.desktopAnimeMode != DesktopAnimeMode.Off ->
+                settings.desktopAnimeMode
+            settings.desktopAnimeModeAutoEnabled && isAnime -> settings.desktopAnimeMode
+            else -> DesktopAnimeMode.Off
+        }
     return mode != DesktopAnimeMode.Off
 }
 
@@ -2378,8 +2388,10 @@ internal fun desktopActiveAnimeMode(
     autoEnabled: Boolean,
     sessionOverride: DesktopAnimeSessionOverride?,
     isAnime: Boolean,
+    shadersAllContentEnabled: Boolean = false,
 ): DesktopAnimeMode = when {
     sessionOverride != null -> sessionOverride.mode
+    shadersAllContentEnabled && mode != DesktopAnimeMode.Off -> mode
     autoEnabled && isAnime -> mode
     else -> DesktopAnimeMode.Off
 }
@@ -2405,6 +2417,7 @@ private fun applyDesktopAnimeProfile(
     controller: NativePlayerController,
     mode: DesktopAnimeMode,
     autoEnabled: Boolean,
+    shadersAllContentEnabled: Boolean = false,
     sessionOverride: DesktopAnimeSessionOverride?,
     animeSvpEnabled: Boolean,
     animeSvpSessionForced: Boolean,
@@ -2422,7 +2435,7 @@ private fun applyDesktopAnimeProfile(
     customShaderPaths: String = "",
     customShaderSelectedPath: String = "",
 ): DesktopAnimeProfileResult {
-    val activeMode = desktopActiveAnimeMode(mode, autoEnabled, sessionOverride, isAnime)
+    val activeMode = desktopActiveAnimeMode(mode, autoEnabled, sessionOverride, isAnime, shadersAllContentEnabled)
     val activeShaderPath = sessionOverride?.customShaderPath ?: customShaderSelectedPath
     val requestedCustomShaderChain = if (activeMode == DesktopAnimeMode.CustomShader) {
         DesktopCustomShaders.shaderChain(

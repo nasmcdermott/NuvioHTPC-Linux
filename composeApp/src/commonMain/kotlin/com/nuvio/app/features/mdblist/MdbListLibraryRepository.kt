@@ -140,6 +140,7 @@ internal object MdbListLibraryRepository {
             onSuccess = { next ->
                 lastRefreshAtMs = now
                 _state.value = next
+                if (force) MdbListCalendarRepository.invalidateCache()
             },
             onFailure = { error ->
                 if (error is CancellationException) throw error
@@ -254,6 +255,9 @@ internal object MdbListLibraryRepository {
             error("MDBList update failed (${response.status}): ${response.body.take(200)}")
         }
         lastRefreshAtMs = 0L
+        if (path == "/watchlist/items") {
+            MdbListCalendarRepository.invalidateCache()
+        }
     }
 
     // --- sync --------------------------------------------------------------------------------
@@ -355,16 +359,19 @@ internal object MdbListLibraryRepository {
                 val key = "${item.type}:${item.id}"
                 if (key !in collected) collected[key] = item.copy(traktRank = collected.size + 1)
             }
-            val pagination = (root as? JsonObject)?.objectValue("pagination")
-            cursor = pagination?.string("next_cursor")
-                ?: (root as? JsonObject)?.string("next_cursor")
-                ?: response.headers["x-next-cursor"]?.takeIf { it.isNotBlank() }
-            val hasMore = pagination?.bool("has_more") == true ||
-                response.headers["x-has-more"].equals("true", ignoreCase = true)
-            when {
-                cursor != null -> Unit
-                hasMore && page.isNotEmpty() -> offset += page.size
-                else -> return collected.values.toList()
+            val nextPage = nextMdbListPage(
+                root = root,
+                headers = response.headers,
+                pageSize = page.size,
+                currentOffset = offset,
+            )
+            when (nextPage) {
+                is MdbListNextPage.Cursor -> cursor = nextPage.cursor
+                is MdbListNextPage.Offset -> {
+                    cursor = null
+                    offset = nextPage.offset
+                }
+                MdbListNextPage.Done -> return collected.values.toList()
             }
         }
         return collected.values.toList()
@@ -374,7 +381,8 @@ internal object MdbListLibraryRepository {
         val fetchedAt = System.currentTimeMillis()
         val collected = linkedMapOf<String, LibraryItem>()
         var cursor: String? = null
-        do {
+        var offset = 0
+        repeat(MAX_PAGES) {
             val query = buildMap {
                 put("limit", PAGE_LIMIT.toString())
                 // Unified keeps movies and shows in one added order instead of two buckets.
@@ -383,13 +391,23 @@ internal object MdbListLibraryRepository {
                 // MDBList returns the newest additions for order=asc (as upstream found).
                 put("order", "asc")
                 put("append_to_response", "poster,description,genres")
-                cursor?.let { put("cursor", it) }
+                val next = cursor
+                if (next != null) put("cursor", next) else if (offset > 0) put("offset", offset.toString())
             }
-            val root = json.parseToJsonElement(get(apiKey, "/watchlist/items", query).body)
+            val response = get(apiKey, "/watchlist/items", query)
+            val root = json.parseToJsonElement(response.body)
             if (root !is JsonObject && root !is JsonArray) error("MDBList returned an invalid watchlist payload")
-            decodeWatchlistPage(root).forEach { item -> collected.putIfAbsent("${item.type}:${item.id}", item) }
-            cursor = (root as? JsonObject)?.let { it.objectValue("pagination")?.string("next_cursor") ?: it.string("next_cursor") }
-        } while (!cursor.isNullOrBlank())
+            val page = decodeWatchlistPage(root)
+            page.forEach { item -> collected.putIfAbsent("${item.type}:${item.id}", item) }
+            when (val nextPage = nextMdbListPage(root, response.headers, page.size, offset)) {
+                is MdbListNextPage.Cursor -> cursor = nextPage.cursor
+                is MdbListNextPage.Offset -> {
+                    cursor = null
+                    offset = nextPage.offset
+                }
+                MdbListNextPage.Done -> return orderWatchlist(collected.values.toList(), fetchedAt)
+            }
+        }
         return orderWatchlist(collected.values.toList(), fetchedAt)
     }
 
@@ -419,6 +437,9 @@ internal object MdbListLibraryRepository {
             },
             headers = mapOf("Accept" to "application/json"),
             body = "",
+            // A 1,000-item page with poster, description and genres easily exceeds the 1 MB raw
+            // cap; cutting it off mid-JSON failed the whole library refresh silently.
+            allowLargeResponse = true,
         ).also { response ->
             if (response.status !in 200..299) error("MDBList $path returned ${response.status}")
         }
@@ -584,6 +605,35 @@ internal object MdbListLibraryRepository {
     private fun JsonObject.long(key: String): Long? {
         val value = this[key] as? JsonPrimitive ?: return null
         return value.longOrNull ?: value.contentOrNull?.toLongOrNull()
+    }
+}
+
+internal sealed interface MdbListNextPage {
+    data class Cursor(val cursor: String) : MdbListNextPage
+    data class Offset(val offset: Int) : MdbListNextPage
+    data object Done : MdbListNextPage
+}
+
+internal fun nextMdbListPage(
+    root: JsonElement,
+    headers: Map<String, String>,
+    pageSize: Int,
+    currentOffset: Int,
+): MdbListNextPage {
+    val rootObj = root as? JsonObject
+    val pagination = rootObj?.get("pagination") as? JsonObject
+    val cursor = (pagination?.get("next_cursor") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: (rootObj?.get("next_cursor") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: headers.entries.firstOrNull { (k, _) -> k.equals("x-next-cursor", ignoreCase = true) }
+            ?.value?.takeIf { it.isNotBlank() }
+    if (cursor != null) return MdbListNextPage.Cursor(cursor)
+    val hasMore = (pagination?.get("has_more") as? JsonPrimitive)?.booleanOrNull == true ||
+        headers.entries.firstOrNull { (k, _) -> k.equals("x-has-more", ignoreCase = true) }
+            ?.value.equals("true", ignoreCase = true)
+    return if (hasMore && pageSize > 0) {
+        MdbListNextPage.Offset(currentOffset + pageSize)
+    } else {
+        MdbListNextPage.Done
     }
 }
 

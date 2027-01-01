@@ -95,6 +95,7 @@ private data class LibrarySyncItem(
 
 object LibraryRepository {
     private const val PULL_PAGE_SIZE = 500
+    internal const val REMOTE_LIBRARY_REFRESH_MIN_INTERVAL_MS = 15 * 60_000L
 
     private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var prefetchJob: Job? = null
@@ -114,6 +115,8 @@ object LibraryRepository {
     private var hasCompletedInitialNuvioSyncPull = false
     private var pushJob: Job? = null
     private val observedLibraryProviders = mutableSetOf<TrackingProviderId>()
+    @kotlin.concurrent.Volatile
+    private var lastRemoteLibraryRefreshAtMs: Long = 0L
 
     init {
         syncScope.launch {
@@ -210,6 +213,7 @@ object LibraryRepository {
         pushJob?.cancel()
         isPullingNuvioSyncFromServer = false
         hasCompletedInitialNuvioSyncPull = false
+        lastRemoteLibraryRefreshAtMs = 0L
         TraktSettingsRepository.onProfileChanged()
         LocalLibraryRepository.onProfileChanged(profileId)
         loadFromDisk(profileId)
@@ -226,6 +230,7 @@ object LibraryRepository {
         pushJob?.cancel()
         isPullingNuvioSyncFromServer = false
         hasCompletedInitialNuvioSyncPull = false
+        lastRemoteLibraryRefreshAtMs = 0L
         TraktAuthRepository.clearLocalState()
         TraktLibraryRepository.clearLocalState()
         TrackingProviderRegistry.libraryProviders().forEach(TrackingLibraryProvider::clearLocalState)
@@ -254,6 +259,7 @@ object LibraryRepository {
 
         activeLibraryProvider()?.let { provider ->
             runCatching { provider.refresh(TrackingRefreshIntent.USER_INITIATED) }
+                .onSuccess { lastRemoteLibraryRefreshAtMs = LibraryClock.nowEpochMs() }
                 .onFailure { e -> log.e(e) { "Failed to pull ${provider.providerId} library" } }
             hasCompletedInitialNuvioSyncPull = true
             publish()
@@ -811,10 +817,32 @@ object LibraryRepository {
         )
     }
 
+    /**
+     * Re-reads the active remote library source (MDBList, Trakt, SIMKL, Floppy) when the app comes
+     * back to the foreground or the user re-enters the Library view, independent of whether they
+     * signed into a Nuvio account. Rate-limited to [minIntervalMs] so alt-tabbing and tab switches
+     * do not spam provider quotas.
+     */
+    suspend fun refreshRemoteLibraryIfStale(
+        minIntervalMs: Long = REMOTE_LIBRARY_REFRESH_MIN_INTERVAL_MS,
+    ) {
+        if (!hasLoaded) return
+        val provider = activeLibraryProvider() ?: return
+        val now = LibraryClock.nowEpochMs()
+        if (!isRemoteLibraryRefreshDue(lastRemoteLibraryRefreshAtMs, now, minIntervalMs)) return
+        lastRemoteLibraryRefreshAtMs = now
+        runCatching { provider.refresh(TrackingRefreshIntent.AUTOMATIC) }
+            .onFailure { e -> log.e(e) { "Failed to refresh ${provider.providerId} library" } }
+        publish()
+    }
+
+    suspend fun refreshRemoteLibraryOnForeground() = refreshRemoteLibraryIfStale()
+
     private fun refreshActiveLibraryAsync() {
         val provider = activeLibraryProvider() ?: return
         syncScope.launch {
             runCatching { provider.refresh(provider.connectionRefreshIntent) }
+                .onSuccess { lastRemoteLibraryRefreshAtMs = LibraryClock.nowEpochMs() }
                 .onFailure { e -> log.e(e) { "Failed to refresh ${provider.providerId} library" } }
             publish()
         }
@@ -888,6 +916,12 @@ object LibraryRepository {
     private fun isSimklLibrarySourceActive(): Boolean =
         effectiveLibrarySourceMode() == LibrarySourceMode.SIMKL
 }
+
+internal fun isRemoteLibraryRefreshDue(
+    lastRefreshAtMs: Long,
+    nowMs: Long,
+    minIntervalMs: Long = LibraryRepository.REMOTE_LIBRARY_REFRESH_MIN_INTERVAL_MS,
+): Boolean = lastRefreshAtMs <= 0L || nowMs - lastRefreshAtMs !in 0 until minIntervalMs
 
 internal const val LOCAL_LIBRARY_LIST_KEY = "local"
 private val DEFAULT_LOCAL_LIBRARY_TAB_TITLE: String get() = localizedString(Res.string.library_local_tab_default_title)

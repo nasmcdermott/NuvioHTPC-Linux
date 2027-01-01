@@ -108,6 +108,14 @@ interface TrackingWatchedProvider : WatchedSyncAdapter {
     val providerId: TrackingProviderId
 
     /**
+     * True when [pull] always returns the provider's complete watched history rather than a delta,
+     * so every pull can safely replace the provider's active key set and prune rows it no longer
+     * reports without forcing a cache invalidation first. Default: false (delta-capable providers).
+     */
+    val alwaysReturnsFullHistory: Boolean
+        get() = false
+
+    /**
      * True when what this provider imported before has to be replaced rather than added to: an earlier version read
      * the service's history wrongly, and only a full read drops the wrong rows. Default: never.
      */

@@ -552,6 +552,7 @@ fun HomeScreen(
         if (contentMode is HomeContentMode.Library) {
             withContext(Dispatchers.Default) {
                 LibraryRepository.ensureLoaded()
+                LibraryRepository.refreshRemoteLibraryIfStale()
             }
         }
     }
@@ -4535,6 +4536,15 @@ fun HomeScreen(
                                 shownCount = libraryShownCount,
                                 factsLoading = libraryTitleFactsLoading,
                                 onMenuOpenChange = { browseFilterMenuOpen = it },
+                                onRefresh = if (libraryUiState.sourceMode != LibrarySourceMode.LOCAL) {
+                                    {
+                                        libraryServerRowScope.launch {
+                                            LibraryRepository.pullFromServer(ProfileRepository.activeProfileId)
+                                        }
+                                    }
+                                } else {
+                                    null
+                                },
                             )
                         }
                     }

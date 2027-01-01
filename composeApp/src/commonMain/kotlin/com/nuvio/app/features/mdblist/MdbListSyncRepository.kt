@@ -154,6 +154,9 @@ internal object MdbListSyncRepository {
             url = url,
             headers = mapOf("Accept" to "application/json"),
             body = "",
+            // A 1,000-row /sync/watched page (movies + shows + episodes combined) can exceed the
+            // default 1 MB raw body cap and abort the whole watched-history import.
+            allowLargeResponse = true,
         )
         // The key's daily budget is shared with the ratings lookups, so surface how much is left
         // rather than discovering exhaustion as an opaque 429.

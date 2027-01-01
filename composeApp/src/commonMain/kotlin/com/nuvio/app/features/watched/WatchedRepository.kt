@@ -364,8 +364,9 @@ object WatchedRepository {
             val holdsImport = synchronized(itemsLock) {
                 itemsByKey.values.any { item -> item.importedFrom == provider.providerId.storageId }
             }
-            val fullRead = rereadInFull || !holdsImport || provider.needsFullRead()
-            if (fullRead) provider.invalidateChangeDetection()
+            val invalidateBeforeRead = rereadInFull || !holdsImport || provider.needsFullRead()
+            if (invalidateBeforeRead) provider.invalidateChangeDetection()
+            val isFullSnapshot = invalidateBeforeRead || provider.alwaysReturnsFullHistory
             val remoteItems = try {
                 provider.pull(profileId = profileId, pageSize = watchedItemsPageSize)
             } catch (error: CancellationException) {
@@ -389,15 +390,8 @@ object WatchedRepository {
                 val reportedKeys = imported.mapTo(linkedSetOf()) { item ->
                     watchedItemKey(item.type, item.id, item.season, item.episode)
                 } + aliasedWatchedKeys(imported, WatchedIdAliases::aliasesOf)
+                val nowEpochMs = WatchedClock.nowEpochMs()
                 synchronized(itemsLock) {
-                    // A delta read only carries what changed, so it adds to what earlier reads
-                    // reported; a full read replaces it. Rows the provider later drops leave the
-                    // store itself, so a stale key here never resurrects anything.
-                    val nextKeys = if (fullRead) reportedKeys else sourceHistoryKeys + reportedKeys
-                    if (nextKeys != sourceHistoryKeys) {
-                        sourceHistoryKeys = nextKeys
-                        sourceKeysChanged = true
-                    }
                     val merged = dropAliasedImportDuplicates(
                         items = mergeWatchedItemsAdditively(itemsByKey.values, imported),
                         aliasesOf = WatchedIdAliases::aliasesOf,
@@ -405,7 +399,7 @@ object WatchedRepository {
                     val pruned = pruneResetWatchedItems(
                         items = merged,
                         resets = resets,
-                        nowEpochMs = WatchedClock.nowEpochMs(),
+                        nowEpochMs = nowEpochMs,
                     )
                     if (pruned.size != merged.size) {
                         log.i {
@@ -413,13 +407,32 @@ object WatchedRepository {
                                 "${provider.providerId.storageId} no longer has after a reset"
                         }
                     }
-                    // A full read is the provider's whole history: a row this provider imported that it no longer
-                    // reports was un-marked there, and stays ticked here otherwise (an un-marked episode kept Up
-                    // Next on the one after it through every resync, Nov 16). Delta reads cannot tell, so only then.
-                    val current = if (fullRead) {
+                    // A full snapshot is the provider's whole history: a row this provider imported
+                    // that it no longer reports was un-marked there, and stays ticked here otherwise
+                    // (an un-marked episode kept Up Next on the one after it through every resync).
+                    // Delta reads cannot tell, so only full snapshots prune.
+                    val current = if (isFullSnapshot) {
                         pruneUnreportedImports(pruned, provider.providerId.storageId, reportedKeys, imported.size)
                     } else {
                         pruned
+                    }
+                    // A delta read only carries what changed, so it adds to what earlier reads
+                    // reported; a full snapshot replaces it (while preserving very recent local
+                    // optimistic marks whose scrobble/history write may still be settling remotely).
+                    val nextKeys = when {
+                        isFullSnapshot && (imported.isNotEmpty() || invalidateBeforeRead) ->
+                            retainRecentOptimisticSourceKeys(
+                                reportedKeys = reportedKeys,
+                                previousSourceKeys = sourceHistoryKeys,
+                                itemsByKey = current,
+                                nowEpochMs = nowEpochMs,
+                            )
+                        isFullSnapshot -> sourceHistoryKeys
+                        else -> sourceHistoryKeys + reportedKeys
+                    }
+                    if (nextKeys != sourceHistoryKeys) {
+                        sourceHistoryKeys = nextKeys
+                        sourceKeysChanged = true
                     }
                     if (current.size != pruned.size) {
                         log.i {
@@ -744,10 +757,35 @@ object WatchedRepository {
         val timestampedItems = items.map { watchedItem ->
             watchedItem.copy(markedAtEpochMs = markedAt)
         }
+        val optimisticSourceProviderId = if (syncRemote) {
+            val activeSourceProvider = activeWatchedHistoryImportProviderId()
+            val writesToActiveSource = activeSourceProvider != null && (
+                remoteSync == WatchedRemoteSync.Skip ||
+                    selectedLibraryHistoryWriter()?.providerId == activeSourceProvider
+                )
+            activeSourceProvider?.storageId?.takeIf { writesToActiveSource }
+        } else {
+            null
+        }
         synchronized(itemsLock) {
+            val addedKeys = if (optimisticSourceProviderId != null) linkedSetOf<String>() else null
             timestampedItems.forEach { watchedItem ->
                 val key = watchedItemKey(watchedItem.type, watchedItem.id, watchedItem.season, watchedItem.episode)
                 itemsByKey[key] = watchedItem
+                if (addedKeys != null) {
+                    addedKeys += key
+                    WatchedIdAliases.aliasesOf(watchedItem.id).forEach { alias ->
+                        addedKeys += watchedItemKey(watchedItem.type, alias, watchedItem.season, watchedItem.episode)
+                    }
+                }
+            }
+            if (optimisticSourceProviderId != null && !addedKeys.isNullOrEmpty()) {
+                if (sourceHistoryProvider == null) {
+                    sourceHistoryProvider = optimisticSourceProviderId
+                }
+                if (sourceHistoryProvider.equals(optimisticSourceProviderId, ignoreCase = true)) {
+                    sourceHistoryKeys = sourceHistoryKeys + addedKeys
+                }
             }
         }
         publish()
@@ -800,17 +838,24 @@ object WatchedRepository {
         val removedByKey = mutableMapOf<String, WatchedItem>()
         var removedAlias = false
         synchronized(itemsLock) {
+            val keysToDropFromSource = mutableSetOf<String>()
             items.forEach { watchedItem ->
                 val key = watchedItemKey(watchedItem.type, watchedItem.id, watchedItem.season, watchedItem.episode)
+                keysToDropFromSource += key
                 itemsByKey.remove(key)?.let { removed -> removedByKey[key] = removed }
                 // The same episode imported under another id would otherwise keep it reading as
                 // watched through the alias keys. Local only: the provider delete below already
                 // addresses the title by every id it resolves to.
                 WatchedIdAliases.aliasesOf(watchedItem.id).forEach { alias ->
-                    if (itemsByKey.remove(watchedItemKey(watchedItem.type, alias, watchedItem.season, watchedItem.episode)) != null) {
+                    val aliasKey = watchedItemKey(watchedItem.type, alias, watchedItem.season, watchedItem.episode)
+                    keysToDropFromSource += aliasKey
+                    if (itemsByKey.remove(aliasKey) != null) {
                         removedAlias = true
                     }
                 }
+            }
+            if (sourceHistoryKeys.isNotEmpty() && keysToDropFromSource.any { it in sourceHistoryKeys }) {
+                sourceHistoryKeys = sourceHistoryKeys - keysToDropFromSource
             }
         }
         if (removedByKey.isNotEmpty() || removedAlias) {
@@ -1391,6 +1436,30 @@ internal fun mergeWatchedItemsAdditively(
         }
     }
     return merged
+}
+
+internal const val WATCHED_OPTIMISTIC_SOURCE_GRACE_MS = 10L * 60L * 1000L
+
+/**
+ * Replaces the provider's known key set with [reportedKeys], while keeping very recent local
+ * optimistic marks from [previousSourceKeys] whose scrobble or history write may not have settled
+ * into the provider's `/sync/watched` snapshot yet.
+ */
+internal fun retainRecentOptimisticSourceKeys(
+    reportedKeys: Set<String>,
+    previousSourceKeys: Set<String>,
+    itemsByKey: Map<String, WatchedItem>,
+    nowEpochMs: Long,
+    graceMs: Long = WATCHED_OPTIMISTIC_SOURCE_GRACE_MS,
+): Set<String> {
+    if (previousSourceKeys.isEmpty()) return reportedKeys
+    val retained = previousSourceKeys.filterTo(linkedSetOf()) { key ->
+        if (key in reportedKeys) return@filterTo false
+        val item = itemsByKey[key] ?: return@filterTo false
+        item.importedFrom == null &&
+            nowEpochMs - normalizeWatchedMarkedAtEpochMs(item.markedAtEpochMs) in 0..graceMs
+    }
+    return if (retained.isEmpty()) reportedKeys else reportedKeys + retained
 }
 
 /**

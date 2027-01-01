@@ -145,6 +145,7 @@ fun LibraryScreen(
     LaunchedEffect(Unit) {
         withContext(Dispatchers.Default) {
             LibraryRepository.ensureLoaded()
+            LibraryRepository.refreshRemoteLibraryIfStale()
         }
     }
     val uiState by LibraryRepository.uiState.collectAsStateWithLifecycle()
@@ -383,6 +384,22 @@ fun LibraryScreen(
                         modifier = Modifier.padding(horizontal = 16.dp),
                         topPadding = topChromePadding,
                         titleTrailing = {
+                            if (isRemoteSource && sourceMode == LibraryViewMode.Saved) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = stringResource(Res.string.library_refresh),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(enabled = !uiState.isLoading) {
+                                            coroutineScope.launch {
+                                                LibraryRepository.pullFromServer(ProfileRepository.activeProfileId)
+                                            }
+                                        }
+                                        .padding(6.dp)
+                                        .size(28.dp),
+                                )
+                            }
                             // Trakt calendar pairs with the (Trakt) library title — sits just to its
                             // right, vertically centered on the text line (a plain clickable Icon
                             // rather than a 48dp IconButton, which would sit off-line).

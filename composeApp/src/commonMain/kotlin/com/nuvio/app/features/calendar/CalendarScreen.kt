@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -110,6 +111,7 @@ import nuvio.composeapp.generated.resources.calendar_connect_trakt
 import nuvio.composeapp.generated.resources.calendar_load_failed
 import nuvio.composeapp.generated.resources.calendar_next_month
 import nuvio.composeapp.generated.resources.calendar_previous_month
+import nuvio.composeapp.generated.resources.calendar_refresh
 import nuvio.composeapp.generated.resources.calendar_title
 import org.jetbrains.compose.resources.stringResource
 import nuvio.composeapp.generated.resources.*
@@ -199,6 +201,12 @@ fun CalendarScreen(
     // While navigating away (to home or a detail page) the focus keeper must stand down, or it
     // steals focus back from the destination mid-transition and breaks its keyboard handling.
     var navigatingAway by remember { mutableStateOf(false) }
+    // UTC "today", consistent with how the repository buckets entries. Re-checked on resume so an
+    // HTPC left open across midnight highlights the new day and re-checks stale month caches.
+    var today by remember { mutableStateOf(epochMsToUtcDate(TraktPlatformClock.nowEpochMs())) }
+    var resumeTick by remember { mutableIntStateOf(0) }
+    val todayKey = remember(today) { dateKey(today.year, today.month, today.day) }
+
     // Reset navigatingAway whenever this screen is re-resumed (becomes the active destination).
     // With plain `remember`, the flag resets only when the composable leaves composition and
     // re-enters — but if the user navigates to a detail screen and immediately presses back, the
@@ -207,16 +215,14 @@ fun CalendarScreen(
     // transition, covering both the normal (slow) and fast-back cases.
     LifecycleResumeEffect(Unit) {
         navigatingAway = false
+        today = epochMsToUtcDate(TraktPlatformClock.nowEpochMs())
+        resumeTick++
         onPauseOrDispose {
             // Header/system Back does not pass through Calendar's key handler. Silence the focus
             // keeper as soon as this destination starts leaving so it cannot steal focus from Home.
             navigatingAway = true
         }
     }
-
-    // UTC "today", consistent with how the repository buckets entries.
-    val today = remember(uiState.hasLoaded) { epochMsToUtcDate(TraktPlatformClock.nowEpochMs()) }
-    val todayKey = remember(today) { dateKey(today.year, today.month, today.day) }
 
     // Saveable so returning from a media-info screen restores the last viewed month/cell/row.
     var monthOffset by rememberSaveable { mutableIntStateOf(0) }
@@ -283,7 +289,7 @@ fun CalendarScreen(
     }
 
     // Page months in on demand so the user can go arbitrarily far forward/back.
-    LaunchedEffect(displayYear, displayMonth, calendarSource) {
+    LaunchedEffect(displayYear, displayMonth, calendarSource, resumeTick) {
         when (calendarSource) {
             CalendarSource.MDBLIST ->
                 MdbListCalendarRepository.ensureMonthsAround(displayYear, displayMonth)
@@ -405,6 +411,14 @@ fun CalendarScreen(
                         onPrev = { goToMonth(-1) },
                         onNext = { goToMonth(1) },
                         onToday = { goToMonth(-monthOffset, today.day) },
+                        onRefresh = {
+                            when (calendarSource) {
+                                CalendarSource.MDBLIST -> MdbListCalendarRepository.refreshAsync()
+                                CalendarSource.SIMKL -> SimklCalendarRepository.refreshAsync()
+                                CalendarSource.TRAKT -> TraktCalendarRepository.refreshAsync()
+                                CalendarSource.NUVIO -> NuvioCalendarRepository.refreshAsync()
+                            }
+                        },
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     when {
@@ -462,7 +476,7 @@ fun CalendarScreen(
     }
 }
 
-/** Previous / month and year / next, centred over the grid; Today at the grid's right edge when away from it. */
+/** Previous / month and year / next, centred over the grid; Today and Refresh at the grid's right edge. */
 @Composable
 private fun MonthNavHeader(
     year: Int,
@@ -471,6 +485,7 @@ private fun MonthNavHeader(
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onToday: () -> Unit,
+    onRefresh: () -> Unit,
 ) {
     Box(modifier = Modifier.fillMaxWidth().height(44.dp)) {
         Row(
@@ -498,8 +513,19 @@ private fun MonthNavHeader(
                 onClick = onNext,
             )
         }
-        if (!isThisMonth) {
-            PillButton(text = "Today", onClick = onToday, modifier = Modifier.align(Alignment.CenterEnd))
+        Row(
+            modifier = Modifier.align(Alignment.CenterEnd),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (!isThisMonth) {
+                PillButton(text = "Today", onClick = onToday)
+            }
+            StepButton(
+                icon = Icons.Rounded.Refresh,
+                description = stringResource(Res.string.calendar_refresh),
+                onClick = onRefresh,
+            )
         }
     }
 }

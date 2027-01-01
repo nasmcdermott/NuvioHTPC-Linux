@@ -2,6 +2,7 @@ package com.nuvio.app.features.mdblist
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class MdbListCalendarParsingTest {
@@ -84,5 +85,15 @@ class MdbListCalendarParsingTest {
         )
 
         assertTrue(entries.isEmpty())
+    }
+
+    @Test
+    fun `calendar month freshness expires after ttl and rejects null or backward clock`() {
+        val ttl = MDBLIST_CALENDAR_CACHE_TTL_MS
+        assertFalse(isMdbListCalendarMonthFresh(loadedAtMs = null, nowMs = 10_000L, ttlMs = ttl))
+        assertTrue(isMdbListCalendarMonthFresh(loadedAtMs = 10_000L, nowMs = 10_000L, ttlMs = ttl))
+        assertTrue(isMdbListCalendarMonthFresh(loadedAtMs = 10_000L, nowMs = 10_000L + ttl - 1L, ttlMs = ttl))
+        assertFalse(isMdbListCalendarMonthFresh(loadedAtMs = 10_000L, nowMs = 10_000L + ttl, ttlMs = ttl))
+        assertFalse(isMdbListCalendarMonthFresh(loadedAtMs = 10_000L, nowMs = 9_999L, ttlMs = ttl))
     }
 }

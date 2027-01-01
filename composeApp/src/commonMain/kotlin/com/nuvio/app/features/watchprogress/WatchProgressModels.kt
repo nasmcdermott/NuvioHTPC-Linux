@@ -280,6 +280,11 @@ data class ContinueWatchingPreferencesUiState(
      * and the date past a week.
      */
     val relativeAirCountdown: Boolean = false,
+    /**
+     * Hides the bottom gradient, title/episode text, and progress bar overlaid on Continue Watching
+     * cards so custom poster overlays remain unobstructed.
+     */
+    val hideCardOverlay: Boolean = false,
 )
 
 internal fun nextUpDismissKey(

@@ -68,4 +68,33 @@ class SourceProviderWatchedItemsTest {
         )
         assertTrue(seeds.isEmpty())
     }
+
+    @Test
+    fun `full snapshot keeps very recent local optimistic marks while dropping older unmarked keys`() {
+        val now = 2_000_000_000L
+        val stillReported = episode("tt9813792", 1, importedFrom = "mdblist")
+            .copy(markedAtEpochMs = now - 60_000L)
+        val justFinishedLocally = episode("tt9813792", 2, importedFrom = null)
+            .copy(markedAtEpochMs = now - 5_000L)
+        val oldLocalUnmarkedOnProvider = episode("tt9813792", 3, importedFrom = null)
+            .copy(markedAtEpochMs = now - WATCHED_OPTIMISTIC_SOURCE_GRACE_MS - 1_000L)
+        val unmarkedImported = episode("tt9813792", 4, importedFrom = "mdblist")
+            .copy(markedAtEpochMs = now - 5_000L)
+        val store = listOf(stillReported, justFinishedLocally, oldLocalUnmarkedOnProvider, unmarkedImported)
+            .associateBy { it.key() }
+
+        val result = retainRecentOptimisticSourceKeys(
+            reportedKeys = setOf(stillReported.key()),
+            previousSourceKeys = setOf(
+                stillReported.key(),
+                justFinishedLocally.key(),
+                oldLocalUnmarkedOnProvider.key(),
+                unmarkedImported.key(),
+            ),
+            itemsByKey = store,
+            nowEpochMs = now,
+        )
+
+        assertEquals(setOf(stillReported.key(), justFinishedLocally.key()), result)
+    }
 }

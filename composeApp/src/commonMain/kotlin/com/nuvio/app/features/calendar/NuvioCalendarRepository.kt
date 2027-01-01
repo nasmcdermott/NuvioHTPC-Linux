@@ -90,6 +90,11 @@ internal object NuvioCalendarRepository {
     /** Everything is fetched per title in [loadAll]; month navigation is an in-memory filter. */
     fun ensureMonthsAround(year: Int, month: Int) = ensureLoaded()
 
+    fun refreshAsync() {
+        lastPassAtEpochMs = 0L
+        ensureLoaded()
+    }
+
     fun onProfileChanged() {
         loadJob?.cancel()
         hydrated = false

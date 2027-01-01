@@ -164,6 +164,8 @@ internal expect object PlayerSettingsStorage {
     fun saveNvidiaRtxHdrAnimeShadersEnabled(enabled: Boolean)
     fun loadDesktopAnimeModeAutoEnabled(): Boolean?
     fun saveDesktopAnimeModeAutoEnabled(enabled: Boolean)
+    fun loadDesktopShadersAllContentEnabled(): Boolean?
+    fun saveDesktopShadersAllContentEnabled(enabled: Boolean)
     fun loadDesktopAnimeTreatAnimationAsAnime(): Boolean?
     fun saveDesktopAnimeTreatAnimationAsAnime(enabled: Boolean)
     fun loadDesktopAnimeSkipUltraHdEnabled(): Boolean?

@@ -1408,6 +1408,8 @@
     <string name="settings_continue_watching_up_next_title">Up Next From Furthest Episode</string>
     <string name="settings_continue_watching_use_episode_thumbnails_description">Prefer episode thumbnails when available.</string>
     <string name="settings_continue_watching_use_episode_thumbnails_title">Prefer Episode Thumbnails in Continue Watching</string>
+    <string name="settings_continue_watching_hide_card_overlay_title">Hide Title and Progress Overlay</string>
+    <string name="settings_continue_watching_hide_card_overlay_description">Remove the bottom gradient, title, and progress bar from Continue Watching cards. For use with custom posters.</string>
     <string name="settings_content_discovery_section_home">HOME</string>
     <string name="settings_content_discovery_section_sources">SOURCES</string>
     <string name="settings_content_discovery_addons_description">Install, remove, refresh, and sort your content sources.</string>
@@ -1726,6 +1728,7 @@
     <string name="settings_mdb_section_rating_providers">External ratings providers</string>
     <string name="settings_mdb_section_title">MDBList Ratings</string>
     <string name="settings_mdb_section_refresh">Ratings Refresh</string>
+    <string name="settings_mdb_refresh_pace_ratings_only">Applies to cached ratings only — turn on Enable MDBList Ratings above to adjust. Watchlist, Continue Watching and Calendar refresh automatically.</string>
     <string name="settings_mdb_refresh_pace">Refresh Pace</string>
     <string name="settings_mdb_refresh_pace_description">How often cached ratings refresh (new and airing titles most often). Faster halves the wait, Fastest quarters it. Auto picks Standard on a free key and Faster on a supporter key.</string>
     <string name="settings_mdb_refresh_pace_auto">Auto</string>
@@ -2035,6 +2038,11 @@
     <string name="settings_playback_desktop_anime_svp_desc">Uses VapourSynth to interpolate motion for a smoother experience.</string>
     <string name="settings_playback_desktop_svp_all_content">SVP on all videos</string>
     <string name="settings_playback_desktop_svp_all_content_desc">Also smooths movies and TV with a tuning made for live action; anime keeps its own tuning. Uses more CPU, and RTX Video Super Resolution stays off while SVP runs.</string>
+    <string name="settings_playback_desktop_shaders_all_content">Apply to all videos</string>
+    <string name="settings_playback_desktop_shaders_all_content_desc">Also apply the selected shader preset or custom shader chain to movies and live-action TV shows, not only detected anime.</string>
+    <string name="settings_playback_desktop_custom_shader_chain">Custom Shader Chain</string>
+    <string name="settings_playback_desktop_custom_shader_chain_desc">Select one or more shaders from your library to run together in order.</string>
+    <string name="settings_playback_desktop_custom_shader_chain_none">None selected</string>
     <string name="settings_playback_desktop_anime_svp_overlay">SVP Debug Overlay</string>
     <string name="settings_playback_desktop_anime_svp_overlay_desc">Draws the active interpolation method and source/output frame rate on the video. Applies from the next playback start.</string>
     <string name="settings_playback_desktop_custom_shader_paths">Shader Library</string>
@@ -3298,6 +3306,7 @@
     <string name="calendar_load_failed">Failed to load calendar.</string>
     <string name="calendar_previous_month">Previous month</string>
     <string name="calendar_next_month">Next month</string>
+    <string name="calendar_refresh">Refresh calendar</string>
     <string name="library_other">Other</string>
     <string name="library_source_cloud">Cloud</string>
     <string name="library_source_saved">Saved</string>
@@ -3307,6 +3316,7 @@
     <string name="library_trakt_empty_title">Your Trakt library is empty</string>
     <string name="library_trakt_load_failed">Couldn't load Trakt library</string>
     <string name="library_trakt_title">Trakt Library</string>
+    <string name="library_refresh">Refresh library</string>
     <string name="cloud_library_added_days_ago">Added %1$dd ago</string>
     <string name="cloud_library_added_today">Added today</string>
     <string name="cloud_library_choose_episode">Choose an episode to play</string>

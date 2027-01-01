@@ -1,5 +1,6 @@
 package com.nuvio.app.features.mdblist
 
+import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -116,5 +117,56 @@ class MdbListLibraryRepositoryTest {
         assertTrue("\"shows\"" in show)
         assertTrue("\"imdb\":\"tt2543164\"" in movie)
         assertTrue("\"tmdb\":329865" in movie)
+    }
+
+    @Test
+    fun `pagination reads body cursor, header cursor, and offset fallback`() {
+        val json = Json { ignoreUnknownKeys = true }
+
+        assertEquals(
+            MdbListNextPage.Cursor("abc"),
+            nextMdbListPage(
+                root = json.parseToJsonElement("""{"pagination": {"next_cursor": "abc", "has_more": true}}"""),
+                headers = emptyMap(),
+                pageSize = 100,
+                currentOffset = 0,
+            ),
+        )
+        assertEquals(
+            MdbListNextPage.Cursor("hdr"),
+            nextMdbListPage(
+                root = json.parseToJsonElement("""[]"""),
+                headers = mapOf("X-Next-Cursor" to "hdr"),
+                pageSize = 100,
+                currentOffset = 0,
+            ),
+        )
+        assertEquals(
+            MdbListNextPage.Offset(1000),
+            nextMdbListPage(
+                root = json.parseToJsonElement("""{"items": []}"""),
+                headers = mapOf("x-has-more" to "true"),
+                pageSize = 1000,
+                currentOffset = 0,
+            ),
+        )
+        assertEquals(
+            MdbListNextPage.Done,
+            nextMdbListPage(
+                root = json.parseToJsonElement("""{"pagination": {"has_more": true}}"""),
+                headers = emptyMap(),
+                pageSize = 0,
+                currentOffset = 0,
+            ),
+        )
+        assertEquals(
+            MdbListNextPage.Done,
+            nextMdbListPage(
+                root = json.parseToJsonElement("""{"items": []}"""),
+                headers = emptyMap(),
+                pageSize = 50,
+                currentOffset = 0,
+            ),
+        )
     }
 }

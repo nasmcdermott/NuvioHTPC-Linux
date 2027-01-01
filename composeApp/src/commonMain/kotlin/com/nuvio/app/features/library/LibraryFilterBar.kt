@@ -6,6 +6,7 @@ import androidx.compose.material.icons.rounded.Business
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.FilterAltOff
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.TheaterComedy
@@ -80,6 +81,7 @@ fun LibraryFilterBar(
     shownCount: Int,
     factsLoading: Boolean,
     onMenuOpenChange: (Boolean) -> Unit,
+    onRefresh: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val filters = settings.filters
@@ -92,6 +94,13 @@ fun LibraryFilterBar(
 
     BrowseFilterStrip(modifier = modifier) {
         rowTitle?.takeIf(String::isNotBlank)?.let { BrowseFilterTitle(it) }
+        if (onRefresh != null) {
+            BrowseFilterIconAction(
+                icon = Icons.Rounded.Refresh,
+                label = stringResource(Res.string.library_refresh),
+                onClick = onRefresh,
+            )
+        }
         val sort = effectiveLibrarySortOption(settings.sortOption, sourceMode)
         val sortChoices = LibrarySortEntries.filter { (option, _) -> tmdbAvailable || !option.needsFacts() }
         BrowseFilterMenu(

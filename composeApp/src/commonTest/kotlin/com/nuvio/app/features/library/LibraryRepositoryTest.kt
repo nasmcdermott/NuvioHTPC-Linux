@@ -7,6 +7,8 @@ import com.nuvio.app.features.trakt.TraktListTab
 import com.nuvio.app.features.trakt.TraktListType
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class LibraryRepositoryTest {
 
@@ -93,5 +95,15 @@ class LibraryRepositoryTest {
             ),
             membership,
         )
+    }
+
+    @Test
+    fun `remote library refresh is due before first fetch and after interval`() {
+        val interval = LibraryRepository.REMOTE_LIBRARY_REFRESH_MIN_INTERVAL_MS
+        assertTrue(isRemoteLibraryRefreshDue(lastRefreshAtMs = 0L, nowMs = 5_000L, minIntervalMs = interval))
+        assertFalse(isRemoteLibraryRefreshDue(lastRefreshAtMs = 5_000L, nowMs = 5_000L, minIntervalMs = interval))
+        assertFalse(isRemoteLibraryRefreshDue(lastRefreshAtMs = 5_000L, nowMs = 5_000L + interval - 1L, minIntervalMs = interval))
+        assertTrue(isRemoteLibraryRefreshDue(lastRefreshAtMs = 5_000L, nowMs = 5_000L + interval, minIntervalMs = interval))
+        assertTrue(isRemoteLibraryRefreshDue(lastRefreshAtMs = 5_000L, nowMs = 4_999L, minIntervalMs = interval))
     }
 }

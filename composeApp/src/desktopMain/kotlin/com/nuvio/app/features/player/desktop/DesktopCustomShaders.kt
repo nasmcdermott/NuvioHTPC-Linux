@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player.desktop
 
+import com.nuvio.app.features.player.parseSelectedCustomShaderPaths
 import java.io.File
 import java.net.URI
 
@@ -8,17 +9,21 @@ import java.net.URI
  *
  * Each non-empty, non-comment line can point at a `.glsl`/`.hook` file or a directory.
  * Directories expose their immediate shader children as a small user-managed catalog. Playback
- * uses only the selected shader file, so a dropped shader pack does not accidentally become a
- * giant active chain.
+ * uses only the selected shader file(s), joined with `;` in selection order, so a dropped shader
+ * pack does not accidentally become a giant active chain.
  */
 internal object DesktopCustomShaders {
     private val supportedExtensions = setOf("glsl", "hook")
 
     fun shaderChain(pathsText: String, selectedPath: String): String {
         val available = availableShaders(pathsText)
-        return available.firstOrNull { it.path == selectedPath }?.path
-            ?: available.firstOrNull()?.path
-            ?: ""
+        if (available.isEmpty()) return ""
+        val availableByPath = available.associateBy { it.path }
+        val requested = parseSelectedCustomShaderPaths(selectedPath)
+        if (requested.isEmpty()) return available.first().path
+        return requested
+            .mapNotNull { availableByPath[it]?.path }
+            .joinToString(";")
     }
 
     private var cachedPaths: String? = null
